@@ -474,7 +474,7 @@ export function GameReviewPage() {
                   Endgame <span className="block text-sm text-slate-200">{g.acc_endgame ?? "—"}</span>
                 </span>
               </div>
-              {evals[cursor - 1]?.clock_seconds !== null && evals[cursor - 1] !== undefined && (
+              {evals[cursor - 1]?.clock_seconds != null && (
                 <p className="mt-2">
                   Clock at this move: {formatClock(evals[cursor - 1]?.clock_seconds)}
                   {evals[cursor - 1]?.cp_loss ? ` · cost ${(evals[cursor - 1].cp_loss / 100).toFixed(1)} pawns` : ""}

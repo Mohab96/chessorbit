@@ -5,12 +5,14 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"postmortem/internal/analysis"
 	"postmortem/internal/model"
 )
 
@@ -173,9 +175,32 @@ func (s *Store) PuzzleProgress(ctx context.Context, userID string) ([]model.Prog
 		if err := rows.Scan(&p.Concept, &p.Attempts, &p.Solved, &p.RecentAttempts, &p.RecentSolved); err != nil {
 			return nil, err
 		}
+		// solve_rate prefers the last 7 days; trend compares against the
+		// older attempts, mirroring the mock/UI copy ("68% · improving ↑").
+		p.Label = analysis.TagLabel(p.Concept)
+		olderAttempts := p.Attempts - p.RecentAttempts
+		olderSolved := p.Solved - p.RecentSolved
+		if p.RecentAttempts > 0 {
+			p.SolveRate = solveRatePct(p.RecentSolved, p.RecentAttempts)
+		} else {
+			p.SolveRate = solveRatePct(p.Solved, p.Attempts)
+		}
+		if olderAttempts > 0 {
+			prev := solveRatePct(olderSolved, olderAttempts)
+			p.Trend = p.SolveRate - prev
+			p.PreviousRate = &prev
+		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// solveRatePct returns the rounded solve rate in percent (0 for no attempts).
+func solveRatePct(solved, attempts int) int {
+	if attempts == 0 {
+		return 0
+	}
+	return int(math.Round(100 * float64(solved) / float64(attempts)))
 }
 
 // UserSkillRating approximates the user's puzzle rating band from their most

@@ -172,6 +172,12 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
 	perPage, _ := strconv.Atoi(q.Get("per_page"))
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 {
+		perPage = 20
+	}
 
 	games, total, err := h.Store.ListGames(r.Context(), store.ListGamesParams{
 		UserID:    u.ID,
@@ -189,7 +195,12 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 	if games == nil {
 		games = []model.Game{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"games": games, "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":    games,
+		"total":    total,
+		"page":     page,
+		"per_page": perPage,
+	})
 }
 
 func (h *Handler) getGame(w http.ResponseWriter, r *http.Request) {

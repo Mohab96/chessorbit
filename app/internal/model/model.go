@@ -67,7 +67,7 @@ type Moment struct {
 	Side              string   `json:"side"`
 	PlayedMoveUCI     string   `json:"-"`
 	PlayedMoveSAN     string   `json:"played_move_san"`
-	BestMoveUCI       *string  `json:"-"`
+	BestMoveUCI       *string  `json:"best_move_uci,omitempty"`
 	BestMoveSAN       *string  `json:"best_move_san,omitempty"`
 	CpLoss            int      `json:"cp_loss"`
 	MomentType        string   `json:"moment_type"` // tactical|strategic|opening|time_pressure
@@ -123,9 +123,14 @@ type WeaknessRow struct {
 }
 
 type ProgressRow struct {
-	Concept        string `json:"concept"`
-	Attempts       int    `json:"attempts"`
-	Solved         int    `json:"solved"`
-	RecentAttempts int    `json:"recent_attempts"`
-	RecentSolved   int    `json:"recent_solved"`
+	Concept      string `json:"concept"`
+	Label        string `json:"label"`
+	Attempts     int    `json:"attempts"`
+	Solved       int    `json:"solved"`
+	SolveRate    int    `json:"solve_rate"` // percent, last 7 days when available
+	Trend        int    `json:"trend"`      // percentage points vs. the older period
+	PreviousRate *int   `json:"previous_rate,omitempty"`
+	// recent_* power the trend math; kept for debugging clients.
+	RecentAttempts int `json:"recent_attempts,omitempty"`
+	RecentSolved   int `json:"recent_solved,omitempty"`
 }

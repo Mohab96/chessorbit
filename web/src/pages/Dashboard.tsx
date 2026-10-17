@@ -18,7 +18,7 @@ function MetricCard({
 }: {
   label: string;
   value: string;
-  delta?: number;
+  delta?: number | null;
   deltaSuffix?: string;
   hint?: string;
 }) {
@@ -29,7 +29,7 @@ function MetricCard({
       <p className="text-xs text-slate-400">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-slate-50">{value}</p>
       <div className="mt-1 flex items-center gap-2">
-        {delta !== undefined && (
+        {delta != null && (
           <span
             className={`pill border-0 px-0 text-xs font-medium ${
               positive ? "text-emerald-400" : negative ? "text-red-400" : "text-slate-400"
@@ -50,23 +50,34 @@ function PhaseBar({
   insight,
 }: {
   label: string;
-  value: number;
+  /** null when the user has no analyzed moves in this phase yet */
+  value: number | null;
   insight?: string;
 }) {
   return (
     <Card className="p-3.5">
       <div className="flex items-baseline justify-between">
         <span className="text-xs text-slate-400">{label}</span>
-        <span className={`text-sm font-semibold ${accuracyTextClass(value)}`}>
-          {value.toFixed(1)}%
+        <span
+          className={`text-sm font-semibold ${
+            value === null ? "text-slate-500" : accuracyTextClass(value)
+          }`}
+        >
+          {value === null ? "—" : `${value.toFixed(1)}%`}
         </span>
       </div>
       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
         <div
           className={`h-full rounded-full ${
-            value > 75 ? "bg-emerald-500" : value >= 60 ? "bg-amber-500" : "bg-red-500"
+            value === null
+              ? "bg-slate-600"
+              : value > 75
+                ? "bg-emerald-500"
+                : value >= 60
+                  ? "bg-amber-500"
+                  : "bg-red-500"
           }`}
-          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+          style={{ width: value === null ? "0%" : `${Math.min(100, Math.max(0, value))}%` }}
         />
       </div>
       {insight && <p className="mt-2 text-[11px] text-slate-500">{insight}</p>}
@@ -74,16 +85,23 @@ function PhaseBar({
   );
 }
 
-function phaseInsight(phases: { opening: number; middlegame: number; endgame: number }): string {
-  const entries: Array<[string, number]> = [
-    ["opening", phases.opening],
-    ["middlegame", phases.middlegame],
-    ["endgame", phases.endgame],
-  ];
+function phaseInsight(phases: {
+  opening: number | null;
+  middlegame: number | null;
+  endgame: number | null;
+}): string {
+  const entries = (
+    [
+      ["opening", phases.opening],
+      ["middlegame", phases.middlegame],
+      ["endgame", phases.endgame],
+    ] as Array<[string, number | null]>
+  ).filter((e): e is [string, number] => e[1] !== null && e[1] > 0);
+  if (entries.length < 2) return "";
   const sorted = [...entries].sort((a, b) => a[1] - b[1]);
   const lowest = sorted[0];
   const highest = sorted[sorted.length - 1];
-  if (highest[1] - lowest[1] < 5 || lowest[1] <= 0) {
+  if (highest[1] - lowest[1] < 5) {
     return "You're consistent across all three phases.";
   }
   return `Your ${lowest[0]} is ${(highest[1] - lowest[1]).toFixed(0)} points below your ${highest[0]}.`;
@@ -160,7 +178,7 @@ export function DashboardPage() {
         />
         <MetricCard
           label="Average accuracy"
-          value={`${data.stats.avg_accuracy.toFixed(1)}%`}
+          value={data.stats.avg_accuracy != null ? `${data.stats.avg_accuracy.toFixed(1)}%` : "—"}
           delta={data.stats.accuracy_delta}
           deltaSuffix=" pts"
           hint="vs previous window"

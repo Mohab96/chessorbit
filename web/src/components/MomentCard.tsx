@@ -25,7 +25,7 @@ export function MomentCard({ moment, userColor, onShowOnBoard, onTrainConcept }:
         <span className={`pill ${momentTypeBadgeClass(moment.moment_type)}`}>
           {momentTypeLabel(moment.moment_type)}
         </span>
-        {moment.under_time_pressure && moment.clock_seconds !== null && (
+        {moment.under_time_pressure && moment.clock_seconds != null && (
           <span className="pill border-slate-600/50 bg-slate-800 text-slate-300">
             ⏱ {formatClock(moment.clock_seconds)} left
           </span>

@@ -434,7 +434,7 @@ export const mockDashboard: Dashboard = {
     win_rate: 52.4,
     win_rate_delta: 3.1,
     avg_accuracy: 74.2,
-    accuracy_delta: 2.0,
+    accuracy_delta: null,
     elo_change: 38,
   },
   weaknesses: [
@@ -474,7 +474,7 @@ export const mockDashboard: Dashboard = {
       occurrences: 8,
     },
   ],
-  phase_accuracy: { opening: 86.4, middlegame: 72.1, endgame: 61.8 },
+  phase_accuracy: { opening: 86.4, middlegame: 72.1, endgame: null },
   pattern: {
     kind: "time_pressure_drop",
     headline: "Your accuracy drops under 3 minutes",

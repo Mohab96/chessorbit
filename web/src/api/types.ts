@@ -57,7 +57,7 @@ export interface MoveEval {
   cp_loss: number;
   phase: Phase;
   accuracy: number | null;
-  clock_seconds: number | null;
+  clock_seconds?: number | null;
 }
 
 export interface Moment {
@@ -72,7 +72,7 @@ export interface Moment {
   primary_tag: string | null;
   concept_tags: string[];
   under_time_pressure: boolean;
-  clock_seconds: number | null;
+  clock_seconds?: number | null;
   title: string;
   explanation: string;
 }
@@ -111,8 +111,8 @@ export interface DashboardStats {
   games_delta: number;
   win_rate: number;
   win_rate_delta: number;
-  avg_accuracy: number;
-  accuracy_delta: number;
+  avg_accuracy: number | null;
+  accuracy_delta: number | null;
   elo_change: number;
 }
 
@@ -121,7 +121,11 @@ export interface Dashboard {
   window_days: number;
   stats: DashboardStats;
   weaknesses: Weakness[];
-  phase_accuracy: { opening: number; middlegame: number; endgame: number };
+  phase_accuracy: {
+    opening: number | null;
+    middlegame: number | null;
+    endgame: number | null;
+  };
   pattern: Pattern | null;
 }
 

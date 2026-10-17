@@ -175,5 +175,5 @@ func (h *Handler) trainProgress(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []model.ProgressRow{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+	writeJSON(w, http.StatusOK, rows)
 }

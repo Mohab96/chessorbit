@@ -69,8 +69,8 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	statsJSON := map[string]any{
 		"games_analyzed": stats.Games,
 		"games_delta":    stats.Games - stats.GamesPrev,
-		"win_rate":       round1(stats.WinRate),
-		"win_rate_delta": round1(stats.WinRate - stats.WinRatePrev),
+		"win_rate":       round1(stats.WinRate * 100),
+		"win_rate_delta": round1((stats.WinRate - stats.WinRatePrev) * 100),
 		"avg_accuracy":   roundPtr(stats.AvgAccuracy),
 		"accuracy_delta": deltaPtr(stats.AvgAccuracy, stats.AvgAccuracyPrev),
 		"elo_change":     stats.EloChange,
@@ -119,15 +119,16 @@ func (h *Handler) spotlightPattern(ctx context.Context, userID string, stats *st
 	// 2. Opening leak: an opening where the user scores far below their average.
 	if opens, err := h.Store.OpeningWinRates(ctx, userID, h.Cfg.WeaknessWindowDays); err == nil {
 		if overall, err := h.Store.DashboardStats(ctx, userID, h.Cfg.WeaknessWindowDays); err == nil && overall.WinRate > 0 {
+			overallPct := overall.WinRate * 100
 			for _, o := range opens {
 				wr := float64(o.Wins) / float64(o.Games) * 100
-				if o.Games >= 5 && wr <= overall.WinRate-15 {
+				if o.Games >= 5 && wr <= overallPct-15 {
 					cands = append(cands, patternCandidate{
 						kind:     "opening_leak",
 						headline: fmt.Sprintf("Trouble in the %s", o.Name),
 						detail: fmt.Sprintf(
 							"You score %.0f%% in the %s across %d games, versus %.0f%% overall. A few notes on its main plans would go a long way.",
-							wr, o.Name, o.Games, overall.WinRate),
+							wr, o.Name, o.Games, overallPct),
 						concept: "mixed",
 					})
 					break
