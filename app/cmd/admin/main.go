@@ -146,6 +146,29 @@ func main() {
 		}
 		fmt.Printf("requeued %d game(s) for analysis\n", len(ids))
 
+	case "backfill-narratives":
+		fs := flag.NewFlagSet("backfill-narratives", flag.ExitOnError)
+		email := fs.String("email", "", "only this user's games (default: all users)")
+		_ = fs.Parse(args)
+		userID := ""
+		if *email != "" {
+			u, err := st.GetUserByEmail(ctx, *email)
+			if err != nil || u == nil {
+				log.Fatalf("user not found: %s", *email)
+			}
+			userID = u.ID
+		}
+		ids, err := st.GamesMissingNarrative(ctx, userID)
+		if err != nil {
+			log.Fatalf("find games: %v", err)
+		}
+		for _, id := range ids {
+			if err := st.EnqueueJob(ctx, "narrative_game", map[string]string{"game_id": id}, time.Now()); err != nil {
+				log.Fatalf("enqueue: %v", err)
+			}
+		}
+		fmt.Printf("queued %d narrative job(s)\n", len(ids))
+
 	case "import-puzzles":
 		fs := flag.NewFlagSet("import-puzzles", flag.ExitOnError)
 		csvPath := fs.String("csv", "", "path to lichess puzzle CSV (decompressed)")
@@ -184,6 +207,7 @@ commands:
   seed            [-dir testdata/fixtures]         demo user + pre-analyzed games
   export-fixtures [-email E] [-dir D]              snapshot analyzed games as fixtures
   reanalyze-all   [-email E]                       requeue analysis for games
+  backfill-narratives [-email E]                   queue narratives for games without one
   import-puzzles  -csv file.csv [-limit N]         import Lichess puzzle CSV
   job-stats                                        print job queue counts
 `)

@@ -36,25 +36,70 @@ Rules:
 - Maximum 120 words per paragraph. Plain text only, 3 paragraphs separated by
   blank lines, no headings, no lists, no markdown.`
 
+// Client talks to a narrative LLM. Anthropic uses the Messages API; every
+// other provider is treated as OpenAI chat-completions compatible, which
+// covers OpenAI, Gemini, xAI/Grok, DeepSeek, OpenRouter, Groq and any
+// self-hosted gateway (Ollama, vLLM, LiteLLM, ...).
 type Client struct {
-	APIKey string
-	Model  string
-	HTTP   *http.Client
+	Provider string
+	APIKey   string
+	Model    string
+	BaseURL  string
+	HTTP     *http.Client
 }
 
-func NewClient(apiKey, model string) *Client {
-	return &Client{APIKey: apiKey, Model: model, HTTP: &http.Client{Timeout: 120 * time.Second}}
+func NewClient(provider, apiKey, model, baseURL string) *Client {
+	if provider == "" {
+		provider = "openai-compatible"
+	}
+	return &Client{
+		Provider: provider,
+		APIKey:   apiKey,
+		Model:    model,
+		BaseURL:  strings.TrimRight(baseURL, "/"),
+		HTTP:     &http.Client{Timeout: 120 * time.Second},
+	}
 }
 
-func (c *Client) Available() bool { return c != nil && c.APIKey != "" }
+func (c *Client) Available() bool {
+	if c == nil || c.Model == "" || c.BaseURL == "" {
+		return false
+	}
+	// Self-hosted OpenAI-compatible gateways may not require a key.
+	return c.APIKey != "" || c.Provider == "openai-compatible"
+}
+
+// endpoint is the full completion URL for the provider. LLM_BASE_URL may
+// already point at the full path; otherwise the standard suffix is appended.
+func (c *Client) endpoint() string {
+	if strings.HasSuffix(c.BaseURL, "/chat/completions") || strings.HasSuffix(c.BaseURL, "/v1/messages") {
+		return c.BaseURL
+	}
+	if c.Provider == "anthropic" {
+		return c.BaseURL + "/v1/messages"
+	}
+	return c.BaseURL + "/chat/completions"
+}
 
 type Usage struct {
 	InputTokens  int
 	OutputTokens int
 }
 
-// Generate sends the summary to the Anthropic Messages API.
+// Generate asks the configured provider for the 3-paragraph narrative.
 func (c *Client) Generate(ctx context.Context, summary string) (string, Usage, error) {
+	switch c.Provider {
+	case "anthropic":
+		return c.generateAnthropic(ctx, summary)
+	case "gemini":
+		return c.generateGemini(ctx, summary)
+	default:
+		return c.generateOpenAICompat(ctx, summary)
+	}
+}
+
+// generateAnthropic sends the summary to the Anthropic Messages API.
+func (c *Client) generateAnthropic(ctx context.Context, summary string) (string, Usage, error) {
 	body, err := json.Marshal(map[string]any{
 		"model":       c.Model,
 		"max_tokens":  700,
@@ -67,8 +112,7 @@ func (c *Client) Generate(ctx context.Context, summary string) (string, Usage, e
 	if err != nil {
 		return "", Usage{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		"https://api.anthropic.com/v1/messages", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(), bytes.NewReader(body))
 	if err != nil {
 		return "", Usage{}, err
 	}
@@ -83,7 +127,7 @@ func (c *Client) Generate(ctx context.Context, summary string) (string, Usage, e
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return "", Usage{}, fmt.Errorf("anthropic returned %d: %s", resp.StatusCode, string(b))
+		return "", Usage{}, fmt.Errorf("anthropic returned %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 	}
 	var out struct {
 		Content []struct {
@@ -109,6 +153,166 @@ func (c *Client) Generate(ctx context.Context, summary string) (string, Usage, e
 		return "", Usage{}, fmt.Errorf("anthropic returned empty narrative")
 	}
 	return text, Usage{out.Usage.InputTokens, out.Usage.OutputTokens}, nil
+}
+
+// generateGemini uses Google's native generateContent API. The OpenAI-compat
+// shim is avoided on purpose: it cannot limit thinking (reasoning models can
+// stall for minutes), while the native API accepts thinkingConfig. The model
+// lives in the URL, not the body.
+func (c *Client) generateGemini(ctx context.Context, summary string) (string, Usage, error) {
+	url := c.BaseURL
+	if !strings.HasSuffix(url, ":generateContent") {
+		url += "/v1beta/models/" + c.Model + ":generateContent"
+	}
+	body, err := json.Marshal(map[string]any{
+		"systemInstruction": map[string]any{
+			"parts": []map[string]string{{"text": SystemPrompt}},
+		},
+		"contents": []map[string]any{
+			{"role": "user", "parts": []map[string]string{{"text": summary}}},
+		},
+		"generationConfig": map[string]any{
+			// Headroom: thinking tokens count against this too. A 3-paragraph
+			// narrative needs ~500 text tokens plus up to ~1.5k of thinking.
+			"maxOutputTokens": 4096,
+			"thinkingConfig":  map[string]string{"thinkingLevel": "low"},
+		},
+	})
+	if err != nil {
+		return "", Usage{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return "", Usage{}, err
+	}
+	req.Header.Set("content-type", "application/json")
+	req.Header.Set("x-goog-api-key", c.APIKey)
+
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", Usage{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return "", Usage{}, fmt.Errorf("gemini returned %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	var out struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text    string `json:"text"`
+					Thought bool   `json:"thought"`
+				} `json:"parts"`
+			} `json:"content"`
+			FinishReason string `json:"finishReason"`
+		} `json:"candidates"`
+		PromptFeedback struct {
+			BlockReason string `json:"blockReason"`
+		} `json:"promptFeedback"`
+		UsageMetadata struct {
+			PromptTokenCount     int `json:"promptTokenCount"`
+			CandidatesTokenCount int `json:"candidatesTokenCount"`
+		} `json:"usageMetadata"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", Usage{}, err
+	}
+	if len(out.Candidates) == 0 {
+		if r := out.PromptFeedback.BlockReason; r != "" {
+			return "", Usage{}, fmt.Errorf("gemini blocked the request: %s", r)
+		}
+		return "", Usage{}, fmt.Errorf("gemini returned empty narrative")
+	}
+	// A truncated narrative must not be stored; the job retry will re-ask.
+	if fr := out.Candidates[0].FinishReason; fr != "" && fr != "STOP" {
+		return "", Usage{}, fmt.Errorf("gemini response truncated (finishReason=%s)", fr)
+	}
+	var sb strings.Builder
+	for _, cand := range out.Candidates {
+		for _, part := range cand.Content.Parts {
+			if !part.Thought {
+				sb.WriteString(part.Text)
+			}
+		}
+	}
+	text := strings.TrimSpace(sb.String())
+	if text == "" {
+		return "", Usage{}, fmt.Errorf("gemini returned empty narrative")
+	}
+	return text, Usage{InputTokens: out.UsageMetadata.PromptTokenCount, OutputTokens: out.UsageMetadata.CandidatesTokenCount}, nil
+}
+
+// generateOpenAICompat sends the summary through the OpenAI chat-completions
+// format: OpenAI, Gemini, xAI, DeepSeek, OpenRouter, Groq and local gateways.
+func (c *Client) generateOpenAICompat(ctx context.Context, summary string) (string, Usage, error) {
+	payload := map[string]any{
+		"model": c.Model,
+		"messages": []map[string]string{
+			{"role": "system", "content": SystemPrompt},
+			{"role": "user", "content": summary},
+		},
+	}
+	// Token cap: generous headroom, because reasoning models count their
+	// thinking tokens against it and a 3-paragraph narrative needs ~600.
+	// OpenAI's newer reasoning models require max_completion_tokens and reject
+	// max_tokens; every other compatible provider uses max_tokens.
+	if c.Provider == "openai" {
+		payload["max_completion_tokens"] = 1500
+	} else {
+		payload["max_tokens"] = 1500
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", Usage{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(), bytes.NewReader(body))
+	if err != nil {
+		return "", Usage{}, err
+	}
+	req.Header.Set("content-type", "application/json")
+	if c.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
+
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", Usage{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return "", Usage{}, fmt.Errorf("%s returned %d: %s", c.Provider, resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+		Usage struct {
+			PromptTokens     int `json:"prompt_tokens"`
+			CompletionTokens int `json:"completion_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", Usage{}, err
+	}
+	text := ""
+	finish := ""
+	if len(out.Choices) > 0 {
+		text = strings.TrimSpace(out.Choices[0].Message.Content)
+		finish = out.Choices[0].FinishReason
+	}
+	// A truncated narrative must not be stored; the job retry will re-ask.
+	if finish == "length" {
+		return "", Usage{}, fmt.Errorf("%s response truncated (finish_reason=length)", c.Provider)
+	}
+	if text == "" {
+		return "", Usage{}, fmt.Errorf("%s returned empty narrative", c.Provider)
+	}
+	return text, Usage{InputTokens: out.Usage.PromptTokens, OutputTokens: out.Usage.CompletionTokens}, nil
 }
 
 // BuildSummary renders the structured game summary described in the spec.

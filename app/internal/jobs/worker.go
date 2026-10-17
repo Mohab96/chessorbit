@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"postmortem/internal/analysis"
@@ -22,9 +23,16 @@ type Worker struct {
 	Store       *store.Store
 	Pool        *engine.Pool // nil when stockfish is unavailable
 	Ingest      *ingest.Service
-	Anthropic   *narrative.Client
+	Narrator    *narrative.Client
 	MaxPlies    int // analysis truncation (0 = full game)
 	Concurrency int
+
+	// NarrativeMinInterval paces narrative job starts so bulk backfills (and
+	// retries) stay under provider rate limits (free tiers 429 quickly).
+	NarrativeMinInterval time.Duration
+
+	narrativeMu   sync.Mutex
+	lastNarrative time.Time
 }
 
 // Run starts the main loop plus the stale-job requeuer and the sync scheduler.
@@ -212,10 +220,10 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 	if p.GameID == "" {
 		return errors.New("narrative job without game_id")
 	}
-	if !w.Anthropic.Available() {
+	if !w.Narrator.Available() {
 		// Not an error per se — evals and moments work without an LLM. The
-		// game simply has no narrative until a key is configured.
-		log.Printf("jobs: skipping narrative for game %s (no ANTHROPIC_API_KEY)", p.GameID)
+		// game simply has no narrative until a provider key is configured.
+		log.Printf("jobs: skipping narrative for game %s (no LLM provider configured)", p.GameID)
 		return nil
 	}
 	g, err := w.Store.GetGameAnyUser(ctx, p.GameID)
@@ -234,11 +242,12 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 		return err
 	}
 	summary := narrative.BuildSummary(g, evals, moments)
-	text, usage, err := w.Anthropic.Generate(ctx, summary)
+	w.paceNarrative()
+	text, usage, err := w.Narrator.Generate(ctx, summary)
 	if err != nil {
 		return err
 	}
-	modelName := w.Anthropic.Model
+	modelName := w.Narrator.Model
 	inTok, outTok := usage.InputTokens, usage.OutputTokens
 	n := &model.Narrative{
 		Narrative:     text,
@@ -248,6 +257,21 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 		OutputTokens:  &outTok,
 	}
 	return w.Store.UpsertNarrative(ctx, p.GameID, n)
+}
+
+// paceNarrative spaces consecutive narrative job starts by at least
+// NarrativeMinInterval. The sleep happens under the mutex, so starts queue up
+// single-file while in-flight calls still overlap.
+func (w *Worker) paceNarrative() {
+	if w.NarrativeMinInterval <= 0 {
+		return
+	}
+	w.narrativeMu.Lock()
+	defer w.narrativeMu.Unlock()
+	if wait := time.Until(w.lastNarrative.Add(w.NarrativeMinInterval)); wait > 0 {
+		time.Sleep(wait)
+	}
+	w.lastNarrative = time.Now()
 }
 
 func (w *Worker) requeueLoop(ctx context.Context) {

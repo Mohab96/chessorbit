@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"time"
 )
 
 // Config holds all runtime configuration. Everything is driven by environment
@@ -17,8 +18,13 @@ type Config struct {
 	BrandName    string
 	BaseURL      string // frontend origin, used in emails later and CORS in dev
 
-	AnthropicAPIKey string
-	AnthropicModel  string
+	// Narrative LLM. Any supported provider works: the provider is detected
+	// from whichever API-key env var is set, or chosen explicitly with
+	// LLM_PROVIDER (see llm.go).
+	LLMProvider string
+	LLMAPIKey   string
+	LLMModel    string
+	LLMBaseURL  string
 
 	StockfishPath     string
 	StockfishPoolSize int
@@ -28,6 +34,10 @@ type Config struct {
 	CriticalCPThreshold int
 	TimePressureSeconds int
 	WeaknessWindowDays  int
+
+	// Narrative job pacing: minimum spacing between LLM narrative calls.
+	// Free tiers rate-limit bursts (HTTP 429); 6000ms ≈ 10 calls/minute.
+	NarrativeMinInterval time.Duration
 
 	AllowAllOrigins bool // dev convenience for the Vite proxy-less setups
 }
@@ -42,9 +52,6 @@ func Load() *Config {
 		BrandName:    getenv("BRAND_NAME", "Postmortem"),
 		BaseURL:      getenv("BASE_URL", "http://localhost:5173"),
 
-		AnthropicAPIKey: getenv("ANTHROPIC_API_KEY", ""),
-		AnthropicModel:  getenv("ANTHROPIC_MODEL", "claude-sonnet-latest"),
-
 		StockfishPath:     getenv("STOCKFISH_PATH", "stockfish"),
 		StockfishPoolSize: getenvInt("STOCKFISH_POOL_SIZE", 2),
 		StockfishDepth:    getenvInt("STOCKFISH_DEPTH", 18),
@@ -54,8 +61,11 @@ func Load() *Config {
 		TimePressureSeconds: getenvInt("TIME_PRESSURE_SECONDS", 180),
 		WeaknessWindowDays:  getenvInt("WEAKNESS_WINDOW_DAYS", 90),
 
+		NarrativeMinInterval: time.Duration(getenvInt("NARRATIVE_MIN_INTERVAL_MS", 6000)) * time.Millisecond,
+
 		AllowAllOrigins: getenvBool("ALLOW_ALL_ORIGINS", false),
 	}
+	cfg.LLMProvider, cfg.LLMAPIKey, cfg.LLMModel, cfg.LLMBaseURL = resolveLLM()
 	if cfg.Env == "prod" && cfg.JWTSecret == "dev-secret-change-me" {
 		log.Println("FATAL: JWT_SECRET must be set in production")
 		os.Exit(1)

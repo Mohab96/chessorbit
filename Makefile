@@ -31,6 +31,9 @@ migrate:
 seed:
 	cd $(APP) && go run ./cmd/admin seed
 
+backfill-narratives:
+	cd $(APP) && go run ./cmd/admin backfill-narratives
+
 test: test-backend test-frontend
 
 test-backend:

@@ -50,8 +50,9 @@ Demo account after `make seed`: `demo@postmortem.local` / `postmortem123` — th
 make dev          # docker-compose.dev.yml: Postgres + migrate + API + worker + web
 ```
 
-Web on `:5173`, API on `:8787`, Postgres on `:5433`. Set `ANTHROPIC_API_KEY` in the environment
-to enable narratives.
+Web on `:5173`, API on `:8787`, Postgres on `:5433`. Set any LLM provider key
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, …)
+in the environment to enable narratives.
 
 ## Make targets
 
@@ -60,6 +61,7 @@ to enable narratives.
 | `make dev` / `make down` | start/stop the Docker dev stack |
 | `make migrate` | apply migrations (`app/cmd/admin migrate`) |
 | `make seed` | demo user + pre-analyzed fixtures (idempotent, engine-free) |
+| `make backfill-narratives` | queue narratives for analyzed games missing one |
 | `make test` | backend `go test ./...` + frontend `vitest` |
 | `make build` | Go binaries into `app/bin/` + web production bundle |
 | `make run-api` / `make run-worker` | run the two processes locally |
@@ -81,7 +83,36 @@ Everything is environment-driven (see `app/internal/config/config.go` and `.env.
 | `CRITICAL_CP_THRESHOLD` | 100 | centipawn loss that makes a moment |
 | `TIME_PRESSURE_SECONDS` | 180 | clock below this tags “time pressure” |
 | `WEAKNESS_WINDOW_DAYS` | 90 | dashboard weakness window |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-sonnet-latest` | narratives optional |
+| `NARRATIVE_MIN_INTERVAL_MS` | 6000 | pacing between LLM narrative calls (free-tier rate limits) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `XAI_API_KEY` / `DEEPSEEK_API_KEY` / `OPENROUTER_API_KEY` / `GROQ_API_KEY` | — | narrative LLM; first key found wins |
+| `LLM_PROVIDER` / `LLM_MODEL` / `LLM_API_KEY` / `LLM_BASE_URL` | provider defaults | pin a provider/model, or any OpenAI-compatible endpoint |
+
+### Narrative providers
+
+Narratives are the only LLM feature (analysis itself is rule-based). Any one of these keys enables
+them; the first found wins, in this order:
+
+| Key env var | Provider | Default model |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Anthropic (Messages API) | `claude-sonnet-latest` |
+| `OPENAI_API_KEY` | OpenAI | `gpt-5.4-mini` |
+| `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | Google Gemini (native API) | `gemini-flash-lite-latest` |
+| `XAI_API_KEY` (or `GROK_API_KEY`) | xAI Grok | `grok-4.7` |
+| `DEEPSEEK_API_KEY` | DeepSeek | `deepseek-flash` |
+| `OPENROUTER_API_KEY` | OpenRouter | `openrouter/auto` |
+| `GROQ_API_KEY` | Groq | `llama-3.3-70b-versatile` |
+
+Overrides: `LLM_PROVIDER=anthropic|openai|gemini|xai|deepseek|openrouter|groq` picks a provider
+explicitly (aliases like `claude`, `chatgpt`, `google`, `grok` work), `LLM_MODEL=<id>` overrides
+the model, and the per-provider model vars (e.g. `ANTHROPIC_MODEL`) still work. `LLM_API_KEY` +
+`LLM_MODEL` + `LLM_BASE_URL` point narratives at **any** OpenAI-compatible endpoint — Ollama
+(`LLM_BASE_URL=http://localhost:11434/v1`), LiteLLM, vLLM, or a self-hosted gateway. Without any
+key, analysis still runs; narratives are simply skipped.
+
+Games that were analyzed while no key was configured keep working without a narrative; backfill
+them any time after setting a key with
+`docker compose exec api /usr/local/bin/admin backfill-narratives` (bare metal:
+`make backfill-narratives`). New games get a narrative as soon as analysis finishes.
 
 Analysis tunables live in `app/internal/analysis/constants.go`; all user-facing brand strings in
 `web/src/brand.ts`.

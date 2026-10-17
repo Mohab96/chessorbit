@@ -243,6 +243,36 @@ func (s *Store) PendingGameIDs(ctx context.Context, limit int) ([]string, error)
 	return ids, rows.Err()
 }
 
+// GamesMissingNarrative returns the ids of analyzed games without a narrative
+// for a user (or every user when userID is empty). Used to backfill LLM
+// narratives once a provider key is configured — earlier games were analyzed
+// while narratives were disabled, and their narrative jobs were skipped.
+func (s *Store) GamesMissingNarrative(ctx context.Context, userID string) ([]string, error) {
+	query := `SELECT g.id FROM games g
+		LEFT JOIN game_narratives n ON n.game_id = g.id
+		WHERE g.analysis_status='done' AND n.game_id IS NULL`
+	args := []any{}
+	if userID != "" {
+		query += ` AND g.user_id=$1`
+		args = append(args, userID)
+	}
+	query += ` ORDER BY g.played_at`
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // ResetGamesForReanalysis clears derived rows and re-pends every game for a
 // user (or every game when userID is empty). Returns the affected game ids.
 func (s *Store) ResetGamesForReanalysis(ctx context.Context, userID string) ([]string, error) {

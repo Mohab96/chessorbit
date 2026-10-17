@@ -49,18 +49,21 @@ func main() {
 		Lichess:  ingest.NewLichessClient(),
 		ChessCom: ingest.NewChessComClient(fmt.Sprintf("%s/1.0 (personal chess analysis)", cfg.BrandName)),
 	}
-	nar := narrative.NewClient(cfg.AnthropicAPIKey, cfg.AnthropicModel)
+	nar := narrative.NewClient(cfg.LLMProvider, cfg.LLMAPIKey, cfg.LLMModel, cfg.LLMBaseURL)
 	if !nar.Available() {
-		log.Printf("WARN: ANTHROPIC_API_KEY not set; narrative jobs will fail (evals and moments still work)")
+		log.Printf("WARN: no narrative LLM configured — set any of ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, XAI_API_KEY, DEEPSEEK_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY (or LLM_API_KEY + LLM_BASE_URL + LLM_MODEL); narratives will be skipped")
+	} else {
+		log.Printf("narratives: provider=%s model=%s", cfg.LLMProvider, cfg.LLMModel)
 	}
 
 	w := &jobs.Worker{
-		Store:       st,
-		Pool:        pool,
-		Ingest:      ing,
-		Anthropic:   nar,
-		MaxPlies:    cfg.AnalysisMaxPlies,
-		Concurrency: cfg.StockfishPoolSize,
+		Store:                st,
+		Pool:                 pool,
+		Ingest:               ing,
+		Narrator:             nar,
+		MaxPlies:             cfg.AnalysisMaxPlies,
+		Concurrency:          cfg.StockfishPoolSize,
+		NarrativeMinInterval: cfg.NarrativeMinInterval,
 	}
 	if w.Concurrency < 1 {
 		w.Concurrency = 2
