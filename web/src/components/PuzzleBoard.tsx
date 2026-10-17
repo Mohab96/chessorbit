@@ -1,0 +1,282 @@
+/**
+ * PuzzleBoard (spec §5.5): user plays only the moves at `puzzle.user_moves`
+ * indexes of `solution_uci`; opponent replies auto-play after ~600 ms.
+ * Correct → green flash; wrong → red flash, one retry, then "Show solution".
+ */
+import { Chess } from "chess.js";
+import type { Square } from "chess.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import type { Puzzle } from "../api/types";
+import { BoardView } from "./BoardView";
+import { ConceptPillRow } from "./ConceptPill";
+import { conceptOneLiner, prettyTag } from "../lib/concepts";
+
+export interface PuzzleBoardProps {
+  puzzle: Puzzle;
+  /** called exactly once when the puzzle line ends: solved without help? */
+  onResult: (solved: boolean) => void;
+  appearedIn?: { gameId: string; opponent: string | null; moveNumber: number } | null;
+  onTrainConcept?: (tag: string) => void;
+}
+
+type Phase = "playing" | "solution" | "solved" | "failed";
+
+function normalizeUci(uci: string): string {
+  return uci.replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
+export function PuzzleBoard({ puzzle, onResult, appearedIn, onTrainConcept }: PuzzleBoardProps) {
+  const gameRef = useRef(new Chess(puzzle.fen));
+  const resultSentRef = useRef(false);
+  const [fen, setFen] = useState(puzzle.fen);
+  const [idx, setIdx] = useState(0);
+  const [phase, setPhase] = useState<Phase>("playing");
+  const [wrong, setWrong] = useState(0);
+  const [flash, setFlash] = useState<{ kind: "green" | "red"; key: number } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+
+  const solution = useMemo(() => puzzle.solution_uci.map(normalizeUci), [puzzle]);
+  const len = solution.length;
+  const sideToMove = useMemo(() => new Chess(puzzle.fen).turn(), [puzzle.fen]);
+  const userToMove =
+    (phase === "playing" || phase === "solution") &&
+    idx < len &&
+    puzzle.user_moves.includes(idx);
+
+  const flashFor = useCallback((kind: "green" | "red") => {
+    setFlash({ kind, key: Date.now() });
+  }, []);
+
+  const advance = useCallback(
+    (uci: string) => {
+      const chess = gameRef.current;
+      const from = uci.slice(0, 2);
+      const to = uci.slice(2, 4);
+      const promotion = uci.slice(4, 5) || undefined;
+      try {
+        const mv = chess.move({ from, to, promotion: promotion ?? "q" });
+        if (!mv) return false;
+        setFen(chess.fen());
+        setLastMove({ from: mv.from, to: mv.to });
+        setIdx((i) => i + 1);
+        return true;
+      } catch {
+        // retry without promotion (chess.js rejects promotion on non-promo moves)
+        try {
+          const mv = chess.move({ from, to });
+          if (!mv) return false;
+          setFen(chess.fen());
+          setLastMove({ from: mv.from, to: mv.to });
+          setIdx((i) => i + 1);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    },
+    [],
+  );
+
+  // Auto-play opponent replies (and the whole line after "Show solution").
+  useEffect(() => {
+    if (phase !== "playing" && phase !== "solution") return;
+    if (idx >= len) return;
+    if (phase === "playing" && puzzle.user_moves.includes(idx)) return;
+    const delay = phase === "solution" ? 900 : 600;
+    const timer = window.setTimeout(() => advance(solution[idx]), delay);
+    return () => window.clearTimeout(timer);
+  }, [idx, phase, len, puzzle.user_moves, solution, advance]);
+
+  // Completion.
+  useEffect(() => {
+    if (idx < len) return;
+    if (phase !== "playing" && phase !== "solution") return;
+    if (resultSentRef.current) return;
+    resultSentRef.current = true;
+    if (phase === "playing") {
+      setPhase("solved");
+      onResult(true);
+    } else {
+      setPhase("failed");
+      onResult(false);
+    }
+  }, [idx, len, phase, onResult]);
+
+  const tryUserMove = useCallback(
+    (from: string, to: string, promotion?: string): boolean => {
+      if (!userToMove) return false;
+      const expected = solution[idx];
+      const played = normalizeUci(`${from}${to}${promotion ?? ""}`);
+
+      // legality check on a clone (never mutate state for a rejected move)
+      const probe = new Chess(gameRef.current.fen());
+      let legal = true;
+      try {
+        probe.move({ from, to, promotion: promotion ?? "q" });
+      } catch {
+        try {
+          probe.move({ from, to });
+        } catch {
+          legal = false;
+        }
+      }
+      if (!legal) return false;
+
+      if (played === expected || (promotion === undefined && `${from}${to}q` === expected)) {
+        flashFor("green");
+        advance(expected);
+        setSelected(null);
+        return true;
+      }
+
+      // legal but wrong
+      setWrong((w) => w + 1);
+      flashFor("red");
+      setSelected(null);
+      return false;
+    },
+    [advance, flashFor, idx, solution, userToMove],
+  );
+
+  const handleSquareClick = useCallback(
+    (square: string) => {
+      if (!userToMove) return;
+      if (selected) {
+        if (selected === square) {
+          setSelected(null);
+          return;
+        }
+        if (tryUserMove(selected, square)) return;
+      }
+      const piece = gameRef.current.get(square as Square);
+      if (piece && piece.color === gameRef.current.turn()) {
+        setSelected(square);
+      } else {
+        setSelected(null);
+      }
+    },
+    [selected, tryUserMove, userToMove],
+  );
+
+  // Highlights: selected square, its legal destinations, last move, and the
+  // best-move arrow while the solution is being shown.
+  const highlightSquares: Record<string, string> = {};
+  if (selected) highlightSquares[selected] = "rgba(52, 211, 153, 0.45)";
+  if (selected && gameRef.current.fen() === fen) {
+    try {
+      const targets = gameRef.current.moves({ square: selected as Square, verbose: true });
+      for (const t of targets) highlightSquares[t.to] = "rgba(52, 211, 153, 0.18)";
+    } catch {
+      /* ignore */
+    }
+  }
+  if (lastMove) {
+    highlightSquares[lastMove.from] = highlightSquares[lastMove.from] ?? "rgba(148, 163, 184, 0.25)";
+    highlightSquares[lastMove.to] = "rgba(52, 211, 153, 0.3)";
+  }
+
+  const arrows =
+    phase === "solution" && idx < len
+      ? [
+          {
+            from: solution[idx].slice(0, 2),
+            to: solution[idx].slice(2, 4),
+            color: "#22c55e",
+          },
+        ]
+      : [];
+
+  const solved = phase === "solved";
+  const failed = phase === "failed";
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-medium text-slate-200">
+            {solved
+              ? "Solved!"
+              : failed
+                ? "Solution shown"
+                : `Find the best move — ${sideToMove === "w" ? "White" : "Black"} to play`}
+          </p>
+          <p className="text-xs text-slate-500">
+            Puzzle {puzzle.id} · rating {puzzle.rating}
+            {wrong > 0 && !solved && !failed
+              ? wrong === 1
+                ? " · one retry left"
+                : " · out of retries"
+              : ""}
+          </p>
+        </div>
+        <ConceptPillRow tags={puzzle.themes.slice(0, 2)} onTagClick={onTrainConcept} />
+      </div>
+
+      <div className="relative mx-auto w-full max-w-[560px]">
+        <BoardView
+          fen={fen}
+          orientation={sideToMove === "w" ? "white" : "black"}
+          interactive={userToMove}
+          arrows={arrows}
+          highlightSquares={highlightSquares}
+          onMove={tryUserMove}
+          onSquareClick={handleSquareClick}
+          maxWidth={560}
+        />
+        {flash && (
+          <div
+            key={flash.key}
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 rounded-[10px] ${
+              flash.kind === "green" ? "bg-emerald-400 animate-flash-green" : "bg-red-500 animate-flash-red"
+            }`}
+          />
+        )}
+      </div>
+
+      {wrong >= 2 && !solved && !failed && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+          <span>Not quite — want to see the line?</span>
+          <button
+            type="button"
+            className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs text-amber-100"
+            onClick={() => setPhase("solution")}
+          >
+            Show solution
+          </button>
+        </div>
+      )}
+
+      {(solved || failed) && (
+        <div
+          className={`rounded-xl border p-4 ${
+            solved
+              ? "border-emerald-500/30 bg-emerald-500/10"
+              : "border-slate-700 bg-slate-900/60"
+          }`}
+        >
+          <p className={`text-base font-semibold ${solved ? "text-emerald-300" : "text-slate-200"}`}>
+            {solved ? "Solved! 🎉" : "Solution shown"}
+          </p>
+          <ConceptPillRow className="mt-2" tags={puzzle.themes} onTagClick={onTrainConcept} />
+          {puzzle.themes[0] && conceptOneLiner(puzzle.themes[0]) && (
+            <p className="mt-2 text-sm text-slate-300">
+              <span className="font-medium text-slate-100">{prettyTag(puzzle.themes[0])}:</span>{" "}
+              {conceptOneLiner(puzzle.themes[0])}
+            </p>
+          )}
+          {solved && appearedIn && (
+            <p className="mt-3 text-sm">
+              <span className="text-slate-400">This appeared in your game vs </span>
+              <Link className="link" to={`/games/${appearedIn.gameId}`}>
+                {appearedIn.opponent ?? "unknown"} on move {appearedIn.moveNumber} →
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

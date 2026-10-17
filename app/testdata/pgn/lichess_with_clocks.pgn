@@ -1,0 +1,36 @@
+[Event "Rated Rapid game"]
+[Site "https://lichess.org/opera001"]
+[Date "2026.01.15"]
+[Round "-"]
+[White "demo"]
+[Black "DukeKarl"]
+[Result "1-0"]
+[UTCDate "2026.01.15"]
+[UTCTime "20:15:33"]
+[WhiteElo "1240"]
+[BlackElo "1265"]
+[WhiteRatingDiff "+7"]
+[BlackRatingDiff "-7"]
+[TimeControl "600+5"]
+[Opening "Philidor Defense"]
+[ECO "C41"]
+[Termination "Normal"]
+[Variant "Standard"]
+
+1. e4 { [%clk 0:09:54] } e5 { [%clk 0:09:50] }
+2. Nf3 { [%clk 0:09:48] } d6 { [%clk 0:09:43] }
+3. d4 { [%clk 0:09:42] } Bg4 { [%clk 0:09:36] }
+4. dxe5 { [%clk 0:09:36] } Bxf3 { [%clk 0:09:29] }
+5. Qxf3 { [%clk 0:09:30] } dxe5 { [%clk 0:09:22] }
+6. Bc4 { [%clk 0:09:24] } Nf6 { [%clk 0:09:15] }
+7. Qb3 { [%clk 0:09:18] } Qe7 { [%clk 0:09:08] }
+8. Nc3 { [%clk 0:09:12] } c6 { [%clk 0:09:01] }
+9. Bg5 { [%clk 0:09:06] } b5 { [%clk 0:08:54] }
+10. Nxb5 { [%clk 0:09:00] } cxb5 { [%clk 0:08:47] }
+11. Bxb5+ { [%clk 0:08:54] } Nbd7 { [%clk 0:08:40] }
+12. O-O-O { [%clk 0:08:48] } Rd8 { [%clk 0:08:33] }
+13. Rxd7 { [%clk 0:08:42] } Rxd7 { [%clk 0:08:26] }
+14. Rd1 { [%clk 0:08:36] } Qe6 { [%clk 0:08:19] }
+15. Bxd7+ { [%clk 0:08:30] } Nxd7 { [%clk 0:08:12] }
+16. Qb8+ { [%clk 0:08:24] } Nxb8 { [%clk 0:08:05] }
+17. Rd8# { [%clk 0:08:18] } 1-0

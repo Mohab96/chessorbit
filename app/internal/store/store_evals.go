@@ -1,0 +1,213 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"postmortem/internal/model"
+)
+
+// ---- move evaluations ----
+
+func (s *Store) InsertMoveEvals(ctx context.Context, gameID string, evals []model.MoveEval) error {
+	if len(evals) == 0 {
+		return nil
+	}
+	var sb strings.Builder
+	sb.WriteString(`INSERT INTO move_evals
+		(game_id, ply, move_number, side, fen_before, move_uci, move_san, best_move_uci, best_move_san,
+		 eval_white_before, eval_white_after, cp_loss, phase, clock_seconds, accuracy) VALUES `)
+	args := make([]any, 0, len(evals)*15)
+	for i, e := range evals {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		n := i * 15
+		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
+			n+1, n+2, n+3, n+4, n+5, n+6, n+7, n+8, n+9, n+10, n+11, n+12, n+13, n+14, n+15)
+		args = append(args, gameID, e.Ply, e.MoveNumber, e.Side, e.FenBefore, e.MoveUCI, e.MoveSAN,
+			e.BestMoveUCI, e.BestMoveSAN, e.EvalWhiteBefore, e.EvalWhiteAfter, e.CpLoss,
+			e.Phase, e.ClockSeconds, e.Accuracy)
+	}
+	_, err := s.pool.Exec(ctx, sb.String(), args...)
+	return err
+}
+
+func (s *Store) GetMoveEvals(ctx context.Context, gameID string) ([]model.MoveEval, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT ply, move_number, side, move_san, best_move_san, eval_white_before, eval_white_after,
+		       cp_loss, phase, clock_seconds, accuracy::float8
+		FROM move_evals WHERE game_id=$1 ORDER BY ply`, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.MoveEval
+	for rows.Next() {
+		var e model.MoveEval
+		if err := rows.Scan(&e.Ply, &e.MoveNumber, &e.Side, &e.MoveSAN, &e.BestMoveSAN,
+			&e.EvalWhiteBefore, &e.EvalWhiteAfter, &e.CpLoss, &e.Phase, &e.ClockSeconds, &e.Accuracy); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// ---- critical moments ----
+
+func (s *Store) InsertMoments(ctx context.Context, gameID string, moments []model.Moment) error {
+	if len(moments) == 0 {
+		return nil
+	}
+	var sb strings.Builder
+	sb.WriteString(`INSERT INTO critical_moments
+		(game_id, ply, move_number, side, played_move_uci, played_move_san, best_move_uci, best_move_san,
+		 cp_loss, moment_type, primary_tag, concept_tags, under_time_pressure, clock_seconds, phase, title, explanation)
+		VALUES `)
+	args := make([]any, 0, len(moments)*17)
+	for i, m := range moments {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		n := i * 17
+		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
+			n+1, n+2, n+3, n+4, n+5, n+6, n+7, n+8, n+9, n+10, n+11, n+12, n+13, n+14, n+15, n+16, n+17)
+		args = append(args, gameID, m.Ply, m.MoveNumber, m.Side, m.PlayedMoveUCI, m.PlayedMoveSAN,
+			m.BestMoveUCI, m.BestMoveSAN, m.CpLoss, m.MomentType, m.PrimaryTag, m.ConceptTags,
+			m.UnderTimePressure, m.ClockSeconds, m.Phase, m.Title, m.Explanation)
+	}
+	_, err := s.pool.Exec(ctx, sb.String(), args...)
+	return err
+}
+
+func (s *Store) GetMoments(ctx context.Context, gameID string) ([]model.Moment, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT ply, move_number, side, played_move_uci, played_move_san, best_move_uci, best_move_san,
+		       cp_loss, moment_type, primary_tag, concept_tags, under_time_pressure, clock_seconds, phase,
+		       title, explanation
+		FROM critical_moments WHERE game_id=$1 ORDER BY ply`, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Moment
+	for rows.Next() {
+		var m model.Moment
+		if err := rows.Scan(&m.Ply, &m.MoveNumber, &m.Side, &m.PlayedMoveUCI, &m.PlayedMoveSAN,
+			&m.BestMoveUCI, &m.BestMoveSAN, &m.CpLoss, &m.MomentType, &m.PrimaryTag, &m.ConceptTags,
+			&m.UnderTimePressure, &m.ClockSeconds, &m.Phase, &m.Title, &m.Explanation); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// WeaknessAggregate ranks concept tags by weighted centipawn loss across the
+// user's games in the window. Primary tags count double (weight 2).
+func (s *Store) WeaknessAggregate(ctx context.Context, userID string, windowDays int) ([]model.WeaknessRow, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT tag,
+		       COUNT(*)::int AS occurrences,
+		       SUM(CASE WHEN cm.primary_tag = tag THEN cm.cp_loss * 2 ELSE cm.cp_loss END)::int AS weighted_loss
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id,
+		LATERAL unnest(cm.concept_tags) AS tag
+		WHERE g.user_id = $1
+		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
+		GROUP BY tag
+		HAVING COUNT(*) >= 3
+		ORDER BY weighted_loss DESC
+		LIMIT 20`, userID, windowDays)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.WeaknessRow
+	for rows.Next() {
+		var w model.WeaknessRow
+		if err := rows.Scan(&w.Tag, &w.Occurrences, &w.WeightedLoss); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// TopEndgameLossTag returns the most common primary tag among endgame phase
+// losses in the window (nil if fewer than 3 games hit it).
+func (s *Store) TopEndgameLossTag(ctx context.Context, userID string, windowDays int) (*string, int, error) {
+	var tag *string
+	var losses int
+	err := s.pool.QueryRow(ctx, `
+		SELECT cm.primary_tag, COUNT(DISTINCT cm.game_id)::int
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id
+		WHERE g.user_id = $1 AND g.result = 'loss' AND cm.phase = 'endgame' AND cm.primary_tag IS NOT NULL
+		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
+		GROUP BY cm.primary_tag
+		HAVING COUNT(DISTINCT cm.game_id) >= 3
+		ORDER BY COUNT(DISTINCT cm.game_id) DESC
+		LIMIT 1`, userID, windowDays).Scan(&tag, &losses)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, nil
+	}
+	return tag, losses, err
+}
+
+// ---- narratives ----
+
+func (s *Store) UpsertNarrative(ctx context.Context, gameID string, n *model.Narrative) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO game_narratives (game_id, narrative, model, prompt_version, input_tokens, output_tokens, generated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,now())
+		ON CONFLICT (game_id) DO UPDATE SET
+			narrative=$2, model=$3, prompt_version=$4, input_tokens=$5, output_tokens=$6, generated_at=now()`,
+		gameID, n.Narrative, n.Model, n.PromptVersion, n.InputTokens, n.OutputTokens)
+	return err
+}
+
+func (s *Store) GetNarrative(ctx context.Context, gameID string) (*model.Narrative, error) {
+	var n model.Narrative
+	err := s.pool.QueryRow(ctx, `
+		SELECT narrative, model, prompt_version, input_tokens, output_tokens, generated_at
+		FROM game_narratives WHERE game_id=$1`, gameID).Scan(
+		&n.Narrative, &n.Model, &n.PromptVersion, &n.InputTokens, &n.OutputTokens, &n.GeneratedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	n.GameID = gameID
+	return &n, nil
+}
+
+func (s *Store) DeleteNarrative(ctx context.Context, gameID string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM game_narratives WHERE game_id=$1`, gameID)
+	return err
+}
+
+// DeleteDerivedData clears the derived analysis rows for a game (used to make
+// analyze jobs idempotent before re-inserting).
+func (s *Store) DeleteDerivedData(ctx context.Context, gameID string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for _, q := range []string{
+		`DELETE FROM move_evals WHERE game_id=$1`,
+		`DELETE FROM critical_moments WHERE game_id=$1`,
+	} {
+		if _, err := tx.Exec(ctx, q, gameID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}

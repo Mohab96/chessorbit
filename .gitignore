@@ -1,0 +1,14 @@
+# Build artifacts
+app/bin/
+web/dist/
+
+# Local environment overrides
+.env
+
+# Database dumps (deploy/backup.sh output)
+*.dump
+
+# OS / editor noise
+.DS_Store
+*.swp
+*~

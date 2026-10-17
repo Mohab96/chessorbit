@@ -1,0 +1,18 @@
+[Event "Rated Chess960 game"]
+[Site "https://lichess.org/xyz960"]
+[Date "2026.10.10"]
+[Round "-"]
+[White "alpha"]
+[Black "beta"]
+[Result "1-0"]
+[UTCDate "2026.10.10"]
+[UTCTime "09:12:00"]
+[WhiteElo "1500"]
+[BlackElo "1500"]
+[TimeControl "300+0"]
+[Variant "Chess960"]
+[FEN "rqbnbnkr/pppppppp/8/8/8/8/PPPPPPPP/RQBNBNKR w HAha - 0 1"]
+[SetUp "1"]
+[Termination "Normal"]
+
+1. e4 e5 1-0

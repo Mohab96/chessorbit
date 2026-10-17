@@ -1,0 +1,148 @@
+# Postmortem
+
+Chess analysis that answers the only question that matters: **why did I win or lose this game?**
+Import your games from Lichess/Chess.com (or paste a PGN), let Stockfish evaluate every move, and
+get a phase-by-phase accuracy breakdown, annotated critical moments, detected concept weaknesses
+(hanging pieces, forks, pins, pawn structure, …), and optional AI-written narratives — plus a
+Lichess-style puzzle trainer that drills your actual weaknesses.
+
+The full product specification lives in [`spec.md`](spec.md).
+
+## Features
+
+- **Auth** — email + password (bcrypt + JWT in an httpOnly cookie). No OAuth, no payments (v1).
+- **Import** — Lichess and Chess.com sync (scheduler in the worker) plus manual PGN upload.
+- **Analysis** — Stockfish (UCI subprocess pool) evaluates every ply, stored White's perspective.
+  Per-game accuracy overall and per phase (opening / middlegame / endgame), critical moments with
+  tags, another-side titles and explanations.
+- **Dashboard** — win rate, accuracy trend, weakness profile ranked over a 90-day window,
+  concept pills, one pattern-of-the-week style highlight.
+- **Game review** — board stepping, eval curve with bands + critical-moment dots, moment cards,
+  and a “documentary” mode that walks a game moment by moment.
+- **Train** — Lichess puzzle database import; sessions built around your weakest concepts.
+- **Narratives (optional)** — a single Claude call per game writes the story; without an API key
+  narrative jobs complete silently and everything else still works.
+
+## Quick start (bare metal)
+
+Prerequisites: Go 1.26+, Node 20+, PostgreSQL 16+, Stockfish 16+ (`scripts/install_stockfish.sh`
+installs a build into `~/.local/bin`), `zstd` for the puzzle dump.
+
+```bash
+createdb postmortem                    # or: psql -c 'CREATE DATABASE postmortem'
+cp .env.example .env                   # then adjust DATABASE_URL / JWT_SECRET
+make migrate                           # apply SQL migrations
+make seed                              # demo user + pre-analyzed fixture games (no engine needed)
+
+make run-api                           # terminal 1 — API on :8787
+make run-worker                        # terminal 2 — needs Stockfish on PATH
+
+cd web && npm ci && npm run dev        # terminal 3 — web on :5173 (proxies /api to :8787)
+```
+
+Demo account after `make seed`: `demo@postmortem.local` / `postmortem123` — three analyzed games
+(one win with high accuracy, one loss with a tagged blunder, one clean win) served straight from
+`app/testdata/fixtures/*.json`. The frontend also has a built-in mock mode (`VITE_USE_MOCKS=1`).
+
+## Quick start (Docker)
+
+```bash
+make dev          # docker-compose.dev.yml: Postgres + migrate + API + worker + web
+```
+
+Web on `:5173`, API on `:8787`, Postgres on `:5433`. Set `ANTHROPIC_API_KEY` in the environment
+to enable narratives.
+
+## Make targets
+
+| Target | What it does |
+| --- | --- |
+| `make dev` / `make down` | start/stop the Docker dev stack |
+| `make migrate` | apply migrations (`app/cmd/admin migrate`) |
+| `make seed` | demo user + pre-analyzed fixtures (idempotent, engine-free) |
+| `make test` | backend `go test ./...` + frontend `vitest` |
+| `make build` | Go binaries into `app/bin/` + web production bundle |
+| `make run-api` / `make run-worker` | run the two processes locally |
+| `make import-puzzles` | download + import the Lichess puzzle database |
+| `make deploy` | pull, build, restart `app-api`/`app-worker` (VPS procedure, spec §13) |
+
+## Configuration
+
+Everything is environment-driven (see `app/internal/config/config.go` and `.env.example`).
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `POSTMORTEM_ENV` | `dev` | `prod` refuses the default `JWT_SECRET` |
+| `PORT` | `8787` | API port (8787 chosen because 8080 is often taken) |
+| `DATABASE_URL` | local socket `postmortem` | `postgres:///postmortem?host=/var/run/postgresql` |
+| `JWT_SECRET` | dev value | must be set in prod |
+| `STOCKFISH_PATH` / `POOL_SIZE` / `DEPTH` | `stockfish` / 2 / 18 | worker only |
+| `ANALYSIS_MAX_PLIES` | 0 (all) | shorten dev analyses |
+| `CRITICAL_CP_THRESHOLD` | 100 | centipawn loss that makes a moment |
+| `TIME_PRESSURE_SECONDS` | 180 | clock below this tags “time pressure” |
+| `WEAKNESS_WINDOW_DAYS` | 90 | dashboard weakness window |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-sonnet-latest` | narratives optional |
+
+Analysis tunables live in `app/internal/analysis/constants.go`; all user-facing brand strings in
+`web/src/brand.ts`.
+
+## Repository layout
+
+```
+app/                        Go module
+  cmd/server | worker | admin
+  internal/api              chi routes, handlers, middleware, DTOs
+  internal/auth             bcrypt + JWT cookie middleware
+  internal/ingest           pgn.go, lichess.go, chesscom.go, service.go
+  internal/engine           Stockfish UCI wrapper + pool
+  internal/analysis         eval, accuracy, phases, tags, moments, titles, pipeline
+  internal/jobs             Postgres job queue (FOR UPDATE SKIP LOCKED), worker, scheduler
+  internal/narrative        prompt builder + Anthropic client
+  internal/store            SQL repository layer + migrations runner
+  internal/training         puzzle queries, queue generation, theme mapping
+  internal/fixtures         export/seed analyzed games as committed JSON
+  migrations/               NNNN_name.sql
+  scripts/                  import_puzzles, fetch_test_pgn, list_puzzle_themes, install_stockfish
+  testdata/                 fixture games (pgn/, fixtures/) — used by tests and `make seed`
+web/                        React + Vite + TypeScript + Tailwind
+deploy/                     nginx.conf.example, systemd units, backup.sh
+docker-compose.dev.yml
+```
+
+## Testing
+
+```bash
+make test-backend     # go test ./...  (engine tests auto-skip without Stockfish)
+make test-frontend    # vitest (component + mock-data legality checks)
+cd web && npm run validate:mocks   # replays every mock game/puzzle through chess.js legally
+```
+
+Fixtures under `app/testdata/fixtures/` are committed snapshots of real engine analyses, so
+`make seed` never needs Stockfish. Regenerate them after contract changes with:
+
+```bash
+cd app && go run ./cmd/admin export-fixtures   # snapshots all analyzed demo games
+```
+
+## Puzzles
+
+```bash
+make import-puzzles                     # full Lichess dump (~300 MB download)
+cd app && go run ./cmd/admin import-puzzles -csv /tmp/puzzles.csv -limit 5000
+```
+
+The importer normalizes the official dump convention (FEN before the setup move; solver moves at
+even indexes of `Moves[1:]`) into the same shape the Lichess API returns — verified against real
+dump rows in `internal/training/train_test.go`.
+
+## Deployment (single VPS, spec §13)
+
+1. Copy `deploy/nginx.conf.example` into nginx, adjust the domain, run certbot.
+2. Install `deploy/app-api.service.example` and `deploy/app-worker.service.example` as systemd
+   units (`app-api`, `app-worker`), with `/etc/postmortem/env` holding the production variables.
+3. Deploy with `make deploy`; roll back with `git checkout <prev> && make deploy`.
+4. Nightly database backups: `deploy/backup.sh` via cron.
+
+## License
+
+Private project — not yet licensed for distribution.

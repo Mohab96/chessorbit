@@ -1,0 +1,250 @@
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useDashboard, useGames, useTrainProgress, type GamesParams } from "../api/hooks";
+import { errorMessage } from "../api/errors";
+import { GameTable } from "../components/GameTable";
+import { WeaknessList } from "../components/WeaknessList";
+import { ConceptPillRow } from "../components/ConceptPill";
+import { Card, CardTitle, ErrorNotice, LoadingBlock, PageHeader } from "../components/ui";
+import { accuracyTextClass } from "../lib/concepts";
+import { formatDelta } from "../lib/format";
+
+function MetricCard({
+  label,
+  value,
+  delta,
+  deltaSuffix = "",
+  hint,
+}: {
+  label: string;
+  value: string;
+  delta?: number;
+  deltaSuffix?: string;
+  hint?: string;
+}) {
+  const positive = (delta ?? 0) > 0;
+  const negative = (delta ?? 0) < 0;
+  return (
+    <Card className="p-3.5">
+      <p className="text-xs text-slate-400">{label}</p>
+      <p className="mt-1 text-2xl font-semibold text-slate-50">{value}</p>
+      <div className="mt-1 flex items-center gap-2">
+        {delta !== undefined && (
+          <span
+            className={`pill border-0 px-0 text-xs font-medium ${
+              positive ? "text-emerald-400" : negative ? "text-red-400" : "text-slate-400"
+            }`}
+          >
+            {positive ? "▲" : negative ? "▼" : "■"} {formatDelta(delta, deltaSuffix)}
+          </span>
+        )}
+        {hint && <span className="text-[11px] text-slate-500">{hint}</span>}
+      </div>
+    </Card>
+  );
+}
+
+function PhaseBar({
+  label,
+  value,
+  insight,
+}: {
+  label: string;
+  value: number;
+  insight?: string;
+}) {
+  return (
+    <Card className="p-3.5">
+      <div className="flex items-baseline justify-between">
+        <span className="text-xs text-slate-400">{label}</span>
+        <span className={`text-sm font-semibold ${accuracyTextClass(value)}`}>
+          {value.toFixed(1)}%
+        </span>
+      </div>
+      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+        <div
+          className={`h-full rounded-full ${
+            value > 75 ? "bg-emerald-500" : value >= 60 ? "bg-amber-500" : "bg-red-500"
+          }`}
+          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        />
+      </div>
+      {insight && <p className="mt-2 text-[11px] text-slate-500">{insight}</p>}
+    </Card>
+  );
+}
+
+function phaseInsight(phases: { opening: number; middlegame: number; endgame: number }): string {
+  const entries: Array<[string, number]> = [
+    ["opening", phases.opening],
+    ["middlegame", phases.middlegame],
+    ["endgame", phases.endgame],
+  ];
+  const sorted = [...entries].sort((a, b) => a[1] - b[1]);
+  const lowest = sorted[0];
+  const highest = sorted[sorted.length - 1];
+  if (highest[1] - lowest[1] < 5 || lowest[1] <= 0) {
+    return "You're consistent across all three phases.";
+  }
+  return `Your ${lowest[0]} is ${(highest[1] - lowest[1]).toFixed(0)} points below your ${highest[0]}.`;
+}
+
+export function DashboardPage() {
+  const navigate = useNavigate();
+  const dashboard = useDashboard();
+  const progress = useTrainProgress();
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<NonNullable<GamesParams["sort"]>>("date_desc");
+  const games = useGames({ page, per_page: 10, sort });
+
+  const trainConcept = (tag: string) => navigate(`/train?concept=${encodeURIComponent(tag)}`);
+
+  const insight = useMemo(
+    () => (dashboard.data ? phaseInsight(dashboard.data.phase_accuracy) : ""),
+    [dashboard.data],
+  );
+
+  if (dashboard.isLoading) return <LoadingBlock label="Loading your dashboard…" />;
+  if (dashboard.isError) {
+    return (
+      <ErrorNotice
+        message={`Could not load the dashboard: ${errorMessage(dashboard.error)}`}
+        onRetry={() => dashboard.refetch()}
+      />
+    );
+  }
+  const data = dashboard.data;
+  if (!data) return null;
+
+  const noGames = data.stats.games_analyzed === 0;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Your last ${data.window_days} days at a glance`}
+        right={
+          <Link className="btn btn-secondary text-xs" to="/games">
+            Import games
+          </Link>
+        }
+      />
+
+      {noGames && (
+        <Card className="border-emerald-500/30 bg-emerald-500/5">
+          <h2 className="text-base font-semibold text-slate-50">Connect your chess account</h2>
+          <p className="mt-1 text-sm text-slate-300">
+            No games yet. Add your Lichess or chess.com username and we'll analyze your last 50
+            games in the background — usually within an hour.
+          </p>
+          <Link className="btn btn-primary mt-3" to="/settings">
+            Connect an account
+          </Link>
+        </Card>
+      )}
+
+      {/* A. Metric cards */}
+      <section aria-label="Metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MetricCard
+          label={`Games analyzed (${data.window_days}d)`}
+          value={String(data.stats.games_analyzed)}
+          delta={data.stats.games_delta}
+          hint="vs previous window"
+        />
+        <MetricCard
+          label="Win rate"
+          value={`${data.stats.win_rate.toFixed(1)}%`}
+          delta={data.stats.win_rate_delta}
+          deltaSuffix=" pts"
+          hint="vs previous window"
+        />
+        <MetricCard
+          label="Average accuracy"
+          value={`${data.stats.avg_accuracy.toFixed(1)}%`}
+          delta={data.stats.accuracy_delta}
+          deltaSuffix=" pts"
+          hint="vs previous window"
+        />
+        <MetricCard
+          label="ELO change"
+          value={formatDelta(data.stats.elo_change)}
+          hint="first vs last game"
+        />
+      </section>
+
+      {/* B. Weakness profile */}
+      <section aria-label="Weakness profile">
+        <Card>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <CardTitle>Weakness profile</CardTitle>
+            <Link className="link text-xs" to="/train">
+              Train everything
+            </Link>
+          </div>
+          <WeaknessList items={data.weaknesses} progress={progress.data} onTrain={trainConcept} />
+        </Card>
+      </section>
+
+      {/* C. Accuracy by phase */}
+      <section aria-label="Accuracy by phase" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <PhaseBar label="Opening" value={data.phase_accuracy.opening} />
+        <PhaseBar label="Middlegame" value={data.phase_accuracy.middlegame} />
+        <PhaseBar label="Endgame" value={data.phase_accuracy.endgame} insight={insight} />
+      </section>
+
+      {/* D. Pattern spotlight */}
+      {data.pattern && (
+        <section aria-label="Pattern spotlight">
+          <Card className="border-emerald-500/25 bg-emerald-500/5">
+            <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
+            <h2 className="mt-2 text-lg font-semibold text-slate-50">{data.pattern.headline}</h2>
+            <p className="mt-1 text-sm text-slate-300">{data.pattern.detail}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {data.pattern.cta_concept && (
+                <button
+                  type="button"
+                  className="btn btn-primary min-h-9 px-3 py-1.5 text-xs"
+                  onClick={() => trainConcept(data.pattern!.cta_concept!)}
+                >
+                  Train this pattern
+                </button>
+              )}
+              {data.pattern.cta_concept && <ConceptPillRow tags={[data.pattern.cta_concept]} />}
+            </div>
+          </Card>
+        </section>
+      )}
+
+      {/* E. Game history */}
+      <section aria-label="Game history">
+        <div className="mb-2 flex items-center justify-between">
+          <CardTitle>Game history</CardTitle>
+          <Link className="link text-xs" to="/games">
+            All games
+          </Link>
+        </div>
+        {games.isError && (
+          <ErrorNotice
+            className="mb-3"
+            message={`Could not load games: ${errorMessage(games.error)}`}
+            onRetry={() => games.refetch()}
+          />
+        )}
+        <GameTable
+          items={games.data?.items ?? []}
+          total={games.data?.total ?? 0}
+          page={games.data?.page ?? page}
+          perPage={games.data?.per_page ?? 10}
+          sort={sort}
+          loading={games.isFetching}
+          onSortChange={(s) => {
+            setSort(s);
+            setPage(1);
+          }}
+          onPageChange={setPage}
+          onTagClick={trainConcept}
+        />
+      </section>
+    </div>
+  );
+}

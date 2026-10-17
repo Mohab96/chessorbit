@@ -1,0 +1,131 @@
+/**
+ * Page smoke tests — every route must render fully from mock data
+ * (no backend, no network). Also covers the documentary state machine.
+ */
+import { describe, expect, it } from "vitest";
+import { render, screen, act, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App } from "../src/App";
+import { ToastProvider } from "../src/components/Toast";
+import { __setDataModeForTests } from "../src/api/dataSource";
+
+function renderApp(route: string) {
+  __setDataModeForTests("mock");
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[route]}>
+          <App />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe("pages render offline with mock data", () => {
+  it("login page", async () => {
+    renderApp("/login");
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
+    expect(screen.getAllByText(/Demo mode/i).length).toBeGreaterThan(0);
+  });
+
+  it("dashboard shows metrics, weakness profile and history", async () => {
+    renderApp("/dashboard");
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeTruthy();
+    expect(await screen.findByText("Weakness profile")).toBeTruthy();
+    expect((await screen.findAllByText("Pin")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("+38 est. ELO")).toBeTruthy();
+    expect(await screen.findByText(/Your accuracy drops under 3 minutes/)).toBeTruthy();
+    // history table contains the featured game's opponent
+    expect((await screen.findAllByText("bob")).length).toBeGreaterThan(0);
+  });
+
+  it("games page shows import forms and the history table", async () => {
+    renderApp("/games");
+    expect(await screen.findByRole("heading", { name: "Games" })).toBeTruthy();
+    expect(await screen.findByText("Import games")).toBeTruthy();
+    expect(await screen.findByText("Upload a PGN")).toBeTruthy();
+    expect((await screen.findAllByText("Review")).length).toBeGreaterThan(0);
+  });
+
+  it("game review shows header, diagnosis, moments and eval curve", async () => {
+    renderApp("/games/g1");
+    expect(await screen.findByText(/bob vs You/)).toBeTruthy();
+    expect(await screen.findByText(/Philidor Defence/)).toBeTruthy();
+    expect(await screen.findByText("Game diagnosis")).toBeTruthy();
+    expect(await screen.findByText("Critical moments")).toBeTruthy();
+    expect(await screen.findByText("Missed Qd7!")).toBeTruthy();
+    expect(await screen.findByText("Eval curve")).toBeTruthy();
+    expect(await screen.findByText(/Watch documentary/)).toBeTruthy();
+  });
+
+  it("pending game shows the analyzing state", async () => {
+    renderApp("/games/g5");
+    expect(await screen.findByText(/Analyzing…/)).toBeTruthy();
+  });
+
+  it("failed game shows the retry state", async () => {
+    renderApp("/games/g4");
+    expect(await screen.findByText("Analysis failed")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Retry analysis/ })).toBeTruthy();
+  });
+
+  it("train queue renders the first puzzle", async () => {
+    renderApp("/train?concept=fork");
+    expect(await screen.findByText("Find the best move — White to play")).toBeTruthy();
+    expect(await screen.findByText(/Puzzle 1 of 10/)).toBeTruthy();
+    expect(await screen.findByText(/Puzzles from the Lichess puzzle database/)).toBeTruthy();
+  });
+
+  it("settings renders account fields", async () => {
+    renderApp("/settings");
+    expect(await screen.findByText("Chess accounts")).toBeTruthy();
+    expect(await screen.findByText(/Signed in as you@example.com/)).toBeTruthy();
+    expect(await screen.findByText("Danger zone")).toBeTruthy();
+  });
+
+  it("train summary without session state shows an empty state", async () => {
+    renderApp("/train/summary");
+    expect(await screen.findByText("No session data")).toBeTruthy();
+  });
+});
+
+describe("documentary playback", () => {
+  it("pauses at a critical moment when playback reaches it, and Continue resumes", async () => {
+    renderApp("/games/g1/documentary");
+    expect(await screen.findByText("Documentary mode")).toBeTruthy();
+
+    // Scrub to just before 9...b5 (ply 17) — the first critical moment.
+    const scrubber = await screen.findByLabelText("Documentary progress");
+    await act(async () => {
+      fireEvent.change(scrubber, { target: { value: "17" } });
+    });
+
+    expect(await screen.findByText(/Critical moment — Move 9/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Train this" })).toBeTruthy();
+    // the moment explanation mentions the best move (arrow target)
+    expect(screen.getAllByText(/Be7/).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    });
+    expect(screen.queryByText(/Critical moment — Move 9/)).toBeNull();
+  }, 30000);
+
+  it("renders the end screen with the weakness-profile CTA", async () => {
+    renderApp("/games/g1/documentary");
+    const scrubber = (await screen.findByLabelText("Documentary progress")) as HTMLInputElement;
+    // Jump to the final position — the end screen appears shortly after.
+    await act(async () => {
+      fireEvent.change(scrubber, { target: { value: scrubber.max } });
+    });
+    expect(
+      await screen.findByRole("button", { name: /See your weakness profile/ }, { timeout: 4000 }),
+    ).toBeTruthy();
+  }, 30000);
+});

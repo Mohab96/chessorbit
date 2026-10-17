@@ -1,0 +1,139 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"postmortem/internal/model"
+	"postmortem/internal/store"
+)
+
+// Service orchestrates fetch → parse → insert → enqueue for one user.
+type Service struct {
+	Store    *store.Store
+	Lichess  *LichessClient
+	ChessCom *ChessComClient
+}
+
+type Result struct {
+	Fetched  int `json:"fetched"`
+	Inserted int `json:"inserted"`
+	Skipped  int `json:"skipped"`
+}
+
+// IngestLichess imports new games (or older games when older=true).
+func (s *Service) IngestLichess(ctx context.Context, userID string, older bool) (*Result, error) {
+	u, err := s.Store.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil || u.LichessUsername == nil || *u.LichessUsername == "" {
+		return nil, errors.New("no lichess username configured")
+	}
+	username := *u.LichessUsername
+
+	var sinceMs, untilMs int64
+	if older {
+		if t, err := s.Store.OldestGameTime(ctx, userID, "lichess"); err == nil && t != nil {
+			untilMs = t.UnixMilli() - 1
+		}
+	} else if u.LastLichessSync != nil {
+		sinceMs = u.LastLichessSync.Add(-10 * time.Minute).UnixMilli()
+	}
+
+	raw, err := s.Lichess.FetchGames(ctx, username, sinceMs, untilMs)
+	if err != nil {
+		return nil, fmt.Errorf("fetch lichess: %w", err)
+	}
+	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
+	if err != nil {
+		return res, err
+	}
+	_ = s.Store.TouchSync(ctx, userID, "lichess")
+	return res, nil
+}
+
+// IngestChessCom imports new games.
+func (s *Service) IngestChessCom(ctx context.Context, userID string) (*Result, error) {
+	u, err := s.Store.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil || u.ChessComUsername == nil || *u.ChessComUsername == "" {
+		return nil, errors.New("no chess.com username configured")
+	}
+	username := *u.ChessComUsername
+
+	var sinceMs int64
+	if u.LastChessComSync != nil {
+		sinceMs = u.LastChessComSync.Add(-10 * time.Minute).UnixMilli()
+	}
+
+	raw, err := s.ChessCom.FetchGames(ctx, username, sinceMs)
+	if err != nil {
+		return nil, fmt.Errorf("fetch chess.com: %w", err)
+	}
+	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
+	if err != nil {
+		return res, err
+	}
+	_ = s.Store.TouchSync(ctx, userID, "chess_com")
+	return res, nil
+}
+
+// usernames returns the user's known account names (for header matching).
+func (s *Service) usernames(u *model.User) []string {
+	var out []string
+	if u.LichessUsername != nil && *u.LichessUsername != "" {
+		out = append(out, *u.LichessUsername)
+	}
+	if u.ChessComUsername != nil && *u.ChessComUsername != "" {
+		out = append(out, *u.ChessComUsername)
+	}
+	return out
+}
+
+// ingestRaw normalizes, dedupes and inserts games; new games get an analyze job.
+// Games whose time class is not in allowedTimeClasses are stored as skipped.
+func (s *Service) ingestRaw(ctx context.Context, userID string, raw []RawGame, usernames, allowedTimeClasses []string) (*Result, error) {
+	res := &Result{Fetched: len(raw)}
+	allowed := map[string]bool{}
+	for _, tc := range allowedTimeClasses {
+		allowed[tc] = true
+	}
+	for _, rg := range raw {
+		g, err := ParseGame(rg, usernames)
+		if err != nil {
+			if errors.Is(err, ErrUnsupportedVariant) {
+				res.Skipped++
+				continue
+			}
+			// A single unparseable game must not fail the whole import.
+			res.Skipped++
+			continue
+		}
+		g.UserID = userID
+		id, inserted, err := s.Store.InsertGameIfNew(ctx, g)
+		if err != nil {
+			return res, err
+		}
+		if !inserted {
+			continue
+		}
+		res.Inserted++
+
+		if g.TimeClass != nil && len(allowed) > 0 && !allowed[*g.TimeClass] {
+			msg := "time class excluded by user settings"
+			if err := s.Store.SetGameStatus(ctx, id, "skipped", &msg); err != nil {
+				return res, err
+			}
+			continue
+		}
+		if err := s.Store.EnqueueJob(ctx, "analyze_game", map[string]string{"game_id": id}, time.Now()); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
