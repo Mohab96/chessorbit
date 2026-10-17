@@ -116,7 +116,7 @@ describe("API wire contracts (captured from the real Go backend)", () => {
         win_rate_delta: 70,
         avg_accuracy: null,
         accuracy_delta: null,
-        elo_change: 0,
+        elo_change: null,
       },
       weaknesses: [],
       phase_accuracy: { opening: 90.6, middlegame: 99.8, endgame: null },
@@ -127,6 +127,7 @@ describe("API wire contracts (captured from the real Go backend)", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.stats.avg_accuracy).toBeNull();
     expect(result.current.data?.stats.accuracy_delta).toBeNull();
+    expect(result.current.data?.stats.elo_change).toBeNull();
     expect(result.current.data?.phase_accuracy.endgame).toBeNull();
     expect(result.current.data?.stats.win_rate).toBe(70);
   });

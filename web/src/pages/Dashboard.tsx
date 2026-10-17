@@ -185,7 +185,7 @@ export function DashboardPage() {
         />
         <MetricCard
           label="ELO change"
-          value={formatDelta(data.stats.elo_change)}
+          value={data.stats.elo_change != null ? formatDelta(data.stats.elo_change) : "—"}
           hint="first vs last game"
         />
       </section>

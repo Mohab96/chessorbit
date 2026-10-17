@@ -113,7 +113,8 @@ export interface DashboardStats {
   win_rate_delta: number;
   avg_accuracy: number | null;
   accuracy_delta: number | null;
-  elo_change: number;
+  /** null until the user has rated games in the window */
+  elo_change: number | null;
 }
 
 /** `GET /api/dashboard` */

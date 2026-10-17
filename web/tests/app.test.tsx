@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "../src/App";
 import { ToastProvider } from "../src/components/Toast";
 import { __setDataModeForTests } from "../src/api/dataSource";
+import { mockDashboard } from "../src/api/mockData";
 
 function renderApp(route: string) {
   __setDataModeForTests("mock");
@@ -42,6 +43,36 @@ describe("pages render offline with mock data", () => {
     expect(await screen.findByText(/Your accuracy drops under 3 minutes/)).toBeTruthy();
     // history table contains the featured game's opponent
     expect((await screen.findAllByText("bob")).length).toBeGreaterThan(0);
+  });
+
+  it("dashboard survives a fresh account with all-null metrics", async () => {
+    // Replicates the live payload a just-registered user gets: no games means
+    // null deltas, null phase accuracies, null ELO change, no weaknesses and
+    // no pattern. This crashed with "Cannot read properties of null
+    // (reading 'toFixed')" inside formatDelta before the guards were added.
+    const saved = structuredClone(mockDashboard);
+    mockDashboard.stats = {
+      games_analyzed: 0,
+      games_delta: 0,
+      win_rate: 0,
+      win_rate_delta: 0,
+      avg_accuracy: null,
+      accuracy_delta: null,
+      elo_change: null,
+    };
+    mockDashboard.phase_accuracy = { opening: null, middlegame: null, endgame: null };
+    mockDashboard.weaknesses = [];
+    mockDashboard.pattern = null;
+    try {
+      renderApp("/dashboard");
+      expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeTruthy();
+      expect(await screen.findByText("Connect your chess account")).toBeTruthy();
+      expect(await screen.findByText(/Not enough analyzed moments yet/)).toBeTruthy();
+      expect((await screen.findAllByText("—")).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/Something broke on this page/)).toBeNull();
+    } finally {
+      Object.assign(mockDashboard, saved);
+    }
   });
 
   it("games page shows import forms and the history table", async () => {
