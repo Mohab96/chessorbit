@@ -4,6 +4,12 @@
   color-scheme: dark;
 }
 
+html {
+  /* Read on phones and big monitors alike — 17px keeps body copy comfortable
+     without the user ever needing browser zoom. */
+  font-size: 17px;
+}
+
 html,
 body,
 #root {
@@ -23,7 +29,11 @@ body {
   overflow-x: hidden;
 }
 
-/* Thin, dark scrollbars for move lists */
+::selection {
+  background: rgb(16 185 129 / 0.35);
+}
+
+/* Thin, dark scrollbars for move lists and story decks */
 .thin-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -37,6 +47,11 @@ body {
 }
 
 @layer components {
+  /* Full-width app container: uses the whole screen on every display size. */
+  .container-app {
+    @apply mx-auto w-full max-w-[1720px] px-4 sm:px-6 lg:px-8;
+  }
+
   /* Tap targets >= 44px (mobile-first requirement) */
   .btn {
     @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-50;
@@ -68,6 +83,20 @@ body {
   .muted {
     @apply text-slate-400;
   }
+
+  /*
+   * Interactive move mention inside prose (narrative, moment explanations).
+   * Hover/focus previews the move on the board; click jumps there.
+   */
+  .move-ref {
+    @apply inline cursor-pointer rounded-[6px] border border-sky-400/25 bg-sky-400/10 px-1 py-px align-baseline font-mono font-medium text-sky-200 transition-colors hover:border-sky-300/70 hover:bg-sky-400/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-300;
+  }
+  .move-ref-moment {
+    @apply border-amber-400/40 bg-amber-400/15 text-amber-200 hover:border-amber-300/80 hover:bg-amber-400/30 hover:text-white;
+  }
+  .move-ref-best {
+    @apply border-emerald-400/40 bg-emerald-400/15 text-emerald-200 hover:border-emerald-300/80 hover:bg-emerald-400/30 hover:text-white;
+  }
 }
 
 /* Flash overlays for puzzle feedback */
@@ -94,37 +123,36 @@ body {
   animation: flash-red 700ms ease-out forwards;
 }
 
-/* Documentary side/bottom panel */
-.panel-slide-enter {
-  transform: translateY(100%);
-}
-@media (min-width: 640px) {
-  .panel-slide-enter {
-    transform: translateX(100%);
+/* Documentary / story cards sliding in one after another. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-card-in {
+  animation: card-in 280ms ease-out both;
 }
 
-@keyframes slide-up {
+@keyframes fade-in {
   from {
-    transform: translateY(100%);
+    opacity: 0;
   }
   to {
-    transform: translateY(0);
+    opacity: 1;
   }
 }
-@keyframes slide-in-right {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
+.animate-fade-in {
+  animation: fade-in 220ms ease-out both;
 }
-.animate-slide-panel {
-  animation: slide-up 280ms ease-out;
-}
-@media (min-width: 640px) {
-  .animate-slide-panel {
-    animation: slide-in-right 280ms ease-out;
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-in,
+  .animate-fade-in {
+    animation: none;
   }
 }

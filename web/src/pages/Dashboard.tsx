@@ -31,7 +31,7 @@ function MetricCard({
       <div className="mt-1 flex items-center gap-2">
         {delta != null && (
           <span
-            className={`pill border-0 px-0 text-xs font-medium ${
+            className={`text-xs font-medium ${
               positive ? "text-emerald-400" : negative ? "text-red-400" : "text-slate-400"
             }`}
           >
@@ -44,31 +44,13 @@ function MetricCard({
   );
 }
 
-function PhaseBar({
-  label,
-  value,
-  insight,
-}: {
-  label: string;
-  /** null when the user has no analyzed moves in this phase yet */
-  value: number | null;
-  insight?: string;
-}) {
+function PhaseRow({ label, value }: { label: string; value: number | null }) {
   return (
-    <Card className="p-3.5">
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs text-slate-400">{label}</span>
+    <div className="flex items-center gap-3">
+      <span className="w-24 shrink-0 text-xs text-slate-400">{label}</span>
+      <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-800" aria-hidden>
         <span
-          className={`text-sm font-semibold ${
-            value === null ? "text-slate-500" : accuracyTextClass(value)
-          }`}
-        >
-          {value === null ? "—" : `${value.toFixed(1)}%`}
-        </span>
-      </div>
-      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-        <div
-          className={`h-full rounded-full ${
+          className={`block h-full rounded-full ${
             value === null
               ? "bg-slate-600"
               : value > 75
@@ -79,9 +61,15 @@ function PhaseBar({
           }`}
           style={{ width: value === null ? "0%" : `${Math.min(100, Math.max(0, value))}%` }}
         />
-      </div>
-      {insight && <p className="mt-2 text-[11px] text-slate-500">{insight}</p>}
-    </Card>
+      </span>
+      <span
+        className={`w-16 shrink-0 text-right text-sm font-semibold ${
+          value === null ? "text-slate-500" : accuracyTextClass(value)
+        }`}
+      >
+        {value === null ? "—" : `${value.toFixed(1)}%`}
+      </span>
+    </div>
   );
 }
 
@@ -137,7 +125,7 @@ export function DashboardPage() {
   const noGames = data.stats.games_analyzed === 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Dashboard"
         subtitle={`Your last ${data.window_days} days at a glance`}
@@ -190,79 +178,102 @@ export function DashboardPage() {
         />
       </section>
 
-      {/* B. Weakness profile */}
-      <section aria-label="Weakness profile">
-        <Card>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <CardTitle>Weakness profile</CardTitle>
-            <Link className="link text-xs" to="/train">
-              Train everything
-            </Link>
-          </div>
-          <WeaknessList items={data.weaknesses} progress={progress.data} onTrain={trainConcept} />
-        </Card>
-      </section>
+      {/*
+        B–E: compact multi-category columns — phases/pattern/history stack on
+        the left, the (top-5) weakness profile shares the top on the right, so
+        several analytics are visible at first glance on wide screens.
+      */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {/* Accuracy by phase */}
+          <section aria-label="Accuracy by phase">
+            <Card>
+              <CardTitle>Accuracy by phase</CardTitle>
+              <div className="mt-3 flex flex-col gap-2.5">
+                <PhaseRow label="Opening" value={data.phase_accuracy.opening} />
+                <PhaseRow label="Middlegame" value={data.phase_accuracy.middlegame} />
+                <PhaseRow label="Endgame" value={data.phase_accuracy.endgame} />
+              </div>
+              {insight && <p className="mt-3 text-xs text-slate-500">{insight}</p>}
+            </Card>
+          </section>
 
-      {/* C. Accuracy by phase */}
-      <section aria-label="Accuracy by phase" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <PhaseBar label="Opening" value={data.phase_accuracy.opening} />
-        <PhaseBar label="Middlegame" value={data.phase_accuracy.middlegame} />
-        <PhaseBar label="Endgame" value={data.phase_accuracy.endgame} insight={insight} />
-      </section>
+          {/* Pattern spotlight */}
+          {data.pattern && (
+            <section aria-label="Pattern spotlight">
+              <Card className="border-emerald-500/25 bg-emerald-500/5">
+                <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
+                <h2 className="mt-2 text-lg font-semibold text-slate-50">{data.pattern.headline}</h2>
+                <p className="mt-1 text-sm text-slate-300">{data.pattern.detail}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {data.pattern.cta_concept && (
+                    <button
+                      type="button"
+                      className="btn btn-primary min-h-9 px-3 py-1.5 text-xs"
+                      onClick={() => trainConcept(data.pattern!.cta_concept!)}
+                    >
+                      Train this pattern
+                    </button>
+                  )}
+                  {data.pattern.cta_concept && <ConceptPillRow tags={[data.pattern.cta_concept]} />}
+                </div>
+              </Card>
+            </section>
+          )}
 
-      {/* D. Pattern spotlight */}
-      {data.pattern && (
-        <section aria-label="Pattern spotlight">
-          <Card className="border-emerald-500/25 bg-emerald-500/5">
-            <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
-            <h2 className="mt-2 text-lg font-semibold text-slate-50">{data.pattern.headline}</h2>
-            <p className="mt-1 text-sm text-slate-300">{data.pattern.detail}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {data.pattern.cta_concept && (
-                <button
-                  type="button"
-                  className="btn btn-primary min-h-9 px-3 py-1.5 text-xs"
-                  onClick={() => trainConcept(data.pattern!.cta_concept!)}
-                >
-                  Train this pattern
-                </button>
-              )}
-              {data.pattern.cta_concept && <ConceptPillRow tags={[data.pattern.cta_concept]} />}
+          {/* Game history */}
+          <section aria-label="Game history">
+            <div className="mb-2 flex items-center justify-between">
+              <CardTitle>Game history</CardTitle>
+              <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-xs" to="/games">
+                All games
+              </Link>
             </div>
-          </Card>
-        </section>
-      )}
-
-      {/* E. Game history */}
-      <section aria-label="Game history">
-        <div className="mb-2 flex items-center justify-between">
-          <CardTitle>Game history</CardTitle>
-          <Link className="link text-xs" to="/games">
-            All games
-          </Link>
+            {games.isError && (
+              <ErrorNotice
+                className="mb-3"
+                message={`Could not load games: ${errorMessage(games.error)}`}
+                onRetry={() => games.refetch()}
+              />
+            )}
+            <GameTable
+              items={games.data?.items ?? []}
+              total={games.data?.total ?? 0}
+              page={games.data?.page ?? page}
+              perPage={games.data?.per_page ?? 10}
+              sort={sort}
+              loading={games.isFetching}
+              onSortChange={(s) => {
+                setSort(s);
+                setPage(1);
+              }}
+              onPageChange={setPage}
+              onTagClick={trainConcept}
+            />
+          </section>
         </div>
-        {games.isError && (
-          <ErrorNotice
-            className="mb-3"
-            message={`Could not load games: ${errorMessage(games.error)}`}
-            onRetry={() => games.refetch()}
-          />
-        )}
-        <GameTable
-          items={games.data?.items ?? []}
-          total={games.data?.total ?? 0}
-          page={games.data?.page ?? page}
-          perPage={games.data?.per_page ?? 10}
-          sort={sort}
-          loading={games.isFetching}
-          onSortChange={(s) => {
-            setSort(s);
-            setPage(1);
-          }}
-          onPageChange={setPage}
-          onTagClick={trainConcept}
-        />
-      </section>
+
+        {/* Weakness profile (compact: top 5, expandable) */}
+        <div className="flex flex-col gap-4 xl:w-[400px] xl:shrink-0">
+          <section aria-label="Weakness profile">
+            <Card>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <CardTitle>Weakness profile</CardTitle>
+                <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-xs" to="/train">
+                  Train everything
+                </Link>
+              </div>
+              <WeaknessList
+                items={data.weaknesses}
+                progress={progress.data}
+                onTrain={trainConcept}
+                limit={5}
+                compact
+              />
+            </Card>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

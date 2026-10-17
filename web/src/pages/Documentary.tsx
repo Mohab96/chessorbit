@@ -1,56 +1,26 @@
 /**
- * Documentary mode (spec §5.4): full-screen guided replay at 1.2 s/move,
- * auto-pauses at every critical moment with a slide-in panel + best-move arrow
- * overlay, progressively revealed narration, and an end-of-game summary.
+ * Documentary mode (spec §5.4): full-screen guided replay at 1.2 s/move that
+ * auto-pauses at every critical moment. The story is told as a deck of cards —
+ * kickoff, chapter cards and turning-point cards — that advance one after
+ * another as the board replays the game. Every highlighted move mention in the
+ * cards previews on hover and jumps the board on click.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Moment } from "../api/types";
 import { useGame } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import { BoardView } from "../components/BoardView";
 import { ConceptPillRow } from "../components/ConceptPill";
+import { MoveText } from "../components/MoveText";
 import { EmptyState, ErrorNotice, LoadingBlock, Spinner } from "../components/ui";
 import { parseUci, positionForCursor, replayGame } from "../lib/chess";
 import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
-import { phaseRange } from "../lib/format";
+import { formatClock, resultLabel } from "../lib/format";
+import type { MoveRef } from "../lib/moveRefs";
+import { buildStoryBeats, type StoryBeat } from "../lib/story";
 
 const BASE_MS_PER_MOVE = 1200;
-
-interface NarrationLine {
-  text: string;
-  revealAt: number;
-}
-
-function buildNarration(
-  text: string | undefined,
-  evals: { ply: number; phase: string }[],
-): NarrationLine[] {
-  if (!text) return [];
-  const { openingEnd, endgameStart, lastPly } = phaseRange(
-    evals as { ply: number; phase: "opening" | "middlegame" | "endgame" }[],
-  );
-  const paragraphs = text.split(/\n{2,}/).filter(Boolean);
-  const ranges: Array<[number, number]> = [
-    [0, Math.max(1, openingEnd)],
-    [Math.max(1, openingEnd), Math.max(openingEnd + 1, endgameStart)],
-    [Math.max(openingEnd + 1, endgameStart), Math.max(endgameStart + 1, lastPly)],
-  ];
-  const lines: NarrationLine[] = [];
-  paragraphs.forEach((paragraph, pi) => {
-    const range = ranges[Math.min(pi, ranges.length - 1)];
-    const sentences = paragraph.split(/(?<=[.!?])\s+/).filter(Boolean);
-    const span = Math.max(1, range[1] - range[0]);
-    const step = span / Math.max(1, sentences.length);
-    sentences.forEach((sentence, si) => {
-      lines.push({
-        text: sentence.trim(),
-        revealAt: Math.round(range[0] + si * step),
-      });
-    });
-  });
-  return lines;
-}
 
 export function DocumentaryPage() {
   const { id } = useParams<{ id: string }>();
@@ -63,8 +33,9 @@ export function DocumentaryPage() {
   const [pausedAtMoment, setPausedAtMoment] = useState<Moment | null>(null);
   const [ended, setEnded] = useState(false);
   const [pulse, setPulse] = useState(false);
+  const [preview, setPreview] = useState<MoveRef | null>(null);
   const acknowledgedRef = useRef<Set<number>>(new Set());
-  const narrationBoxRef = useRef<HTMLDivElement | null>(null);
+  const passedBoxRef = useRef<HTMLDivElement | null>(null);
 
   const evals = game.data?.evals ?? [];
   const moments = game.data?.moments ?? [];
@@ -72,13 +43,30 @@ export function DocumentaryPage() {
   const lastCursor = Math.max(0, replay.fens.length - 1);
   const userColor = game.data?.game.player_color ?? "white";
 
-  const narration = useMemo(
-    () => buildNarration(game.data?.narrative?.text, evals),
-    [game.data?.narrative?.text, evals],
-  );
-
   const moveByPly = useMemo(() => new Map(replay.moves.map((m) => [m.ply, m])), [replay]);
   const activeMoment = pausedAtMoment;
+
+  const beats = useMemo(
+    () => buildStoryBeats(game.data?.narrative?.text, evals, moments),
+    [game.data?.narrative?.text, evals, moments],
+  );
+
+  // The visible card: the paused moment wins; otherwise the newest non-moment
+  // card whose beat has already started. Acknowledged moment cards become
+  // compact "passed" chips.
+  const activeIdx = useMemo(() => {
+    if (pausedAtMoment) {
+      const i = beats.findIndex((b) => b.kind === "moment" && b.moment?.ply === pausedAtMoment.ply);
+      if (i >= 0) return i;
+    }
+    let idx = 0;
+    for (let i = 0; i < beats.length; i++) {
+      const b = beats[i];
+      if (b.kind === "moment") continue;
+      if (b.atPly <= cursor) idx = i;
+    }
+    return idx;
+  }, [beats, cursor, pausedAtMoment]);
 
   // ---- playback loop ------------------------------------------------------
   useEffect(() => {
@@ -107,12 +95,12 @@ export function DocumentaryPage() {
     return () => window.clearInterval(t);
   }, [pausedAtMoment]);
 
-  // Keep the latest narration line in view.
-  const revealed = narration.filter((line) => line.revealAt <= cursor);
+  // Keep the latest passed card in view.
+  const passedCount = activeIdx;
   useEffect(() => {
-    const box = narrationBoxRef.current;
+    const box = passedBoxRef.current;
     if (box) box.scrollTop = box.scrollHeight;
-  }, [revealed.length]);
+  }, [passedCount]);
 
   // Keyboard: space toggles playback, arrows step.
   useEffect(() => {
@@ -121,9 +109,11 @@ export function DocumentaryPage() {
         e.preventDefault();
         setPlaying((p) => !p);
       } else if (e.key === "ArrowRight") {
+        setPreview(null);
         setPausedAtMoment(null);
         setCursor((c) => Math.min(lastCursor, c + 1));
       } else if (e.key === "ArrowLeft") {
+        setPreview(null);
         setPausedAtMoment(null);
         setCursor((c) => Math.max(0, c - 1));
       }
@@ -152,6 +142,32 @@ export function DocumentaryPage() {
       return;
     }
     setCursor(next);
+  };
+
+  /** Jump to a story card (progress rail / passed chips). */
+  const jumpToBeat = (b: StoryBeat) => {
+    setPreview(null);
+    setEnded(false);
+    if (b.kind === "moment" && b.moment) {
+      setPausedAtMoment(b.moment);
+      setCursor(Math.min(b.moment.ply, lastCursor));
+      return;
+    }
+    setPausedAtMoment(null);
+    setCursor(Math.min(Math.max(1, b.atPly), lastCursor));
+  };
+
+  /** Click on a move mention inside a card: jump there (moments pause). */
+  const jumpToMoveRef = (ref: MoveRef) => {
+    setPreview(null);
+    setEnded(false);
+    if (ref.moment) {
+      setPausedAtMoment(ref.moment);
+      setCursor(Math.min(ref.moment.ply, lastCursor));
+    } else {
+      setPlaying(false);
+      setCursor(Math.min(lastCursor, ref.ply + 1));
+    }
   };
 
   // ---- states -------------------------------------------------------------
@@ -190,15 +206,20 @@ export function DocumentaryPage() {
   }
 
   const g = detail.game;
+  const activeBeat = beats[activeIdx] ?? beats[0];
+  const passedBeats = beats.slice(0, activeIdx);
+
+  // The board follows a hover/focus preview while the reader explores a card.
+  const boardCursor = preview ? Math.min(preview.ply, lastCursor) : cursor;
 
   // Board highlighting: before a moment's move -> best-move arrow + squares.
   const highlightSquares: Record<string, string> = {};
   const arrows: { from: string; to: string; color?: string }[] = [];
-  if (activeMoment) {
-    const best = parseUci(activeMoment.best_move_uci);
-    const played = moveByPly.get(activeMoment.ply);
-    const greenA = pulse ? 0.55 : 0.3;
-    const redA = pulse ? 0.55 : 0.3;
+  const showMomentVisual = (m: Moment, animate: boolean) => {
+    const best = parseUci(m.best_move_uci);
+    const played = moveByPly.get(m.ply);
+    const greenA = animate ? (pulse ? 0.55 : 0.3) : 0.4;
+    const redA = animate ? (pulse ? 0.55 : 0.3) : 0.4;
     if (best) {
       arrows.push({ from: best.from, to: best.to, color: "#22c55e" });
       highlightSquares[best.from] = `rgba(34,197,94,${greenA})`;
@@ -208,10 +229,156 @@ export function DocumentaryPage() {
       highlightSquares[played.from] = `rgba(239,68,68,${redA})`;
       highlightSquares[played.to] = `rgba(239,68,68,${redA + 0.1})`;
     }
+  };
+
+  if (preview?.moment) {
+    showMomentVisual(preview.moment, false);
+  } else if (preview) {
+    const mv = moveByPly.get(preview.ply);
+    if (mv) {
+      arrows.push({ from: mv.from, to: mv.to, color: "#38bdf8" });
+      highlightSquares[mv.from] = "rgba(56,189,248,0.35)";
+      highlightSquares[mv.to] = "rgba(56,189,248,0.5)";
+    }
+  } else if (activeMoment) {
+    showMomentVisual(activeMoment, true);
+  }
+
+  const snippetOf = (b: StoryBeat): string => {
+    if (b.kind === "moment") return b.moment?.title ?? "";
+    if (b.kind === "intro") return g.opening_name ?? "";
+    return b.lines[0] ?? "";
+  };
+
+  // The active card's content.
+  let activeCard: ReactNode = null;
+  if (activeBeat.kind === "intro") {
+    activeCard = (
+      <>
+        <p className="text-xs font-semibold tracking-widest text-emerald-400 uppercase">Kickoff</p>
+        <h2 className="mt-1 text-lg font-semibold text-slate-50">
+          {g.opponent_username ?? "Opponent"} vs you
+        </h2>
+        <p className="mt-1 text-sm text-slate-400">
+          {g.opening_name ?? "Unknown opening"}
+          {g.eco_code ? ` (${g.eco_code})` : ""}
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {[
+            ["You played", userColor === "white" ? "White" : "Black"],
+            ["Result", resultLabel(g.result)],
+            ["Moves", String(g.num_moves ?? evals.length)],
+            ["Time control", g.time_control ?? "—"],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-slate-800 bg-slate-950/50 p-2.5">
+              <p className="text-xs text-slate-500">{label}</p>
+              <p className="text-sm font-medium text-slate-100">{value}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 text-[15px] leading-relaxed text-slate-300">
+          Press play and the game tells its own story. The board replays every move while the
+          cards ahead hold each turning point — hover a highlighted move to see it, click to jump
+          there.
+        </p>
+      </>
+    );
+  } else if (activeBeat.kind === "text") {
+    activeCard = (
+      <>
+        <p className="text-xs font-semibold tracking-widest text-emerald-400 uppercase">
+          {activeBeat.title}
+        </p>
+        <div className="mt-3 flex flex-col gap-3">
+          {activeBeat.lines.map((line, i) => (
+            <p key={i} className="text-[15px] leading-relaxed text-slate-200">
+              <MoveText
+                text={line}
+                replay={replay}
+                moments={moments}
+                onPreview={setPreview}
+                onSelect={jumpToMoveRef}
+              />
+            </p>
+          ))}
+        </div>
+      </>
+    );
+  } else if (activeBeat.moment) {
+    const m = activeBeat.moment;
+    activeCard = (
+      <>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-50">
+            Critical moment — Move {m.move_number}
+          </h2>
+          <span className={`pill ${momentTypeBadgeClass(m.moment_type)}`}>
+            {momentTypeLabel(m.moment_type)}
+          </span>
+          <span className="ml-auto text-xs font-semibold text-red-400">
+            −{(m.cp_loss / 100).toFixed(1)} pawns
+          </span>
+        </div>
+
+        <div className="mt-3 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-100">
+          <p className="text-xs font-semibold tracking-wide text-red-300 uppercase">
+            What happened
+          </p>
+          <p className="mt-1">
+            You played <span className="font-mono font-semibold">{m.played_move_san ?? "—"}</span>{" "}
+            — {m.title}
+          </p>
+          {m.under_time_pressure && m.clock_seconds != null && (
+            <p className="mt-1 text-xs text-red-200/80">
+              ⏱ {formatClock(m.clock_seconds)} left on the clock
+            </p>
+          )}
+        </div>
+
+        <div className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm text-emerald-100">
+          <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">
+            What to play instead
+          </p>
+          <p className="mt-1">
+            <span className="font-mono font-semibold">{m.best_move_san ?? "—"}</span> — see the
+            green arrow on the board.{" "}
+            <MoveText
+              text={m.explanation}
+              replay={replay}
+              moments={moments}
+              onPreview={setPreview}
+              onSelect={jumpToMoveRef}
+            />
+          </p>
+        </div>
+
+        <ConceptPillRow
+          className="mt-3"
+          tags={m.concept_tags}
+          onTagClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
+        />
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary flex-1" onClick={continuePlayback}>
+            Continue
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary flex-1"
+            onClick={() => {
+              const concept = m.primary_tag ?? m.concept_tags[0];
+              navigate(`/train?concept=${encodeURIComponent(concept ?? "mixed")}`);
+            }}
+          >
+            Train this
+          </button>
+        </div>
+      </>
+    );
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950">
+    <div className="flex min-h-screen flex-col bg-slate-950 lg:h-screen lg:overflow-hidden">
       {/* Top bar */}
       <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-2">
         <button
@@ -236,107 +403,115 @@ export function DocumentaryPage() {
       </header>
 
       {/* Body */}
-      <div className="relative flex flex-1 flex-col items-center gap-3 px-4 py-3">
-        <div className="w-full max-w-[560px]">
-          <BoardView
-            fen={positionForCursor(replay.fens, cursor)}
-            orientation={userColor}
-            interactive={false}
-            arrows={arrows}
-            highlightSquares={highlightSquares}
-            maxWidth={560}
-          />
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 lg:flex-row lg:items-stretch">
+        {/* Board column */}
+        <div className="flex min-w-0 flex-col items-center gap-2 lg:flex-1 lg:justify-center">
+          <div className="w-full max-w-[640px]">
+            <BoardView
+              fen={positionForCursor(replay.fens, boardCursor)}
+              orientation={userColor}
+              interactive={false}
+              arrows={arrows}
+              highlightSquares={highlightSquares}
+              maxWidth={620}
+            />
+          </div>
+          {preview && preview.moment ? (
+            <div className="w-full max-w-[640px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+              Critical moment, move {preview.moment.move_number}: you played{" "}
+              <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> —
+              best was{" "}
+              <span className="font-mono font-semibold">{preview.moment.best_move_san}</span>{" "}
+              (green arrow).
+            </div>
+          ) : preview ? (
+            <div className="flex w-full max-w-[640px] flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+              <span className="font-mono font-semibold">{preview.san}</span>
+              <span className="text-sky-200/80">
+                move {preview.moveNumber} — click the move in the card to jump here
+              </span>
+            </div>
+          ) : activeMoment ? (
+            <div className="w-full max-w-[640px] rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+              Move {activeMoment.move_number}: you played{" "}
+              <span className="font-mono">{activeMoment.played_move_san}</span> — best was{" "}
+              <span className="font-mono">{activeMoment.best_move_san}</span> (green arrow).
+            </div>
+          ) : null}
         </div>
 
-        {/* Narration */}
-        <div
-          ref={narrationBoxRef}
-          className="thin-scroll w-full max-w-[560px] flex-1 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900/60 p-3"
-          aria-live="polite"
-        >
-          {revealed.length === 0 ? (
-            <p className="text-sm text-slate-500">The story begins…</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {revealed.slice(-4).map((line, i, arr) => (
-                <p
-                  key={line.revealAt + "-" + i}
-                  className={`text-sm leading-relaxed ${
-                    i === arr.length - 1 ? "text-slate-100" : "text-slate-400"
+        {/* Story deck column */}
+        <aside className="flex min-h-0 w-full flex-col gap-2 lg:w-[460px] lg:shrink-0 xl:w-[540px]">
+          {/* Progress rail */}
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+              Card {activeIdx + 1} / {beats.length}
+            </span>
+            <div className="flex flex-1 items-center gap-1">
+              {beats.map((b, i) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  title={b.title}
+                  aria-label={`Go to card ${i + 1}: ${b.title}`}
+                  onClick={() => jumpToBeat(b)}
+                  className={`h-2 flex-1 rounded-full transition-colors ${
+                    i === activeIdx
+                      ? "bg-emerald-400"
+                      : i < activeIdx
+                        ? "bg-emerald-600/70 hover:bg-emerald-500"
+                        : "bg-slate-700 hover:bg-slate-600"
                   }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Passed cards — compact chips behind the active one */}
+          {passedBeats.length > 0 && (
+            <div
+              ref={passedBoxRef}
+              className="thin-scroll flex max-h-28 shrink-0 flex-col gap-1.5 overflow-y-auto pr-1 lg:max-h-44"
+            >
+              {passedBeats.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => jumpToBeat(b)}
+                  className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-left text-xs transition-colors hover:border-slate-600 hover:bg-slate-800/60"
                 >
-                  {line.text}
-                </p>
+                  <span
+                    aria-hidden
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      b.kind === "moment" ? "bg-red-400" : "bg-slate-500"
+                    }`}
+                  />
+                  <span className="shrink-0 font-medium text-slate-300">{b.title}</span>
+                  <span className="min-w-0 truncate text-slate-500">{snippetOf(b)}</span>
+                </button>
               ))}
             </div>
           )}
-        </div>
 
-        {/* Moment panel: bottom sheet on mobile, right panel on desktop */}
-        {activeMoment && (
-          <div className="absolute inset-x-0 bottom-0 z-30 sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[380px]">
-            <div className="animate-slide-panel max-h-[70vh] overflow-y-auto rounded-t-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:h-full sm:max-h-none sm:rounded-t-none sm:rounded-l-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-50">
-                  Critical moment — Move {activeMoment.move_number}
-                </h2>
-                <span className={`pill ${momentTypeBadgeClass(activeMoment.moment_type)}`}>
-                  {momentTypeLabel(activeMoment.moment_type)}
-                </span>
-              </div>
-
-              <div className="mt-3 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-100">
-                <p className="text-xs font-semibold tracking-wide text-red-300 uppercase">
-                  What happened
-                </p>
-                <p className="mt-1">
-                  You played <span className="font-mono">{activeMoment.played_move_san}</span> —{" "}
-                  {activeMoment.title}
-                </p>
-              </div>
-
-              <div className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm text-emerald-100">
-                <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">
-                  What to play instead
-                </p>
-                <p className="mt-1">
-                  <span className="font-mono">{activeMoment.best_move_san ?? "—"}</span> — see the
-                  green arrow on the board. {activeMoment.explanation}
-                </p>
-              </div>
-
-              <ConceptPillRow
-                className="mt-3"
-                tags={activeMoment.concept_tags}
-                onTagClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-              />
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" className="btn btn-primary flex-1" onClick={continuePlayback}>
-                  Continue
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-1"
-                  onClick={() => {
-                    const concept = activeMoment.primary_tag ?? activeMoment.concept_tags[0];
-                    navigate(`/train?concept=${encodeURIComponent(concept ?? "mixed")}`);
-                  }}
-                >
-                  Train this
-                </button>
-              </div>
+          {/* Active card */}
+          <div key={activeBeat.id} className="animate-card-in flex min-h-0 flex-1 flex-col">
+            <div className="thin-scroll flex min-h-0 flex-1 flex-col overflow-y-auto rounded-2xl border border-slate-700/70 bg-slate-900/80 p-4 shadow-xl shadow-black/40">
+              {activeCard}
             </div>
           </div>
-        )}
+        </aside>
 
         {/* End screen */}
         {ended && !activeMoment && (
           <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-950/85 p-4 pt-10 backdrop-blur-sm">
-            <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5">
+            <div className="animate-card-in w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5">
               <h2 className="text-lg font-semibold text-slate-50">Full time 🏁</h2>
               <p className="mt-1 text-sm text-slate-400">
-                {g.result === "win" ? "You won this one." : g.result === "loss" ? "You lost this one." : "Drawn game."}{" "}
+                {g.result === "win"
+                  ? "You won this one."
+                  : g.result === "loss"
+                    ? "You lost this one."
+                    : "Drawn game."}{" "}
                 {moments.length > 0
                   ? `${moments.length} critical moment${moments.length === 1 ? "" : "s"} decided this game.`
                   : "No critical moments — a clean game."}
@@ -380,6 +555,7 @@ export function DocumentaryPage() {
                   className="btn btn-secondary"
                   onClick={() => {
                     acknowledgedRef.current.clear();
+                    setPreview(null);
                     setCursor(0);
                     setEnded(false);
                     setPlaying(true);
@@ -411,6 +587,7 @@ export function DocumentaryPage() {
             aria-label="Documentary progress"
             className="h-11 w-full accent-emerald-500"
             onChange={(e) => {
+              setPreview(null);
               setPausedAtMoment(null);
               setEnded(false);
               setCursor(Number(e.target.value));

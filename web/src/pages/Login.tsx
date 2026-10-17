@@ -81,12 +81,10 @@ export function LoginPage() {
             {login.isPending ? <Spinner className="border-slate-900 border-t-slate-900/40" /> : "Log in"}
           </button>
 
-          <p className="mt-4 text-center text-sm text-slate-400">
-            No account?{" "}
-            <Link className="link" to="/register">
-              Register
-            </Link>
-          </p>
+          <p className="mt-4 text-center text-xs text-slate-500">No account yet?</p>
+          <Link className="btn btn-secondary mt-2 w-full" to="/register">
+            Create an account
+          </Link>
 
           {isMockMode() && (
             <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/10 p-2.5 text-center text-xs text-amber-200">

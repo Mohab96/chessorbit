@@ -87,12 +87,10 @@ export function RegisterPage() {
             {register.isPending ? <Spinner className="border-slate-900 border-t-slate-900/40" /> : "Register"}
           </button>
 
-          <p className="mt-4 text-center text-sm text-slate-400">
-            Already registered?{" "}
-            <Link className="link" to="/login">
-              Log in
-            </Link>
-          </p>
+          <p className="mt-4 text-center text-xs text-slate-500">Already registered?</p>
+          <Link className="btn btn-secondary mt-2 w-full" to="/login">
+            Log in instead
+          </Link>
         </form>
       </div>
     </div>

@@ -1,4 +1,5 @@
 /** Dashboard weakness profile (spec §5.2 B + §5.5 progress bars). */
+import { useState } from "react";
 import type { ProgressRow, Weakness } from "../api/types";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -8,9 +9,21 @@ export interface WeaknessListProps {
   /** per-concept training progress, shown inline when available */
   progress?: ProgressRow[];
   onTrain: (tag: string) => void;
+  /** show only the first N weaknesses by default (collapsed dashboard) */
+  limit?: number;
+  /** tighter rows for the compact dashboard column */
+  compact?: boolean;
 }
 
-export function WeaknessList({ items, progress = [], onTrain }: WeaknessListProps) {
+export function WeaknessList({
+  items,
+  progress = [],
+  onTrain,
+  limit,
+  compact = false,
+}: WeaknessListProps) {
+  const [expanded, setExpanded] = useState(false);
+
   if (items.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-500">
@@ -19,15 +32,18 @@ export function WeaknessList({ items, progress = [], onTrain }: WeaknessListProp
     );
   }
 
+  const collapsed = limit !== undefined && !expanded && items.length > limit;
+  const visible = collapsed ? items.slice(0, limit) : items;
+
   const progressByConcept = new Map(progress.map((p) => [p.concept.toLowerCase(), p]));
 
   return (
     <div>
       <ol className="divide-y divide-slate-800">
-        {items.map((w, i) => {
+        {visible.map((w, i) => {
           const row = progressByConcept.get(w.tag.toLowerCase());
           return (
-            <li key={w.tag} className="flex items-start gap-3 py-3">
+            <li key={w.tag} className={`flex items-start gap-3 ${compact ? "py-2.5" : "py-3"}`}>
               <span className="mt-0.5 w-6 shrink-0 text-center text-base" aria-label={`Rank ${i + 1}`}>
                 {MEDALS[i] ?? <span className="text-sm text-slate-400">{i + 1}.</span>}
               </span>
@@ -41,11 +57,17 @@ export function WeaknessList({ items, progress = [], onTrain }: WeaknessListProp
                     ({w.occurrences} moment{w.occurrences === 1 ? "" : "s"})
                   </span>
                 </div>
-                <p className="mt-0.5 text-sm text-slate-400">{w.description}</p>
+                <p
+                  className={`mt-0.5 text-slate-400 ${
+                    compact ? "line-clamp-2 text-xs leading-relaxed" : "text-sm"
+                  }`}
+                >
+                  {w.description}
+                </p>
                 {row && (
                   <p className="mt-1 flex items-center gap-2 text-xs text-slate-400">
                     <span
-                      className={`inline-block h-1.5 w-24 overflow-hidden rounded-full bg-slate-800`}
+                      className="inline-block h-1.5 w-20 overflow-hidden rounded-full bg-slate-800"
                       aria-hidden
                     >
                       <span
@@ -77,6 +99,24 @@ export function WeaknessList({ items, progress = [], onTrain }: WeaknessListProp
           );
         })}
       </ol>
+      {collapsed && (
+        <button
+          type="button"
+          className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+          onClick={() => setExpanded(true)}
+        >
+          Show all {items.length} weaknesses ▾
+        </button>
+      )}
+      {expanded && limit !== undefined && items.length > limit && (
+        <button
+          type="button"
+          className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+          onClick={() => setExpanded(false)}
+        >
+          Show less ▴
+        </button>
+      )}
       <p className="mt-2 text-xs text-slate-500">
         Estimated ELO cost — an approximation based on your analyzed moments.
       </p>

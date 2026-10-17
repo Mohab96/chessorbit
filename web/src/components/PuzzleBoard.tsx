@@ -268,12 +268,15 @@ export function PuzzleBoard({ puzzle, onResult, appearedIn, onTrainConcept }: Pu
             </p>
           )}
           {solved && appearedIn && (
-            <p className="mt-3 text-sm">
-              <span className="text-slate-400">This appeared in your game vs </span>
-              <Link className="link" to={`/games/${appearedIn.gameId}`}>
-                {appearedIn.opponent ?? "unknown"} on move {appearedIn.moveNumber} →
+            <div className="mt-3">
+              <p className="text-xs text-slate-500">This appeared in your game</p>
+              <Link
+                className="btn btn-secondary mt-1.5 min-h-9 px-3 py-1.5 text-xs"
+                to={`/games/${appearedIn.gameId}`}
+              >
+                vs {appearedIn.opponent ?? "unknown"} — move {appearedIn.moveNumber} →
               </Link>
-            </p>
+            </div>
           )}
         </div>
       )}

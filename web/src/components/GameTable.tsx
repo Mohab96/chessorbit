@@ -159,7 +159,10 @@ export function GameTable({
                 )}
               </td>
               <td className="px-3 py-2 text-right">
-                <Link className="link text-sm" to={`/games/${game.id}`}>
+                <Link
+                  className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+                  to={`/games/${game.id}`}
+                >
                   Review
                 </Link>
               </td>

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
+import type { Moment } from "../api/types";
 import { BoardView } from "../components/BoardView";
 import { EvalCurve } from "../components/EvalCurve";
 import { MomentCard } from "../components/MomentCard";
+import { MoveText } from "../components/MoveText";
 import { ConceptPillRow } from "../components/ConceptPill";
 import {
   Card,
@@ -17,6 +19,7 @@ import {
 } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { documentaryMinutes, parseUci, positionForCursor, replayGame, scoreLabel } from "../lib/chess";
+import type { MoveRef } from "../lib/moveRefs";
 import { formatClock, formatDate, resultBadgeClass, resultLabel, timeClassLabel } from "../lib/format";
 
 const MOMENT_COLORS = {
@@ -25,6 +28,9 @@ const MOMENT_COLORS = {
   time_pressure: "bg-blue-500",
   opening: "bg-purple-500",
 } as const;
+
+/** What the board is temporarily showing while the reader explores the text. */
+type Preview = { kind: "moment"; moment: Moment } | { kind: "move"; ref: MoveRef } | null;
 
 export function GameReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -36,6 +42,7 @@ export function GameReviewPage() {
   const regenerate = useRegenerateNarrative(id ?? "");
 
   const [cursor, setCursor] = useState(0);
+  const [preview, setPreview] = useState<Preview>(null);
 
   const evals = game.data?.evals ?? [];
   const moments = game.data?.moments ?? [];
@@ -54,9 +61,11 @@ export function GameReviewPage() {
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
+        setPreview(null);
         setCursor((c) => Math.max(0, c - 1));
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
+        setPreview(null);
         setCursor((c) => Math.min(replay.fens.length - 1, c + 1));
       }
     };
@@ -102,22 +111,37 @@ export function GameReviewPage() {
   const activeMoment = moments.find((m) => m.ply === cursor);
   const playedMoment = moments.find((m) => m.ply === cursor - 1);
 
+  // The board follows a hover/focus preview while the reader explores the text.
+  const boardCursor = preview ? Math.min(preview.kind === "moment" ? preview.moment.ply : preview.ref.ply, lastCursor) : cursor;
+
   const highlightSquares: Record<string, string> = {};
   const arrows: { from: string; to: string; color?: string }[] = [];
-  if (activeMoment) {
-    const best = parseUci(activeMoment.best_move_uci);
+  const showMomentVisual = (m: Moment) => {
+    const best = parseUci(m.best_move_uci);
     if (best) {
       arrows.push({ from: best.from, to: best.to, color: "#22c55e" });
       highlightSquares[best.from] = "rgba(34,197,94,0.35)";
       highlightSquares[best.to] = "rgba(34,197,94,0.45)";
     }
-    const played = moveByPly.get(activeMoment.ply);
+    const played = moveByPly.get(m.ply);
     if (played) {
       highlightSquares[played.from] = "rgba(239,68,68,0.4)";
       highlightSquares[played.to] = "rgba(239,68,68,0.5)";
     }
-  }
-  if (playedMoment) {
+  };
+
+  if (preview?.kind === "moment") {
+    showMomentVisual(preview.moment);
+  } else if (preview?.kind === "move") {
+    const mv = moveByPly.get(preview.ref.ply);
+    if (mv) {
+      arrows.push({ from: mv.from, to: mv.to, color: "#38bdf8" });
+      highlightSquares[mv.from] = "rgba(56,189,248,0.35)";
+      highlightSquares[mv.to] = "rgba(56,189,248,0.5)";
+    }
+  } else if (activeMoment) {
+    showMomentVisual(activeMoment);
+  } else if (playedMoment) {
     const played = moveByPly.get(playedMoment.ply);
     if (played) {
       highlightSquares[played.from] = "rgba(239,68,68,0.35)";
@@ -131,6 +155,13 @@ export function GameReviewPage() {
     .sort((a, b) => a.ply - b.ply);
 
   const paragraphs = (detail.narrative?.text ?? "").split(/\n{2,}/).filter(Boolean);
+
+  const jumpTo = (ref: MoveRef) => {
+    setPreview(null);
+    // A decisive moment: land on the position before it so the arrows show.
+    // A plain move: step past it, the natural "after this move" view.
+    setCursor(ref.moment ? ref.ply : Math.min(lastCursor, ref.ply + 1));
+  };
 
   const handleRegenerate = () => {
     regenerate.mutate(undefined, {
@@ -155,9 +186,18 @@ export function GameReviewPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Link className="text-sm text-slate-400 hover:text-slate-200" to="/games">
-          ← Games
+        <Link className="btn btn-ghost min-h-9 px-2.5 py-1 text-sm" to="/games">
+          ← All games
         </Link>
+        {status === "done" && (
+          <button
+            type="button"
+            className="btn btn-primary ml-auto text-xs"
+            onClick={() => navigate(`/games/${g.id}/documentary`)}
+          >
+            ▶ Watch documentary — {documentaryMinutes(evals, moments.length)} min
+          </button>
+        )}
       </div>
 
       <PageHeader
@@ -190,17 +230,6 @@ export function GameReviewPage() {
               {timeClassLabel(g.time_class)})
             </span>
           </span>
-        }
-        right={
-          status === "done" ? (
-            <button
-              type="button"
-              className="btn btn-primary text-xs"
-              onClick={() => navigate(`/games/${g.id}/documentary`)}
-            >
-              ▶ Watch documentary — {documentaryMinutes(evals, moments.length)} min
-            </button>
-          ) : undefined
         }
       />
 
@@ -243,20 +272,35 @@ export function GameReviewPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.15fr_1fr]">
-        {/* Board column — sticky on mobile while stepping */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        {/* Board column — sticky while reading the report */}
         <div className="lg:sticky lg:top-16 lg:self-start">
           <div className="sticky top-12 z-20 -mx-4 bg-slate-950/95 px-4 pt-2 pb-2 lg:static lg:mx-0 lg:bg-transparent lg:p-0">
-            <div className="mx-auto w-full max-w-[560px]">
+            <div className="mx-auto w-full max-w-[620px]">
               <BoardView
-                fen={positionForCursor(replay.fens, cursor)}
+                fen={positionForCursor(replay.fens, boardCursor)}
                 orientation={userColor ?? "white"}
                 interactive={false}
                 arrows={arrows}
                 highlightSquares={highlightSquares}
-                maxWidth={560}
+                maxWidth={620}
               />
-              {activeMoment && (
+              {preview?.kind === "move" && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+                  <span className="font-mono font-semibold">{preview.ref.san}</span>
+                  <span className="text-sky-200/80">
+                    move {preview.ref.moveNumber} — click the move in the text to jump here
+                  </span>
+                </div>
+              )}
+              {preview?.kind === "moment" && (
+                <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                  Critical moment, move {preview.moment.move_number}: you played{" "}
+                  <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> — best was{" "}
+                  <span className="font-mono font-semibold">{preview.moment.best_move_san}</span> (green arrow).
+                </div>
+              )}
+              {!preview && activeMoment && (
                 <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
                   Move {activeMoment.move_number}: you played{" "}
                   <span className="font-mono">{activeMoment.played_move_san}</span> — best was{" "}
@@ -267,12 +311,15 @@ export function GameReviewPage() {
           </div>
 
           {/* Step controls */}
-          <div className="mx-auto mt-2 flex w-full max-w-[560px] items-center justify-center gap-2">
+          <div className="mx-auto mt-2 flex w-full max-w-[620px] items-center justify-center gap-2">
             <button
               type="button"
               aria-label="First position"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => setCursor(0)}
+              onClick={() => {
+                setPreview(null);
+                setCursor(0);
+              }}
               disabled={cursor === 0}
             >
               ⏮
@@ -281,7 +328,10 @@ export function GameReviewPage() {
               type="button"
               aria-label="Previous move"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => setCursor((c) => Math.max(0, c - 1))}
+              onClick={() => {
+                setPreview(null);
+                setCursor((c) => Math.max(0, c - 1));
+              }}
               disabled={cursor === 0}
             >
               ◀
@@ -296,7 +346,10 @@ export function GameReviewPage() {
               type="button"
               aria-label="Next move"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => setCursor((c) => Math.min(lastCursor, c + 1))}
+              onClick={() => {
+                setPreview(null);
+                setCursor((c) => Math.min(lastCursor, c + 1));
+              }}
               disabled={cursor >= lastCursor}
             >
               ▶
@@ -305,7 +358,10 @@ export function GameReviewPage() {
               type="button"
               aria-label="Final position"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => setCursor(lastCursor)}
+              onClick={() => {
+                setPreview(null);
+                setCursor(lastCursor);
+              }}
               disabled={cursor >= lastCursor}
             >
               ⏭
@@ -313,7 +369,7 @@ export function GameReviewPage() {
           </div>
 
           {/* Scrubber */}
-          <div className="mx-auto mt-2 w-full max-w-[560px]">
+          <div className="mx-auto mt-2 w-full max-w-[620px]">
             <input
               type="range"
               min={0}
@@ -321,15 +377,18 @@ export function GameReviewPage() {
               value={cursor}
               aria-label="Scrub through the game"
               className="h-11 w-full accent-emerald-500"
-              onChange={(e) => setCursor(Number(e.target.value))}
+              onChange={(e) => {
+                setPreview(null);
+                setCursor(Number(e.target.value));
+              }}
             />
           </div>
 
           {/* Move list */}
           {replay.moves.length > 0 && (
-            <div className="mx-auto mt-1 w-full max-w-[560px]">
+            <div className="mx-auto mt-1 w-full max-w-[620px]">
               <div className="thin-scroll max-h-52 overflow-y-auto rounded-lg border border-slate-800 bg-slate-900/50 p-2">
-                <ol className="grid grid-cols-2 gap-0.5 sm:grid-cols-3">
+                <ol className="grid grid-cols-2 gap-0.5 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
                   {replay.moves.map((mv) => {
                     const isWhiteMove = mv.ply % 2 === 0;
                     const moment = moments.find((m) => m.ply === mv.ply);
@@ -345,7 +404,10 @@ export function GameReviewPage() {
                         {!isWhiteMove && <span className="w-6 shrink-0" />}
                         <button
                           type="button"
-                          onClick={() => setCursor(mv.ply + 1)}
+                          onClick={() => {
+                            setPreview(null);
+                            setCursor(mv.ply + 1);
+                          }}
                           className={`flex min-h-8 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-xs ${
                             active
                               ? "bg-slate-700/80 text-emerald-200"
@@ -373,47 +435,54 @@ export function GameReviewPage() {
         {/* Analysis column */}
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
-            <div className="flex items-center justify-between">
-              <CardTitle>Eval curve</CardTitle>
-              <span className="text-xs text-slate-400">
-                {cursor > 0 ? scoreLabel(evals[cursor - 1]?.eval_white ?? 0, userColor) : "0.0"}{" "}
-                (your view)
-              </span>
-            </div>
-            <div className="mt-2">
-              <EvalCurve
-                evals={evals}
-                moments={moments}
-                currentPly={cursor}
-                userColor={userColor}
-                onSeek={(ply) => setCursor(Math.max(0, Math.min(ply, lastCursor)))}
-              />
-            </div>
-          </Card>
-
-          <Card>
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Game diagnosis</CardTitle>
               {status === "done" && (
                 <button
                   type="button"
-                  className="link text-xs disabled:opacity-50"
+                  className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
                   onClick={handleRegenerate}
                   disabled={regenerate.isPending}
+                  title="Ask the coach to write a fresh diagnosis"
                 >
-                  {regenerate.isPending ? "regenerating…" : "regenerate"}
+                  {regenerate.isPending ? "Regenerating…" : "↻ Regenerate"}
                 </button>
               )}
             </div>
+
             {paragraphs.length > 0 ? (
-              <div className="mt-2 flex flex-col gap-3">
-                {paragraphs.map((p, i) => (
-                  <p key={i} className="text-sm leading-relaxed text-slate-300">
-                    {p}
-                  </p>
-                ))}
+              <div className="mt-3">
+                <div className="flex flex-col gap-3">
+                  {paragraphs.map((p, i) => (
+                    <p
+                      key={i}
+                      className={`border-l-2 pl-3 text-[15px] leading-relaxed text-slate-200 ${
+                        i === 0 ? "border-emerald-500/50" : "border-slate-700/60"
+                      }`}
+                    >
+                      <MoveText
+                        text={p}
+                        replay={replay}
+                        moments={moments}
+                        onPreview={(ref) =>
+                          setPreview(
+                            ref
+                              ? ref.moment
+                                ? { kind: "moment", moment: ref.moment }
+                                : { kind: "move", ref }
+                              : null,
+                          )
+                        }
+                        onSelect={jumpTo}
+                      />
+                    </p>
+                  ))}
+                </div>
+                <p className="mt-3 text-xs text-slate-500">
+                  Hover a highlighted move to preview it on the board — click to jump there.
+                </p>
                 {detail.narrative?.generated_at && (
-                  <p className="text-[11px] text-slate-500">
+                  <p className="mt-1 text-xs text-slate-600">
                     Generated {formatDate(detail.narrative.generated_at)}
                   </p>
                 )}
@@ -428,6 +497,28 @@ export function GameReviewPage() {
             )}
           </Card>
 
+          <Card>
+            <div className="flex items-center justify-between">
+              <CardTitle>Eval curve</CardTitle>
+              <span className="text-xs text-slate-400">
+                {cursor > 0 ? scoreLabel(evals[cursor - 1]?.eval_white ?? 0, userColor) : "0.0"}{" "}
+                (your view)
+              </span>
+            </div>
+            <div className="mt-2">
+              <EvalCurve
+                evals={evals}
+                moments={moments}
+                currentPly={cursor}
+                userColor={userColor}
+                onSeek={(ply) => {
+                  setPreview(null);
+                  setCursor(Math.max(0, Math.min(ply, lastCursor)));
+                }}
+              />
+            </div>
+          </Card>
+
           {displayMoments.length > 0 && (
             <section className="flex flex-col gap-3" aria-label="Critical moments">
               <div className="flex items-center justify-between">
@@ -439,7 +530,23 @@ export function GameReviewPage() {
                   key={m.ply}
                   moment={m}
                   userColor={userColor}
-                  onShowOnBoard={() => setCursor(m.ply)}
+                  replay={replay}
+                  moments={moments}
+                  onPreviewMoment={(moment) => setPreview(moment ? { kind: "moment", moment } : null)}
+                  onPreviewMove={(ref) =>
+                    setPreview(
+                      ref
+                        ? ref.moment
+                          ? { kind: "moment", moment: ref.moment }
+                          : { kind: "move", ref }
+                        : null,
+                    )
+                  }
+                  onSelectMove={jumpTo}
+                  onShowOnBoard={(moment) => {
+                    setPreview(null);
+                    setCursor(moment.ply);
+                  }}
                   onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
                 />
               ))}
