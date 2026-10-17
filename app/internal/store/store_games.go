@@ -19,16 +19,20 @@ const gameCols = `id, user_id, source, external_id, pgn, result, player_color, o
 	bishop_pair_user, ocb, created_at`
 
 func scanGame(row pgx.Row) (*model.Game, error) {
-	var g model.Game
-	err := row.Scan(&g.ID, &g.UserID, &g.Source, &g.ExternalID, &g.PGN, &g.Result, &g.PlayerColor,
+	g := &model.Game{}
+	if err := row.Scan(gameScanDests(g)...); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// gameScanDests returns the scan destinations matching gameCols.
+func gameScanDests(g *model.Game) []any {
+	return []any{&g.ID, &g.UserID, &g.Source, &g.ExternalID, &g.PGN, &g.Result, &g.PlayerColor,
 		&g.OpponentUsername, &g.UserRating, &g.OpponentRating, &g.TimeClass, &g.TimeControl,
 		&g.OpeningName, &g.ECOCode, &g.NumMoves, &g.PlayedAt, &g.AnalysisStatus, &g.AnalysisError,
 		&g.UserAccuracy, &g.AccOpening, &g.AccMiddlegame, &g.AccEndgame,
-		&g.BishopPairUser, &g.OCB, &g.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-	return &g, nil
+		&g.BishopPairUser, &g.OCB, &g.CreatedAt}
 }
 
 // InsertGameIfNew inserts unless (user_id, source, external_id) already exists.
@@ -109,20 +113,26 @@ func (s *Store) ListGames(ctx context.Context, p ListGamesParams) ([]model.Game,
 	}
 
 	args = append(args, p.PerPage, (p.Page-1)*p.PerPage)
+	// The game list shows the concept of the game's most costly moment so the
+	// weakness column is never empty for an analyzed game.
+	listCols := gameCols + `,
+		(SELECT cm.primary_tag FROM critical_moments cm
+		 WHERE cm.game_id = games.id AND cm.primary_tag IS NOT NULL
+		 ORDER BY cm.cp_loss DESC LIMIT 1) AS primary_tag`
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(
 		`SELECT %s FROM games WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
-		gameCols, whereSQL, sort, len(args)-1, len(args)), args...)
+		listCols, whereSQL, sort, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 	var games []model.Game
 	for rows.Next() {
-		g, err := scanGame(rows)
-		if err != nil {
+		var g model.Game
+		if err := rows.Scan(append(gameScanDests(&g), &g.PrimaryTag)...); err != nil {
 			return nil, 0, err
 		}
-		games = append(games, *g)
+		games = append(games, g)
 	}
 	return games, total, rows.Err()
 }

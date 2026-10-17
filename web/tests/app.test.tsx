@@ -41,8 +41,35 @@ describe("pages render offline with mock data", () => {
     expect((await screen.findAllByText("Pin")).length).toBeGreaterThan(0);
     expect(await screen.findByText("+38 est. ELO")).toBeTruthy();
     expect(await screen.findByText(/Your accuracy drops under 3 minutes/)).toBeTruthy();
+    // pattern spotlight carries the numbers + framing (new shape)
+    expect(await screen.findByText("Under pressure")).toBeTruthy();
+    expect(await screen.findByText("Why it matters")).toBeTruthy();
+    expect(await screen.findByText("How to work on it")).toBeTruthy();
+    // weaknesses are capped and link to the full profile
+    expect(await screen.findByText("View all")).toBeTruthy();
+    expect(await screen.findByText(/View all 6 weaknesses/)).toBeTruthy();
     // history table contains the featured game's opponent
     expect((await screen.findAllByText("bob")).length).toBeGreaterThan(0);
+  });
+
+  it("weaknesses page lists every pattern with example moments", async () => {
+    renderApp("/weaknesses");
+    expect(await screen.findByRole("heading", { name: "Weakness profile" })).toBeTruthy();
+    expect((await screen.findAllByText("Pin")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/See all \d+ moments/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Worst moment")).length).toBeGreaterThan(0);
+    const links = await screen.findAllByRole("link", { name: "Open in game →" });
+    expect(links.some((a) => (a.getAttribute("href") ?? "").includes("?ply="))).toBe(true);
+  });
+
+  it("weakness drill-down lists the underlying moments", async () => {
+    renderApp("/weaknesses/pin");
+    expect(await screen.findByRole("heading", { name: "Pin" })).toBeTruthy();
+    expect(await screen.findByText(/9 moments in your analyzed games/)).toBeTruthy();
+    expect(await screen.findByText("Rd8")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Train these 9 positions/ })).toBeTruthy();
+    const links = await screen.findAllByRole("link", { name: "Open in game →" });
+    expect(links.some((a) => a.getAttribute("href") === "/games/g1?ply=23")).toBe(true);
   });
 
   it("dashboard survives a fresh account with all-null metrics", async () => {
@@ -92,6 +119,16 @@ describe("pages render offline with mock data", () => {
     expect(await screen.findByText("Missed Qd7!")).toBeTruthy();
     expect(await screen.findByText("Eval curve")).toBeTruthy();
     expect(await screen.findByText(/Watch documentary/)).toBeTruthy();
+    // Concepts live inside the diagnosis now, framed per mistake.
+    expect(await screen.findByText("Your mistakes in this game")).toBeTruthy();
+    expect(screen.queryByText("Concepts in this game")).toBeNull();
+  });
+
+  it("game review deep link ?ply=23 lands on that moment", async () => {
+    renderApp("/games/g1?ply=23");
+    expect(await screen.findByText(/bob vs You/)).toBeTruthy();
+    // Both the board banner and the diagnosis mistake row frame move 12.
+    expect((await screen.findAllByText(/Move 12: you played/)).length).toBeGreaterThan(1);
   });
 
   it("pending game shows the analyzing state", async () => {
@@ -110,6 +147,16 @@ describe("pages render offline with mock data", () => {
     expect(await screen.findByText("Find the best move — White to play")).toBeTruthy();
     expect(await screen.findByText(/Puzzle 1 of 10/)).toBeTruthy();
     expect(await screen.findByText(/Puzzles from the Lichess puzzle database/)).toBeTruthy();
+    // the user has moments for this concept, so the source switch is offered
+    expect(await screen.findByRole("button", { name: "Your moments (5)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Lichess database" })).toBeTruthy();
+  });
+
+  it("train page can draw from the user's own moments", async () => {
+    renderApp("/train?concept=pin&source=moments");
+    expect(await screen.findByText(/Positions from your own analyzed games/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Your moments (9)" })).toBeTruthy();
+    expect(await screen.findByText("Find the best move — Black to play")).toBeTruthy();
   });
 
   it("settings renders account fields", async () => {
@@ -158,5 +205,40 @@ describe("documentary playback", () => {
     expect(
       await screen.findByRole("button", { name: /See your weakness profile/ }, { timeout: 4000 }),
     ).toBeTruthy();
+  }, 30000);
+
+  it("scrubbing onto a moment while paused surfaces its card", async () => {
+    renderApp("/games/g1/documentary");
+    expect(await screen.findByText("Documentary mode")).toBeTruthy();
+
+    // Pause first: the playback loop can no longer auto-pause, so the seek
+    // itself must show the moment card.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    });
+    const scrubber = await screen.findByLabelText("Documentary progress");
+    await act(async () => {
+      fireEvent.change(scrubber, { target: { value: "17" } });
+    });
+
+    expect(await screen.findByText(/Critical moment — Move 9/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+  }, 30000);
+
+  it("skip-to-next-moment lands paused on the first critical moment", async () => {
+    renderApp("/games/g1/documentary");
+    expect(await screen.findByText("Documentary mode")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Skip to next moment" }));
+    });
+
+    expect(await screen.findByText(/Critical moment — Move 9/)).toBeTruthy();
+    // The footer play control doubles as "continue" while paused at a moment.
+    const continueBtn = screen.getByRole("button", { name: "Continue playback" });
+    await act(async () => {
+      fireEvent.click(continueBtn);
+    });
+    expect(screen.queryByText(/Critical moment — Move 9/)).toBeNull();
   }, 30000);
 });

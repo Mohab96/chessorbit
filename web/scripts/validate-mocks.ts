@@ -15,6 +15,7 @@ import {
   italianGame,
   getMockDetail,
   mockGames,
+  mockMomentPuzzles,
   mockPuzzles,
   mockProgress,
 } from "../src/api/mockData.ts";
@@ -69,13 +70,13 @@ for (const m of featuredMoments) {
 }
 
 // 3. Puzzles.
-for (const p of mockPuzzles) {
+function checkPuzzle(p: { id: string; fen: string; solution_uci: string[]; user_moves: number[] }) {
   let chess: Chess;
   try {
     chess = new Chess(p.fen);
   } catch {
     fail(`puzzle ${p.id}: invalid FEN ${p.fen}`);
-    continue;
+    return;
   }
   for (let i = 0; i < p.solution_uci.length; i += 1) {
     const uci = p.solution_uci[i].replace(/[^a-z0-9]/gi, "");
@@ -95,6 +96,11 @@ for (const p of mockPuzzles) {
   }
   ok(`puzzle ${p.id}: line of ${p.solution_uci.length} moves legal, user_moves [${p.user_moves}]`);
 }
+
+for (const p of mockPuzzles) checkPuzzle(p);
+
+// 3b. Moment puzzles: positions from the user's own games must be solvable too.
+for (const p of mockMomentPuzzles) checkPuzzle(p);
 
 // 4. Games list sanity.
 const doneIds = new Set(mockGames.filter((g) => g.analysis_status === "done").map((g) => g.id));

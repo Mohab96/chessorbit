@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,8 +45,8 @@ func TestParseFixtureLichessWithClocks(t *testing.T) {
 	if g.TimeClass == nil || *g.TimeClass != "rapid" {
 		t.Errorf("TimeClass = %v, want rapid (600+5)", g.TimeClass)
 	}
-	if g.NumMoves == nil || *g.NumMoves != 33 {
-		t.Errorf("NumMoves = %v, want 33 plies", g.NumMoves)
+	if g.NumMoves == nil || *g.NumMoves != 17 {
+		t.Errorf("NumMoves = %v, want 17 full moves", g.NumMoves)
 	}
 	want := time.Date(2026, 1, 15, 20, 15, 33, 0, time.UTC)
 	if g.PlayedAt == nil || !g.PlayedAt.Equal(want) {
@@ -83,8 +84,12 @@ func TestParseFixtureChessCom(t *testing.T) {
 	if g.TimeClass == nil || *g.TimeClass != "rapid" {
 		t.Errorf("TimeClass = %v, want rapid (600)", g.TimeClass)
 	}
-	if g.NumMoves == nil || *g.NumMoves != 6 {
-		t.Errorf("NumMoves = %v, want 6 plies", g.NumMoves)
+	if g.NumMoves == nil || *g.NumMoves != 3 {
+		t.Errorf("NumMoves = %v, want 3 full moves", g.NumMoves)
+	}
+	// chess.com PGNs have no [Opening] header: the book must still name it.
+	if g.OpeningName == nil || !strings.Contains(*g.OpeningName, "Italian Game") {
+		t.Errorf("OpeningName = %v, want an Italian Game line", g.OpeningName)
 	}
 }
 
@@ -101,8 +106,8 @@ func TestParseFixtureHeaderlessMovetext(t *testing.T) {
 	if g.Result != nil {
 		t.Errorf("Result = %v, want nil (no Result header)", g.Result)
 	}
-	if g.NumMoves == nil || *g.NumMoves != 6 {
-		t.Errorf("NumMoves = %v, want 6 plies", g.NumMoves)
+	if g.NumMoves == nil || *g.NumMoves != 3 {
+		t.Errorf("NumMoves = %v, want 3 full moves", g.NumMoves)
 	}
 	if g.PlayedAt != nil {
 		t.Errorf("PlayedAt = %v, want nil", g.PlayedAt)

@@ -11,6 +11,8 @@ import { DashboardPage } from "./pages/Dashboard";
 import { GamesPage } from "./pages/Games";
 import { GameReviewPage } from "./pages/GameReview";
 import { DocumentaryPage } from "./pages/Documentary";
+import { WeaknessesPage } from "./pages/Weaknesses";
+import { WeaknessMomentsPage } from "./pages/WeaknessMoments";
 import { TrainPage } from "./pages/Train";
 import { TrainSummaryPage } from "./pages/TrainSummary";
 import { SettingsPage } from "./pages/Settings";
@@ -57,6 +59,8 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/games" element={<GamesPage />} />
             <Route path="/games/:id" element={<GameReviewPage />} />
+            <Route path="/weaknesses" element={<WeaknessesPage />} />
+            <Route path="/weaknesses/:tag" element={<WeaknessMomentsPage />} />
             <Route path="/train" element={<TrainPage />} />
             <Route path="/train/summary" element={<TrainSummaryPage />} />
             <Route path="/settings" element={<SettingsPage />} />

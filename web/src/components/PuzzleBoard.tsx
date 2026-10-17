@@ -16,8 +16,11 @@ export interface PuzzleBoardProps {
   puzzle: Puzzle;
   /** called exactly once when the puzzle line ends: solved without help? */
   onResult: (solved: boolean) => void;
-  appearedIn?: { gameId: string; opponent: string | null; moveNumber: number } | null;
   onTrainConcept?: (tag: string) => void;
+  /** db puzzles: switch the session over to the user's own moments */
+  onTrainOwnMoments?: () => void;
+  /** how many moments of their own the user has for this concept */
+  ownMoments?: { count: number; label: string | null } | null;
 }
 
 type Phase = "playing" | "solution" | "solved" | "failed";
@@ -26,7 +29,13 @@ function normalizeUci(uci: string): string {
   return uci.replace(/[^a-z0-9]/gi, "").toLowerCase();
 }
 
-export function PuzzleBoard({ puzzle, onResult, appearedIn, onTrainConcept }: PuzzleBoardProps) {
+export function PuzzleBoard({
+  puzzle,
+  onResult,
+  onTrainConcept,
+  onTrainOwnMoments,
+  ownMoments,
+}: PuzzleBoardProps) {
   const gameRef = useRef(new Chess(puzzle.fen));
   const resultSentRef = useRef(false);
   const [fen, setFen] = useState(puzzle.fen);
@@ -267,15 +276,56 @@ export function PuzzleBoard({ puzzle, onResult, appearedIn, onTrainConcept }: Pu
               {conceptOneLiner(puzzle.themes[0])}
             </p>
           )}
-          {solved && appearedIn && (
-            <div className="mt-3">
-              <p className="text-xs text-slate-500">This appeared in your game</p>
+          {puzzle.appeared_in && (
+            <div className="mt-3 rounded-lg border border-sky-500/25 bg-sky-500/10 p-3">
+              <p className="text-[11px] font-medium tracking-wide text-sky-300/80 uppercase">
+                This appeared in your game
+              </p>
+              <p className="mt-1 text-sm text-sky-100">
+                vs {puzzle.appeared_in.opponent ?? "unknown"} — move {puzzle.appeared_in.move_number}: you
+                played <span className="font-mono">{puzzle.appeared_in.played_move_san}</span>
+                {puzzle.appeared_in.best_move_san && (
+                  <>
+                    , but{" "}
+                    <span className="font-mono text-emerald-300">{puzzle.appeared_in.best_move_san}</span> was
+                    the move
+                  </>
+                )}
+                {puzzle.appeared_in.cp_loss > 0 && (
+                  <span className="text-sky-200/70">
+                    {" "}
+                    · cost {(puzzle.appeared_in.cp_loss / 100).toFixed(1)} pawns
+                  </span>
+                )}
+              </p>
               <Link
-                className="btn btn-secondary mt-1.5 min-h-9 px-3 py-1.5 text-xs"
-                to={`/games/${appearedIn.gameId}`}
+                className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5 text-xs"
+                to={`/games/${puzzle.appeared_in.game_id}?ply=${puzzle.appeared_in.ply}`}
               >
-                vs {appearedIn.opponent ?? "unknown"} — move {appearedIn.moveNumber} →
+                Open in game →
               </Link>
+            </div>
+          )}
+
+          {solved && !puzzle.appeared_in && (
+            <div className="mt-3 rounded-lg border border-slate-700/70 bg-slate-900/50 p-3">
+              <p className="text-xs text-slate-400">
+                This one is from the Lichess puzzle database.
+                {ownMoments && ownMoments.count > 0
+                  ? ownMoments.label
+                    ? ` You have ${ownMoments.count} of your own ${ownMoments.label} moments.`
+                    : ` You have ${ownMoments.count} moments from your own games.`
+                  : ""}
+              </p>
+              {ownMoments && ownMoments.count > 0 && onTrainOwnMoments && (
+                <button
+                  type="button"
+                  className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5 text-xs"
+                  onClick={onTrainOwnMoments}
+                >
+                  Train your own moments →
+                </button>
+              )}
             </div>
           )}
         </div>

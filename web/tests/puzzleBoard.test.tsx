@@ -50,6 +50,37 @@ describe("PuzzleBoard", () => {
 
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(true));
     expect(screen.getByText("Solved! 🎉")).toBeTruthy();
+    // db puzzles carry honest provenance instead of fake "your game" links
+    expect(screen.getByText(/from the Lichess puzzle database/)).toBeTruthy();
+  });
+
+  it("moment puzzles link back to the exact position in the user's game", async () => {
+    const { onResult, square } = renderBoard(
+      makePuzzle({
+        id: "moment:g1:23",
+        themes: ["pin"],
+        appeared_in: {
+          game_id: "g1",
+          opponent: "bob",
+          result: "loss",
+          move_number: 12,
+          ply: 23,
+          played_move_san: "Rd8",
+          best_move_san: "a6",
+          cp_loss: 380,
+          title: "Pin: Rd8",
+        },
+      }),
+    );
+
+    fireEvent.click(square("a1"));
+    fireEvent.click(square("a8"));
+
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(true));
+    expect(screen.getByText("This appeared in your game")).toBeTruthy();
+    expect(screen.getByText(/vs bob — move 12/)).toBeTruthy();
+    const open = screen.getByRole("link", { name: "Open in game →" });
+    expect(open.getAttribute("href")).toBe("/games/g1?ply=23");
   });
 
   it("legal but wrong moves consume the retry and then show the solution", async () => {

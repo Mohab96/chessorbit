@@ -46,14 +46,15 @@ func TestParseGameIdentifiesPlayer(t *testing.T) {
 	if g.TimeClass == nil || *g.TimeClass != "blitz" {
 		t.Errorf("TimeClass = %v, want blitz", g.TimeClass)
 	}
-	if g.OpeningName == nil || *g.OpeningName != "Sicilian Defense" {
-		t.Errorf("OpeningName = %v, want Sicilian Defense", g.OpeningName)
+	if g.OpeningName == nil || *g.OpeningName != "Sicilian Defense: Modern Variations, Main Line" {
+		t.Errorf("OpeningName = %v, want the book's most specific line", g.OpeningName)
 	}
-	if g.ECOCode == nil || *g.ECOCode != "B20" {
-		t.Errorf("ECOCode = %v, want B20", g.ECOCode)
+	// The book supplies both halves of the pair, so the code matches the name.
+	if g.ECOCode == nil || *g.ECOCode != "B54" {
+		t.Errorf("ECOCode = %v, want B54 (the book line's code)", g.ECOCode)
 	}
-	if g.NumMoves == nil || *g.NumMoves != 8 {
-		t.Errorf("NumMoves = %v, want 8", g.NumMoves)
+	if g.NumMoves == nil || *g.NumMoves != 4 {
+		t.Errorf("NumMoves = %v, want 4 full moves", g.NumMoves)
 	}
 	want := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	if g.PlayedAt == nil || !g.PlayedAt.Equal(want) {
@@ -61,6 +62,30 @@ func TestParseGameIdentifiesPlayer(t *testing.T) {
 	}
 	if g.ExternalID == nil || len(*g.ExternalID) < 7 || (*g.ExternalID)[:7] != "manual:" {
 		t.Errorf("ExternalID = %v, want manual: prefix hash", g.ExternalID)
+	}
+}
+
+func TestResolveOpeningSources(t *testing.T) {
+	// chess.com style: no [Opening] header, but the moves match the book.
+	eco, name := ResolveOpening("", "C50", "https://www.chess.com/openings/Italian-Game-Bishop-Attack",
+		[]string{"e4", "e5", "Nf3", "Nc6", "Bc4"})
+	if eco != "C50" || name != "Italian Game" {
+		t.Errorf("book match = (%q, %q), want (C50, Italian Game)", eco, name)
+	}
+
+	// The book names every legal first move, so the URL/ECO fallbacks are
+	// safety nets; exercise them directly.
+	if got := prettifyECOURL("https://www.chess.com/openings/Van-t-Kruijs-Opening-2.d4"); got != "Van t Kruijs Opening" {
+		t.Errorf("prettifyECOURL = %q, want %q", got, "Van t Kruijs Opening")
+	}
+	if base := ecoBaseNames["B90"]; base == "" {
+		t.Error("ecoBaseNames[B90] is empty, want the Sicilian family name")
+	}
+
+	// No moves and no URL: the ECO code still yields a name.
+	eco, name = ResolveOpening("", "B90", "", nil)
+	if eco != "B90" || name == "" {
+		t.Errorf("eco base fallback = (%q, %q), want (B90, non-empty)", eco, name)
 	}
 }
 

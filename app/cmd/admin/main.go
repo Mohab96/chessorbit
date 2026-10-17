@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"postmortem/internal/analysis"
 	"postmortem/internal/auth"
 	"postmortem/internal/config"
 	"postmortem/internal/fixtures"
@@ -146,6 +147,21 @@ func main() {
 		}
 		fmt.Printf("requeued %d game(s) for analysis\n", len(ids))
 
+	case "recompute":
+		fs := flag.NewFlagSet("recompute", flag.ExitOnError)
+		email := fs.String("email", "", "only this user's games (default: all users)")
+		dry := fs.Bool("dry", false, "report changes without writing")
+		_ = fs.Parse(args)
+		userID := ""
+		if *email != "" {
+			u, err := st.GetUserByEmail(ctx, *email)
+			if err != nil || u == nil {
+				log.Fatalf("user not found: %s", *email)
+			}
+			userID = u.ID
+		}
+		recompute(ctx, st, userID, *dry)
+
 	case "backfill-narratives":
 		fs := flag.NewFlagSet("backfill-narratives", flag.ExitOnError)
 		email := fs.String("email", "", "only this user's games (default: all users)")
@@ -207,6 +223,7 @@ commands:
   seed            [-dir testdata/fixtures]         demo user + pre-analyzed games
   export-fixtures [-email E] [-dir D]              snapshot analyzed games as fixtures
   reanalyze-all   [-email E]                       requeue analysis for games
+  recompute       [-email E] [-dry]                rebuild phases/accuracy/openings from stored data
   backfill-narratives [-email E]                   queue narratives for games without one
   import-puzzles  -csv file.csv [-limit N]         import Lichess puzzle CSV
   job-stats                                        print job queue counts
@@ -278,6 +295,99 @@ func seedPendingSample(ctx context.Context, st *store.Store, userID string) {
 		log.Fatalf("enqueue: %v", err)
 	}
 	fmt.Printf("sample game %s queued for analysis (start the worker with Stockfish)\n", id)
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// recompute refreshes phases, accuracies, num_moves and opening names for
+// already-analyzed games straight from the stored evals and PGNs — the engine
+// is never needed, so analysis fixes reach old games for free.
+func recompute(ctx context.Context, st *store.Store, userID string, dry bool) {
+	games, err := st.RecomputableGames(ctx, userID)
+	if err != nil {
+		log.Fatalf("list games: %v", err)
+	}
+	var updated, skipped int
+	for _, g := range games {
+		evals, err := st.GetMoveEvals(ctx, g.ID)
+		if err != nil {
+			log.Printf("game %s: evals: %v", g.ID, err)
+			skipped++
+			continue
+		}
+		color := "white"
+		if g.PlayerColor != nil {
+			color = *g.PlayerColor
+		}
+		d, err := analysis.RecomputeDerived(g.PGN, evals, color)
+		if err != nil {
+			log.Printf("game %s: %v", g.ID, err)
+			skipped++
+			continue
+		}
+		eco, name, err := ingest.OpeningFromPGN(g.PGN)
+		if err != nil {
+			log.Printf("game %s: opening: %v", g.ID, err)
+		}
+		if dry {
+			acc := "-"
+			if d.GameAccuracy != nil {
+				acc = fmt.Sprintf("%.1f", *d.GameAccuracy)
+			}
+			fmt.Printf("%s opening=%q eco=%q num_moves=%d accuracy=%s\n", g.ID[:8], name, eco, d.NumMoves, acc)
+			updated++
+			continue
+		}
+		if err := st.UpdateGameMeta(ctx, g.ID, d.NumMoves, strPtr(name), strPtr(eco)); err != nil {
+			log.Printf("game %s: meta: %v", g.ID, err)
+			skipped++
+			continue
+		}
+		if d.GameAccuracy != nil {
+			if err := st.UpdateGameAccuracies(ctx, g.ID, d.GameAccuracy, d.AccOpening, d.AccMiddlegame, d.AccEndgame); err != nil {
+				log.Printf("game %s: accuracy: %v", g.ID, err)
+				skipped++
+				continue
+			}
+		}
+		if len(evals) > 0 {
+			plies := make([]int, len(evals))
+			phases := make([]string, len(evals))
+			accs := make([]float64, len(evals))
+			for i, e := range evals {
+				plies[i] = e.Ply
+				accs[i] = d.Accuracies[i]
+				if e.Ply < len(d.Phases) {
+					phases[i] = d.Phases[e.Ply]
+				} else {
+					phases[i] = "middlegame"
+				}
+			}
+			if err := st.UpdateMoveEvalDerived(ctx, g.ID, plies, phases, accs); err != nil {
+				log.Printf("game %s: move evals: %v", g.ID, err)
+			}
+		}
+		if moments, err := st.GetMoments(ctx, g.ID); err == nil && len(moments) > 0 {
+			plies := make([]int, 0, len(moments))
+			phases := make([]string, 0, len(moments))
+			for _, m := range moments {
+				if m.Ply < len(d.Phases) {
+					plies = append(plies, m.Ply)
+					phases = append(phases, d.Phases[m.Ply])
+				}
+			}
+			if err := st.UpdateMomentPhases(ctx, g.ID, plies, phases); err != nil {
+				log.Printf("game %s: moment phases: %v", g.ID, err)
+			}
+		}
+		updated++
+	}
+	fmt.Printf("recomputed %d game(s), skipped %d\n", updated, skipped)
 }
 
 func operaGamePGN(now time.Time) string {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -11,7 +12,9 @@ import (
 )
 
 // trainQueue returns a puzzle session. concept=mixed builds a blended set
-// from the user's top weaknesses with a round-robin quota.
+// from the user's top weaknesses with a round-robin quota. source=moments
+// builds the session from the user's own critical moments instead of the
+// puzzle database.
 func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
 	ctx := r.Context()
@@ -20,6 +23,10 @@ func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 	concept := q.Get("concept")
 	if concept == "" {
 		concept = "mixed"
+	}
+	source := q.Get("source")
+	if source != "moments" {
+		source = "db"
 	}
 	count := 10
 	if v, err := strconv.Atoi(q.Get("count")); err == nil && v > 0 && v <= 20 {
@@ -32,6 +39,59 @@ func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bandMin, bandMax := rating-300, rating+150
+
+	// How many of the user's own moments this concept has — drives the
+	// "your moments (N)" toggle and the honest db-mode provenance line.
+	momentTag := ""
+	if concept != "mixed" {
+		if !training.KnownConcept(concept) {
+			writeErr(w, http.StatusBadRequest, "unknown concept")
+			return
+		}
+		momentTag = concept
+	}
+	momentsAvailable, err := h.Store.WeaknessMomentCount(ctx, u.ID, momentTag, h.Cfg.WeaknessWindowDays)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
+
+	if source == "moments" && momentsAvailable > 0 {
+		mps, err := h.Store.MomentPuzzles(ctx, u.ID, momentTag, h.Cfg.WeaknessWindowDays, count)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		out := make([]map[string]any, 0, len(mps))
+		for _, mp := range mps {
+			out = append(out, map[string]any{
+				"id":           fmt.Sprintf("moment:%s:%d", mp.GameID, mp.Ply),
+				"fen":          mp.FEN,
+				"solution_uci": []string{mp.SolutionUCI},
+				"rating":       rating,
+				"themes":       mp.Themes,
+				"user_moves":   []int{0},
+				"appeared_in": map[string]any{
+					"game_id":         mp.GameID,
+					"opponent":        mp.Opponent,
+					"result":          mp.Result,
+					"move_number":     mp.MoveNumber,
+					"ply":             mp.Ply,
+					"played_move_san": mp.PlayedMoveSAN,
+					"best_move_san":   mp.BestMoveSAN,
+					"cp_loss":         mp.CpLoss,
+					"title":           mp.Title,
+				},
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"concept":           concept,
+			"source":            "moments",
+			"moments_available": momentsAvailable,
+			"puzzles":           out,
+		})
+		return
+	}
 
 	var puzzles []model.Puzzle
 	if concept == "mixed" {
@@ -67,10 +127,6 @@ func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 			puzzles = append(puzzles, ps...)
 		}
 	} else {
-		if !training.KnownConcept(concept) {
-			writeErr(w, http.StatusBadRequest, "unknown concept")
-			return
-		}
 		ps, err := h.themedPuzzles(ctx, concept, bandMin, bandMax, count)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "database error")
@@ -108,8 +164,10 @@ func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"concept": concept,
-		"puzzles": out,
+		"concept":           concept,
+		"source":            "db",
+		"moments_available": momentsAvailable,
+		"puzzles":           out,
 	})
 }
 

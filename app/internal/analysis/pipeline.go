@@ -101,11 +101,6 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 		chess.White: {}, chess.Black: {},
 	}
 
-	var accSum float64
-	accCount := 0
-	phaseSum := map[string]float64{}
-	phaseCount := map[string]int{}
-
 	for i := 0; i < evalCount; i++ {
 		moverIsWhite := i%2 == 0
 		mover := chess.White
@@ -152,13 +147,6 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 			MoverIsWhite: moverIsWhite, EvalBeforeMover: beforeMover,
 			EvalAfterMover: afterMover, Phase: phase, ClockSeconds: clockAt(i),
 		})
-
-		if side == userColor {
-			accSum += acc
-			accCount++
-			phaseSum[phase] += acc
-			phaseCount[phase]++
-		}
 
 		// tempo-loss bookkeeping: did THIS side move this piece type before?
 		if p := positions[i].Board().Piece(moves[i].S1()); p != chess.NoPiece {
@@ -232,21 +220,18 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 	}
 
 	// ---- Accuracy aggregates for the requesting user ----
-	res := &Result{Evals: evals, Moments: moments, NumMoves: n}
-	if accCount > 0 {
-		v := round2(accSum / float64(accCount))
-		res.Accuracy = &v
+	// Lichess's method: weigh each of the user's moves by how volatile the
+	// position was, then mix the weighted mean with the harmonic mean so a
+	// single disaster in a sharp position drags the score down properly.
+	// winSeq[0] is the win% before move 1; winSeq[i+1] the win% after ply i.
+	winSeq := make([]float64, 0, len(evals)+1)
+	winSeq = append(winSeq, winPct(W[0]))
+	for i := range evals {
+		winSeq = append(winSeq, winPct(wAfter(i)))
 	}
-	avgPhase := func(p string) *float64 {
-		if phaseCount[p] == 0 {
-			return nil
-		}
-		v := round2(phaseSum[p] / float64(phaseCount[p]))
-		return &v
-	}
-	res.AccOpening = avgPhase("opening")
-	res.AccMiddlegame = avgPhase("middlegame")
-	res.AccEndgame = avgPhase("endgame")
+	res := &Result{Evals: evals, Moments: moments, NumMoves: (n + 1) / 2}
+	res.Accuracy, res.AccOpening, res.AccMiddlegame, res.AccEndgame =
+		AggregateAccuracies(evals, phases, winSeq, userColor)
 
 	// ---- Game-level pattern flags ----
 	openIdx := minInt(OpeningMaxPly, n)

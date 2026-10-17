@@ -1,5 +1,6 @@
 /** Dashboard weakness profile (spec §5.2 B + §5.5 progress bars). */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import type { ProgressRow, Weakness } from "../api/types";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -11,6 +12,8 @@ export interface WeaknessListProps {
   onTrain: (tag: string) => void;
   /** show only the first N weaknesses by default (collapsed dashboard) */
   limit?: number;
+  /** link the collapsed state to the full profile page instead of expanding */
+  viewAllTo?: string;
   /** tighter rows for the compact dashboard column */
   compact?: boolean;
 }
@@ -20,6 +23,7 @@ export function WeaknessList({
   progress = [],
   onTrain,
   limit,
+  viewAllTo,
   compact = false,
 }: WeaknessListProps) {
   const [expanded, setExpanded] = useState(false);
@@ -99,15 +103,23 @@ export function WeaknessList({
           );
         })}
       </ol>
-      {collapsed && (
-        <button
-          type="button"
-          className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
-          onClick={() => setExpanded(true)}
-        >
-          Show all {items.length} weaknesses ▾
-        </button>
-      )}
+      {collapsed &&
+        (viewAllTo ? (
+          <Link
+            className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+            to={viewAllTo}
+          >
+            View all {items.length} weaknesses →
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+            onClick={() => setExpanded(true)}
+          >
+            Show all {items.length} weaknesses ▾
+          </button>
+        ))}
       {expanded && limit !== undefined && items.length > limit && (
         <button
           type="button"

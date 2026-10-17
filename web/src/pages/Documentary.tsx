@@ -5,7 +5,7 @@
  * another as the board replays the game. Every highlighted move mention in the
  * cards previews on hover and jumps the board on click.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Moment } from "../api/types";
 import { useGame } from "../api/hooks";
@@ -68,6 +68,29 @@ export function DocumentaryPage() {
     return idx;
   }, [beats, cursor, pausedAtMoment]);
 
+  // ---- seeking ------------------------------------------------------------
+  // Landing on a critical moment's ply always surfaces its card — whether the
+  // user scrubbed, stepped with the arrows, or hit "skip to next moment".
+  const seekTo = useCallback(
+    (ply: number) => {
+      const target = Math.max(0, Math.min(ply, lastCursor));
+      setPreview(null);
+      setEnded(false);
+      setPausedAtMoment(moments.find((m) => m.ply === target) ?? null);
+      setCursor(target);
+    },
+    [lastCursor, moments],
+  );
+
+  const continuePlayback = useCallback(() => {
+    if (pausedAtMoment) acknowledgedRef.current.add(pausedAtMoment.ply);
+    setPausedAtMoment(null);
+    setEnded(false);
+    setPlaying(true);
+    // Play the acknowledged moment's move right away for momentum.
+    setCursor((c) => Math.min(lastCursor, c + 1));
+  }, [pausedAtMoment, lastCursor]);
+
   // ---- playback loop ------------------------------------------------------
   useEffect(() => {
     if (!playing || pausedAtMoment || ended) return;
@@ -102,46 +125,39 @@ export function DocumentaryPage() {
     if (box) box.scrollTop = box.scrollHeight;
   }, [passedCount]);
 
-  // Keyboard: space toggles playback, arrows step.
+  // Keyboard: space toggles playback (or continues a paused moment), arrows step.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === " ") {
         e.preventDefault();
-        setPlaying((p) => !p);
+        if (pausedAtMoment) {
+          continuePlayback();
+        } else {
+          setPlaying((p) => !p);
+        }
       } else if (e.key === "ArrowRight") {
-        setPreview(null);
-        setPausedAtMoment(null);
-        setCursor((c) => Math.min(lastCursor, c + 1));
+        seekTo(cursor + 1);
       } else if (e.key === "ArrowLeft") {
-        setPreview(null);
-        setPausedAtMoment(null);
-        setCursor((c) => Math.max(0, c - 1));
+        seekTo(cursor - 1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lastCursor]);
-
-  const continuePlayback = () => {
-    if (pausedAtMoment) acknowledgedRef.current.add(pausedAtMoment.ply);
-    setPausedAtMoment(null);
-    setEnded(false);
-    setPlaying(true);
-    // Play the acknowledged moment's move right away for momentum.
-    setCursor((c) => Math.min(lastCursor, c + 1));
-  };
+  }, [continuePlayback, cursor, pausedAtMoment, seekTo]);
 
   const skipToNextMoment = () => {
     const next = moments
       .map((m) => m.ply)
       .filter((p) => p > cursor || p === cursor)
       .sort((a, b) => a - b)[0];
-    setPausedAtMoment(null);
     if (next === undefined) {
+      setPreview(null);
+      setPausedAtMoment(null);
+      setEnded(false);
       setCursor(lastCursor);
       return;
     }
-    setCursor(next);
+    seekTo(next);
   };
 
   /** Jump to a story card (progress rail / passed chips). */
@@ -587,23 +603,24 @@ export function DocumentaryPage() {
             aria-label="Documentary progress"
             className="h-11 w-full accent-emerald-500"
             onChange={(e) => {
-              setPreview(null);
-              setPausedAtMoment(null);
-              setEnded(false);
-              setCursor(Number(e.target.value));
+              seekTo(Number(e.target.value));
             }}
           />
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              aria-label={playing ? "Pause" : "Play"}
+              aria-label={pausedAtMoment ? "Continue playback" : playing ? "Pause" : "Play"}
               className="btn btn-secondary min-h-11 w-14 p-0 text-lg"
               onClick={() => {
                 setEnded(false);
-                setPlaying((p) => !p);
+                if (pausedAtMoment) {
+                  continuePlayback();
+                } else {
+                  setPlaying((p) => !p);
+                }
               }}
             >
-              {playing ? "❚❚" : "▶"}
+              {pausedAtMoment ? "▶" : playing ? "❚❚" : "▶"}
             </button>
 
             <div className="flex items-center gap-1" role="group" aria-label="Playback speed">

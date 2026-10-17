@@ -91,19 +91,71 @@ export interface GameDetail {
 }
 
 export interface Weakness {
+  rank?: number;
   tag: string;
   label: string;
   description: string;
   /** estimated ELO cost (approximation) */
   elo_cost: number;
   occurrences: number;
+  train_theme?: string;
 }
 
+export interface PatternEvidence {
+  label: string;
+  value: string;
+}
+
+/** Case-file pattern spotlight: observation → meaning → drill. */
 export interface Pattern {
   kind: string;
   headline: string;
-  detail: string;
+  /** what the data shows, with numbers from the user's own games */
+  finding: string;
+  /** what it means in practical play */
+  why: string;
+  /** the concrete way to work on it */
+  action: string;
+  evidence: PatternEvidence[];
   cta_concept: string | null;
+}
+
+/** One moment plus its game context (weakness drill-down lists). */
+export interface MomentItem {
+  game_id: string;
+  opponent: string | null;
+  result: GameResult | null;
+  player_color: PlayerColor | null;
+  played_at: string | null;
+  ply: number;
+  move_number: number;
+  side: PlayerColor;
+  played_move_san: string;
+  best_move_san: string | null;
+  cp_loss: number;
+  phase: Phase;
+  title: string;
+  explanation: string;
+  primary_tag: string | null;
+}
+
+/** `GET /api/weaknesses` — the full weakness profile page. */
+export interface WeaknessItem extends Weakness {
+  example: MomentItem | null;
+}
+
+export interface WeaknessProfile {
+  window_days: number;
+  weaknesses: WeaknessItem[];
+}
+
+/** `GET /api/weaknesses/:tag/moments` */
+export interface WeaknessMoments {
+  tag: string;
+  label: string;
+  description: string;
+  total: number;
+  items: MomentItem[];
 }
 
 export interface DashboardStats {
@@ -130,6 +182,20 @@ export interface Dashboard {
   pattern: Pattern | null;
 }
 
+/** Where a training puzzle came from: the Lichess database or a real moment
+ *  from one of the user's own games. */
+export interface MomentAppearance {
+  game_id: string;
+  opponent: string | null;
+  result: GameResult | null;
+  move_number: number;
+  ply: number;
+  played_move_san: string;
+  best_move_san: string | null;
+  cp_loss: number;
+  title: string;
+}
+
 /** `GET /api/train/queue` */
 export interface Puzzle {
   id: string;
@@ -140,10 +206,17 @@ export interface Puzzle {
   themes: string[];
   /** indexes into solution_uci that the user must play */
   user_moves: number[];
+  /** present when the puzzle was built from one of the user's moments */
+  appeared_in?: MomentAppearance | null;
 }
+
+export type TrainSource = "db" | "moments";
 
 export interface TrainQueue {
   concept: string;
+  source: TrainSource;
+  /** how many of the user's own moments this concept has (0 hides the toggle) */
+  moments_available: number;
   puzzles: Puzzle[];
 }
 

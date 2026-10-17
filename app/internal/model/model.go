@@ -42,6 +42,9 @@ type Game struct {
 	BishopPairUser   *bool      `json:"bishop_pair_user"`
 	OCB              *bool      `json:"ocb"`
 	CreatedAt        time.Time  `json:"created_at"`
+	// PrimaryTag is a list-only convenience: the concept of the game's most
+	// costly moment. Never scanned from the games table itself.
+	PrimaryTag *string `json:"primary_tag,omitempty"`
 }
 
 type MoveEval struct {

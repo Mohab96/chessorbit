@@ -10,10 +10,12 @@ import type {
   Game,
   GameDetail,
   Moment,
+  MomentItem,
   MoveEval,
   ProgressRow,
   Puzzle,
   User,
+  WeaknessItem,
 } from "./types";
 
 export const MOCK_USER: User = {
@@ -439,46 +441,74 @@ export const mockDashboard: Dashboard = {
   },
   weaknesses: [
     {
+      rank: 1,
       tag: "pin",
       label: "Pin",
       description: "You keep allowing piece pins that cost material.",
       elo_cost: 38,
       occurrences: 9,
+      train_theme: "pin",
     },
     {
+      rank: 2,
       tag: "rook activation",
       label: "Rook activation",
       description: "Your rooks stay on closed files in the middlegame.",
       elo_cost: 31,
       occurrences: 7,
+      train_theme: "rook activation",
     },
     {
+      rank: 3,
       tag: "hanging piece",
       label: "Hanging piece",
       description: "Undefended pieces keep dropping to simple captures.",
       elo_cost: 26,
       occurrences: 11,
+      train_theme: "hanging piece",
     },
     {
+      rank: 4,
       tag: "fork",
       label: "Fork",
       description: "You miss — and allow — knight and queen forks.",
       elo_cost: 19,
       occurrences: 5,
+      train_theme: "fork",
     },
     {
+      rank: 5,
       tag: "time pressure",
       label: "Time pressure",
       description: "Your accuracy collapses under three minutes on the clock.",
       elo_cost: 14,
       occurrences: 8,
+      train_theme: "time pressure",
+    },
+    {
+      rank: 6,
+      tag: "outpost",
+      label: "Outpost",
+      description: "Your pieces rarely claim strong squares in enemy territory.",
+      elo_cost: 11,
+      occurrences: 4,
+      train_theme: "outpost",
     },
   ],
   phase_accuracy: { opening: 86.4, middlegame: 72.1, endgame: null },
   pattern: {
     kind: "time_pressure_drop",
     headline: "Your accuracy drops under 3 minutes",
-    detail: "78% with time to think, 61% when the clock is under 3 minutes.",
+    finding:
+      "Under 3 minutes on the clock your accuracy is 61% — versus 78% with time to think (across 142 pressured moves).",
+    why: "This is a decision gap, not a knowledge gap. In time trouble players play the first move they see — usually the familiar one, not the best one.",
+    action:
+      "In your next 5-minute games, name the opponent's threat out loud after move 15 before touching a piece.",
+    evidence: [
+      { label: "Under pressure", value: "61%" },
+      { label: "With time", value: "78%" },
+      { label: "Pressured moves", value: "142" },
+    ],
     cta_concept: "time pressure",
   },
 };
@@ -489,6 +519,188 @@ export const mockProgress: ProgressRow[] = [
   { concept: "hanging piece", label: "Hanging piece", attempts: 31, solved: 22, solve_rate: 71, trend: 3, previous_rate: 68 },
   { concept: "rook activation", label: "Rook activation", attempts: 12, solved: 6, solve_rate: 48, trend: -4, previous_rate: 52 },
   { concept: "time pressure", label: "Time pressure", attempts: 16, solved: 10, solve_rate: 62, trend: 2, previous_rate: 60 },
+];
+
+// ---------------------------------------------------------------------------
+// Weakness profile page + moment drill-down
+// ---------------------------------------------------------------------------
+
+/** The user's own moments, with the game context the drill-down lists show. */
+const MOMENT_PIN_RD8: MomentItem = {
+  game_id: "g1",
+  opponent: "bob",
+  result: "loss",
+  player_color: "black",
+  played_at: featuredGame.played_at,
+  ply: 23,
+  move_number: 12,
+  side: "black",
+  played_move_san: "Rd8",
+  best_move_san: "a6",
+  cp_loss: 380,
+  phase: "middlegame",
+  title: "Pin: Rd8",
+  explanation:
+    "You played Rd8. a6 was stronger — it kicks the bishop off b5 and keeps the pieces coordinated, because after Rxd7 the pin along the d-file wins material. Estimated cost: 3.8 pawns.",
+  primary_tag: "pin",
+};
+
+const MOMENT_QE6: MomentItem = {
+  game_id: "g1",
+  opponent: "bob",
+  result: "loss",
+  player_color: "black",
+  played_at: featuredGame.played_at,
+  ply: 27,
+  move_number: 14,
+  side: "black",
+  played_move_san: "Qe6",
+  best_move_san: "Qd6",
+  cp_loss: 650,
+  phase: "middlegame",
+  title: "Blunder under time pressure",
+  explanation:
+    "You played Qe6 with under two minutes on the clock. Qd6 was stronger — Bxd7+ hits king and queen at the same time and wins the queen. Estimated cost: 6.5 pawns.",
+  primary_tag: "time pressure",
+};
+
+const MOMENT_B5: MomentItem = {
+  game_id: "g1",
+  opponent: "bob",
+  result: "loss",
+  player_color: "black",
+  played_at: featuredGame.played_at,
+  ply: 17,
+  move_number: 9,
+  side: "black",
+  played_move_san: "b5",
+  best_move_san: "c5",
+  cp_loss: 160,
+  phase: "opening",
+  title: "Opening leak: b5",
+  explanation:
+    "You played b5. c5 was stronger — it questions the bishop on c4 and keeps your structure solid, while the b-pawn push left the knight on f6 exposed to Nxb5 ideas. Estimated cost: 1.6 pawns.",
+  primary_tag: "development lag",
+};
+
+const MOMENT_H6: MomentItem = {
+  game_id: "g3",
+  opponent: "quietstorm",
+  result: "draw",
+  player_color: "white",
+  played_at: italianGame.played_at,
+  ply: 11,
+  move_number: 6,
+  side: "black",
+  played_move_san: "h6",
+  best_move_san: "Be6",
+  cp_loss: 120,
+  phase: "opening",
+  title: "Rook activation: h6",
+  explanation:
+    "Your opponent played h6. Be6 was stronger — trading the light-squared bishop and connecting the rooks keeps the initiative, while h6 only loosens the kingside. Estimated cost: 1.2 pawns.",
+  primary_tag: "rook activation",
+};
+
+/** One worst-moment example per weakness (the profile page). */
+export const mockWeaknesses: WeaknessItem[] = mockDashboard.weaknesses.map((w) => ({
+  ...w,
+  example:
+    w.tag === "pin"
+      ? MOMENT_PIN_RD8
+      : w.tag === "fork"
+        ? MOMENT_PIN_RD8
+        : w.tag === "hanging piece"
+          ? MOMENT_QE6
+          : w.tag === "time pressure"
+            ? MOMENT_QE6
+            : MOMENT_H6,
+}));
+
+/** Every moment behind each weakness (the drill-down list). */
+export const mockWeaknessMoments: Record<string, MomentItem[]> = {
+  pin: [MOMENT_PIN_RD8, MOMENT_B5],
+  fork: [MOMENT_PIN_RD8],
+  "hanging piece": [MOMENT_QE6, MOMENT_B5],
+  "time pressure": [MOMENT_QE6],
+  "rook activation": [MOMENT_H6],
+  outpost: [MOMENT_H6],
+};
+
+/** How many moments each concept has (drives the train toggle + copy). */
+export const mockMomentCounts: Record<string, number> = {
+  mixed: 12,
+  pin: 9,
+  fork: 5,
+  "hanging piece": 11,
+  "rook activation": 7,
+  "time pressure": 8,
+  outpost: 4,
+};
+
+// ---------------------------------------------------------------------------
+// Training from the user's own moments — engine-verified positions from the
+// featured game (see scripts/validate-mocks.ts).
+// ---------------------------------------------------------------------------
+
+export const mockMomentPuzzles: Puzzle[] = [
+  {
+    id: "moment:g1:17",
+    fen: "rn2kb1r/pp2qppp/2p2n2/4p1B1/2B1P3/1QN5/PPP2PPP/R3K2R b KQkq - 1 9",
+    solution_uci: ["c6c5"],
+    user_moves: [0],
+    rating: 1452,
+    themes: ["development lag"],
+    appeared_in: {
+      game_id: "g1",
+      opponent: "bob",
+      result: "loss",
+      move_number: 9,
+      ply: 17,
+      played_move_san: "b5",
+      best_move_san: "c5",
+      cp_loss: 160,
+      title: "Development lag: b5",
+    },
+  },
+  {
+    id: "moment:g1:23",
+    fen: "r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R b kq - 2 12",
+    solution_uci: ["a7a6"],
+    user_moves: [0],
+    rating: 1452,
+    themes: ["pin"],
+    appeared_in: {
+      game_id: "g1",
+      opponent: "bob",
+      result: "loss",
+      move_number: 12,
+      ply: 23,
+      played_move_san: "Rd8",
+      best_move_san: "a6",
+      cp_loss: 380,
+      title: "Pin: Rd8",
+    },
+  },
+  {
+    id: "moment:g1:27",
+    fen: "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14",
+    solution_uci: ["e7d6"],
+    user_moves: [0],
+    rating: 1452,
+    themes: ["time pressure", "hanging piece"],
+    appeared_in: {
+      game_id: "g1",
+      opponent: "bob",
+      result: "loss",
+      move_number: 14,
+      ply: 27,
+      played_move_san: "Qe6",
+      best_move_san: "Qd6",
+      cp_loss: 650,
+      title: "Blunder under time pressure",
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------

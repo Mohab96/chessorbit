@@ -153,7 +153,18 @@ func ParseGame(rg RawGame, usernames []string) (*model.Game, error) {
 	if v := tag(g, "ECO"); v != "" {
 		m.ECOCode = &v
 	}
-	num := len(g.Moves())
+	// chess.com PGNs carry no [Opening] header — resolve a real name from the
+	// book/ECOUrl/ECO code so the app never shows "Unknown opening (C50)".
+	sanMoves := sanMovesOf(g)
+	eco, openingName := ResolveOpening(tag(g, "Opening"), tag(g, "ECO"), tag(g, "ECOUrl"), sanMoves)
+	if openingName != "" {
+		m.OpeningName = &openingName
+	}
+	if eco != "" {
+		m.ECOCode = &eco
+	}
+	// num_moves is the count of full moves (chess.com pairs), not plies.
+	num := (len(g.Moves()) + 1) / 2
 	m.NumMoves = &num
 
 	if !rg.EndTime.IsZero() {

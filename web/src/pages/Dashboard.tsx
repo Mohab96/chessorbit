@@ -4,7 +4,6 @@ import { useDashboard, useGames, useTrainProgress, type GamesParams } from "../a
 import { errorMessage } from "../api/errors";
 import { GameTable } from "../components/GameTable";
 import { WeaknessList } from "../components/WeaknessList";
-import { ConceptPillRow } from "../components/ConceptPill";
 import { Card, CardTitle, ErrorNotice, LoadingBlock, PageHeader } from "../components/ui";
 import { accuracyTextClass } from "../lib/concepts";
 import { formatDelta } from "../lib/format";
@@ -202,21 +201,44 @@ export function DashboardPage() {
           {data.pattern && (
             <section aria-label="Pattern spotlight">
               <Card className="border-emerald-500/25 bg-emerald-500/5">
-                <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
-                <h2 className="mt-2 text-lg font-semibold text-slate-50">{data.pattern.headline}</h2>
-                <p className="mt-1 text-sm text-slate-300">{data.pattern.detail}</p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {data.pattern.cta_concept && (
-                    <button
-                      type="button"
-                      className="btn btn-primary min-h-9 px-3 py-1.5 text-xs"
-                      onClick={() => trainConcept(data.pattern!.cta_concept!)}
-                    >
-                      Train this pattern
-                    </button>
-                  )}
-                  {data.pattern.cta_concept && <ConceptPillRow tags={[data.pattern.cta_concept]} />}
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
+                  <span className="text-[11px] tracking-wide text-emerald-400/70 uppercase">
+                    from your games
+                  </span>
                 </div>
+                <h2 className="mt-2 text-lg font-semibold text-slate-50">{data.pattern.headline}</h2>
+                <p className="mt-1 text-sm text-slate-300">{data.pattern.finding}</p>
+                {data.pattern.evidence.length > 0 && (
+                  <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {data.pattern.evidence.map((ev) => (
+                      <div
+                        key={ev.label}
+                        className="rounded-lg border border-emerald-500/20 bg-slate-900/40 px-2.5 py-1.5"
+                      >
+                        <dt className="text-[11px] text-slate-400">{ev.label}</dt>
+                        <dd className="text-sm font-semibold text-slate-100">{ev.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                <div className="mt-3 rounded-lg bg-slate-900/50 p-3">
+                  <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">Why it matters</p>
+                  <p className="mt-1 text-sm text-slate-300">{data.pattern.why}</p>
+                  <p className="mt-2 text-xs font-medium tracking-wide text-slate-400 uppercase">
+                    How to work on it
+                  </p>
+                  <p className="mt-1 text-sm text-slate-300">{data.pattern.action}</p>
+                </div>
+                {data.pattern.cta_concept && (
+                  <button
+                    type="button"
+                    className="btn btn-primary mt-3 min-h-9 px-3 py-1.5 text-xs"
+                    onClick={() => trainConcept(data.pattern!.cta_concept!)}
+                  >
+                    Train this pattern
+                  </button>
+                )}
               </Card>
             </section>
           )}
@@ -253,14 +275,14 @@ export function DashboardPage() {
           </section>
         </div>
 
-        {/* Weakness profile (compact: top 5, expandable) */}
+        {/* Weakness profile (top 5 on the dashboard; the rest live on /weaknesses) */}
         <div className="flex flex-col gap-4 xl:w-[400px] xl:shrink-0">
           <section aria-label="Weakness profile">
             <Card>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <CardTitle>Weakness profile</CardTitle>
-                <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-xs" to="/train">
-                  Train everything
+                <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-xs" to="/weaknesses">
+                  View all
                 </Link>
               </div>
               <WeaknessList
@@ -268,6 +290,7 @@ export function DashboardPage() {
                 progress={progress.data}
                 onTrain={trainConcept}
                 limit={5}
+                viewAllTo="/weaknesses"
                 compact
               />
             </Card>

@@ -1,16 +1,12 @@
 /**
  * Training session (spec §5.5): GET /api/train/queue?concept=&count=10,
  * user plays puzzle.user_moves against the stored solution line, attempts are
- * posted per puzzle, then a summary screen.
+ * posted per puzzle, then a summary screen. `source=moments` draws from the
+ * user's own critical moments instead of the Lichess database.
  */
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  useConceptMoment,
-  useRecordAttempt,
-  useTrainProgress,
-  useTrainQueue,
-} from "../api/hooks";
+import { useRecordAttempt, useTrainProgress, useTrainQueue } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { PuzzleBoard } from "../components/PuzzleBoard";
 import { Card, CardTitle, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from "../components/ui";
@@ -23,15 +19,15 @@ export interface SessionResult {
 }
 
 export function TrainPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const concept = searchParams.get("concept") || "mixed";
+  const source: "db" | "moments" = searchParams.get("source") === "moments" ? "moments" : "db";
   const navigate = useNavigate();
   const { push } = useToast();
 
-  const queue = useTrainQueue(concept, 10);
+  const queue = useTrainQueue(concept, 10, source);
   const progress = useTrainProgress();
   const recordAttempt = useRecordAttempt();
-  const conceptMoment = useConceptMoment(concept !== "mixed" ? concept : undefined);
 
   const [index, setIndex] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -41,12 +37,23 @@ export function TrainPage() {
     setIndex(0);
     setFinished(false);
     setResults([]);
-  }, [concept]);
+  }, [concept, source]);
 
   const puzzles = queue.data?.puzzles ?? [];
   const puzzle = puzzles[index];
   const total = puzzles.length;
   const toSolve = results.filter((r) => r.solved).length;
+  const momentsAvailable = queue.data?.moments_available ?? 0;
+
+  const setSource = (next: "db" | "moments") => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "moments") {
+      params.set("source", "moments");
+    } else {
+      params.delete("source");
+    }
+    setSearchParams(params, { replace: false });
+  };
 
   const handleResult = (solved: boolean) => {
     const row: SessionResult = { concept: queue.data?.concept ?? concept, solved };
@@ -105,6 +112,35 @@ export function TrainPage() {
         ))}
       </div>
 
+      {/* Where the puzzles come from — only offered when the user has moments. */}
+      {momentsAvailable > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Puzzle source">
+          <span className="mr-1 text-xs text-slate-500">Puzzles:</span>
+          <button
+            type="button"
+            onClick={() => setSource("db")}
+            className={`min-h-9 rounded-full border px-3 text-xs font-medium ${
+              source === "db"
+                ? "border-sky-500/50 bg-sky-500/10 text-sky-300"
+                : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            Lichess database
+          </button>
+          <button
+            type="button"
+            onClick={() => setSource("moments")}
+            className={`min-h-9 rounded-full border px-3 text-xs font-medium ${
+              source === "moments"
+                ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
+                : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            Your moments ({momentsAvailable})
+          </button>
+        </div>
+      )}
+
       {total > 0 && (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800" aria-hidden>
           <div
@@ -125,11 +161,21 @@ export function TrainPage() {
 
       {queue.isSuccess && total === 0 && (
         <Card className="border-amber-500/30 bg-amber-500/10">
-          <CardTitle className="text-amber-200">Puzzle database not installed</CardTitle>
+          <CardTitle className="text-amber-200">
+            {source === "moments" ? "No moments for this concept yet" : "Puzzle database not installed"}
+          </CardTitle>
           <p className="mt-2 text-sm text-amber-100">
-            No puzzles matched this concept. In development, run{" "}
-            <code className="rounded bg-slate-900 px-1 py-0.5 text-xs">scripts/import_puzzles.sh</code>{" "}
-            to import the Lichess puzzle database; in production, contact support.
+            {source === "moments" ? (
+              <>Analyze a few more games — your misplayed positions will show up here automatically.</>
+            ) : (
+              <>
+                No puzzles matched this concept. In development, run{" "}
+                <code className="rounded bg-slate-900 px-1 py-0.5 text-xs">
+                  scripts/import_puzzles.sh
+                </code>{" "}
+                to import the Lichess puzzle database; in production, contact support.
+              </>
+            )}
           </p>
         </Card>
       )}
@@ -141,13 +187,14 @@ export function TrainPage() {
             puzzle={puzzle}
             onResult={handleResult}
             onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-            appearedIn={
-              conceptMoment.data
-                ? {
-                    gameId: conceptMoment.data.game.id,
-                    opponent: conceptMoment.data.game.opponent_username,
-                    moveNumber: conceptMoment.data.moment.move_number,
-                  }
+            onTrainOwnMoments={
+              source === "db" && momentsAvailable > 0 && concept !== "mixed"
+                ? () => setSource("moments")
+                : undefined
+            }
+            ownMoments={
+              source === "db" && momentsAvailable > 0
+                ? { count: momentsAvailable, label: concept === "mixed" ? null : prettyTag(concept) }
                 : null
             }
           />
@@ -162,9 +209,15 @@ export function TrainPage() {
         </Card>
       )}
 
-      {puzzle && (
+      {puzzle && source === "db" && (
         <p className="text-center text-xs text-slate-500">
           Puzzles from the Lichess puzzle database (CC0), filtered near your rating.
+        </p>
+      )}
+
+      {puzzle && source === "moments" && (
+        <p className="text-center text-xs text-slate-500">
+          Positions from your own analyzed games — the exact moments you misplayed.
         </p>
       )}
 

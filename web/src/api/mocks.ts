@@ -8,8 +8,12 @@ import {
   getMockDetail,
   mockDashboard,
   mockGames,
+  mockMomentCounts,
+  mockMomentPuzzles,
   mockProgress,
   mockPuzzles,
+  mockWeaknessMoments,
+  mockWeaknesses,
 } from "./mockData";
 import type {
   Dashboard,
@@ -20,6 +24,8 @@ import type {
   Puzzle,
   TrainQueue,
   User,
+  WeaknessMoments,
+  WeaknessProfile,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -287,13 +293,58 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     return mockDashboard satisfies Dashboard as unknown as T;
   }
 
+  // ---- weaknesses (full profile + moment drill-down) ---------------------
+  if (p === "/api/weaknesses" && method === "GET") {
+    requireUser();
+    return {
+      window_days: mockDashboard.window_days,
+      weaknesses: mockWeaknesses,
+    } satisfies WeaknessProfile as unknown as T;
+  }
+
+  const momentsMatch = p.match(/^\/api\/weaknesses\/([^/]+)\/moments$/);
+  if (momentsMatch && method === "GET") {
+    requireUser();
+    const tag = decodeURIComponent(momentsMatch[1]).toLowerCase();
+    const meta = mockWeaknesses.find((w) => w.tag.toLowerCase() === tag);
+    if (!meta) throw new ApiError(404, "unknown weakness");
+    const items = mockWeaknessMoments[tag] ?? [];
+    return {
+      tag: meta.tag,
+      label: meta.label,
+      description: meta.description,
+      total: mockMomentCounts[tag] ?? items.length,
+      items,
+    } satisfies WeaknessMoments as unknown as T;
+  }
+
   // ---- training ----------------------------------------------------------
   if (p === "/api/train/queue" && method === "GET") {
     requireUser();
     const concept = url.searchParams.get("concept") || "mixed";
     const count = Math.min(20, Math.max(1, Number(url.searchParams.get("count") ?? 10)));
+    const source = url.searchParams.get("source") === "moments" ? "moments" : "db";
+    const momentsAvailable = mockMomentCounts[concept] ?? mockMomentCounts.mixed;
+    if (source === "moments") {
+      let picks = mockMomentPuzzles;
+      if (concept !== "mixed") {
+        const themed = picks.filter((pz) => pz.themes.includes(concept));
+        if (themed.length > 0) picks = themed;
+      }
+      return {
+        concept,
+        source: "moments",
+        moments_available: momentsAvailable,
+        puzzles: picks.slice(0, count),
+      } satisfies TrainQueue as unknown as T;
+    }
     const puzzles = queueFor(concept, count);
-    return { concept, puzzles } satisfies TrainQueue as unknown as T;
+    return {
+      concept,
+      source: "db",
+      moments_available: momentsAvailable,
+      puzzles,
+    } satisfies TrainQueue as unknown as T;
   }
 
   if (p === "/api/train/attempt" && method === "POST") {

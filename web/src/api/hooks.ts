@@ -6,11 +6,13 @@ import type {
   Game,
   GameDetail,
   GameSource,
-  Moment,
   Paginated,
   ProgressRow,
   TrainQueue,
+  TrainSource,
   User,
+  WeaknessMoments,
+  WeaknessProfile,
 } from "./types";
 
 export const qk = {
@@ -18,9 +20,11 @@ export const qk = {
   games: (params: GamesParams) => ["games", params] as const,
   game: (id: string) => ["game", id] as const,
   dashboard: ["dashboard"] as const,
-  trainQueue: (concept: string, count: number) => ["trainQueue", concept, count] as const,
+  trainQueue: (concept: string, count: number, source: TrainSource) =>
+    ["trainQueue", concept, count, source] as const,
   trainProgress: ["trainProgress"] as const,
-  conceptMoment: (concept: string) => ["conceptMoment", concept] as const,
+  weaknesses: ["weaknesses"] as const,
+  weaknessMoments: (tag: string) => ["weaknessMoments", tag] as const,
 };
 
 export interface GamesParams {
@@ -191,15 +195,37 @@ export function useDashboard() {
   });
 }
 
+/** Full weakness profile (the dashboard shows only the top few). */
+export function useWeaknesses() {
+  return useQuery({
+    queryKey: qk.weaknesses,
+    queryFn: () => api.get<WeaknessProfile>("/api/weaknesses"),
+  });
+}
+
+/** Every moment behind one weakness — the "see those 152 moments" drill-down. */
+export function useWeaknessMoments(tag: string | undefined, limit = 50, offset = 0) {
+  return useQuery({
+    queryKey: [...qk.weaknessMoments(tag ?? ""), limit, offset] as const,
+    enabled: Boolean(tag),
+    queryFn: () =>
+      api.get<WeaknessMoments>(
+        `/api/weaknesses/${encodeURIComponent(tag ?? "")}/moments?limit=${limit}&offset=${offset}`,
+      ),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Training
 // ---------------------------------------------------------------------------
 
-export function useTrainQueue(concept: string, count = 10) {
+export function useTrainQueue(concept: string, count = 10, source: TrainSource = "db") {
   return useQuery({
-    queryKey: qk.trainQueue(concept, count),
+    queryKey: qk.trainQueue(concept, count, source),
     queryFn: () =>
-      api.get<TrainQueue>(`/api/train/queue?concept=${encodeURIComponent(concept)}&count=${count}`),
+      api.get<TrainQueue>(
+        `/api/train/queue?concept=${encodeURIComponent(concept)}&count=${count}&source=${source}`,
+      ),
     staleTime: Infinity,
     retry: 1,
   });
@@ -219,41 +245,5 @@ export function useTrainProgress() {
     queryKey: qk.trainProgress,
     queryFn: () => api.get<ProgressRow[]>("/api/train/progress"),
     retry: false,
-  });
-}
-
-/** Finds the user's most recent critical moment tagged with `concept`. */
-export interface ConceptMomentHit {
-  game: Game;
-  moment: Moment;
-}
-
-export function useConceptMoment(concept: string | undefined) {
-  return useQuery({
-    queryKey: qk.conceptMoment(concept ?? ""),
-    enabled: Boolean(concept) && concept !== "mixed",
-    retry: false,
-    staleTime: 5 * 60_000,
-    queryFn: async (): Promise<ConceptMomentHit | null> => {
-      const wanted = (concept ?? "").toLowerCase();
-      const list = await api.get<Paginated<Game>>(
-        `/api/games?${gamesQueryString({ per_page: 10, sort: "date_desc" })}`,
-      );
-      for (const game of list.items) {
-        if (game.analysis_status !== "done") continue;
-        let detail: GameDetail;
-        try {
-          detail = await api.get<GameDetail>(`/api/games/${game.id}`);
-        } catch {
-          continue;
-        }
-        const moment = detail.moments.find((m) => {
-          const tags = [m.primary_tag, ...m.concept_tags].filter(Boolean) as string[];
-          return tags.some((t) => t.toLowerCase() === wanted);
-        });
-        if (moment) return { game, moment };
-      }
-      return null;
-    },
   });
 }

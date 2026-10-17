@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
@@ -7,7 +7,7 @@ import { BoardView } from "../components/BoardView";
 import { EvalCurve } from "../components/EvalCurve";
 import { MomentCard } from "../components/MomentCard";
 import { MoveText } from "../components/MoveText";
-import { ConceptPillRow } from "../components/ConceptPill";
+import { ConceptPill } from "../components/ConceptPill";
 import {
   Card,
   CardTitle,
@@ -32,6 +32,30 @@ const MOMENT_COLORS = {
 /** What the board is temporarily showing while the reader explores the text. */
 type Preview = { kind: "moment"; moment: Moment } | { kind: "move"; ref: MoveRef } | null;
 
+/** "Move 12: you played Rd8 — a6 was the move" framing for each mistake. */
+function mistakeFixSentence(m: Moment): string {
+  const takeaway: Record<string, string> = {
+    pin: "it stops the pin before it lands.",
+    fork: "it keeps your pieces defended and out of fork range.",
+    "hanging piece": "it leaves nothing hanging to grab.",
+    "back rank weakness": "it gives the king air before the back rank gets overloaded.",
+    "king safety": "it tucks the king away before the attack lands.",
+    outpost: "it plants a piece on a square the pawns can never chase it from.",
+    "trapped piece": "it keeps an escape square open for the piece.",
+    "rook activation": "it brings the rook into the game on the open file.",
+    "missed mate": "it was the forced mate.",
+    "tempo loss": "it develops with tempo instead of drifting.",
+    "development lag": "it finishes development before the fight starts.",
+    "time pressure": "you had enough time to look once more before committing.",
+    "pawns: isolated": "it keeps the pawn structure connected.",
+    "pawns: doubled": "it avoids doubling the pawns.",
+    "pawns: backward": "it keeps the pawns defending each other.",
+  };
+  const tags = [...(m.concept_tags ?? []), m.primary_tag ?? ""].map((t) => t.toLowerCase());
+  const fix = tags.map((t) => takeaway[t]).find(Boolean);
+  return fix ?? "it keeps the position under control.";
+}
+
 export function GameReviewPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -43,6 +67,12 @@ export function GameReviewPage() {
 
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
+  const [searchParams] = useSearchParams();
+  const deepLinkRaw = searchParams.get("ply");
+  const deepLinkPly =
+    deepLinkRaw != null && Number.isInteger(Number(deepLinkRaw)) && Number(deepLinkRaw) >= 0
+      ? Number(deepLinkRaw)
+      : null;
 
   const evals = game.data?.evals ?? [];
   const moments = game.data?.moments ?? [];
@@ -53,6 +83,20 @@ export function GameReviewPage() {
   useEffect(() => {
     setCursor((c) => Math.min(c, Math.max(0, replay.fens.length - 1)));
   }, [replay.fens.length]);
+
+  // ?ply=N deep links (weakness rows, training provenance) land the board on
+  // that exact position.
+  useEffect(() => {
+    if (deepLinkPly == null) return;
+    setPreview(null);
+    setCursor(Math.max(0, Math.min(deepLinkPly, Math.max(0, replay.fens.length - 1))));
+  }, [deepLinkPly, replay.fens.length]);
+
+  // And scroll the matching moment card into view once the page has data.
+  useEffect(() => {
+    if (deepLinkPly == null || !game.data) return;
+    document.getElementById(`moment-${deepLinkPly}`)?.scrollIntoView?.({ block: "center" });
+  }, [deepLinkPly, game.data]);
 
   // Keyboard stepping (spec §5.3): ← / →.
   useEffect(() => {
@@ -153,6 +197,29 @@ export function GameReviewPage() {
     .sort((a, b) => b.cp_loss - a.cp_loss)
     .slice(0, 5)
     .sort((a, b) => a.ply - b.ply);
+  const linkedMoment =
+    deepLinkPly != null ? moments.find((m) => m.ply === deepLinkPly) : undefined;
+  if (linkedMoment && !displayMoments.includes(linkedMoment)) {
+    displayMoments.push(linkedMoment);
+    displayMoments.sort((a, b) => a.ply - b.ply);
+  }
+
+  // Concept tags grouped across this game's moments: the diagnosis block
+  // frames each repeat-offence with one concrete position to look at.
+  const mistakeGroups = (() => {
+    const groups = new Map<string, { tag: string; count: number; cost: number; worst: Moment }>();
+    for (const m of moments) {
+      const tags = new Set([...(m.concept_tags ?? []), ...(m.primary_tag ? [m.primary_tag] : [])]);
+      for (const tag of tags) {
+        const g = groups.get(tag) ?? { tag, count: 0, cost: 0, worst: m };
+        g.count += 1;
+        g.cost += m.cp_loss;
+        if (m.cp_loss > g.worst.cp_loss) g.worst = m;
+        groups.set(tag, g);
+      }
+    }
+    return [...groups.values()].sort((a, b) => b.cost - a.cost).slice(0, 4);
+  })();
 
   const paragraphs = (detail.narrative?.text ?? "").split(/\n{2,}/).filter(Boolean);
 
@@ -495,6 +562,51 @@ export function GameReviewPage() {
                 </button>
               </div>
             )}
+
+            {mistakeGroups.length > 0 && (
+              <div className="mt-4 rounded-xl border border-slate-700/70 bg-slate-900/50 p-3">
+                <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">
+                  Your mistakes in this game
+                </p>
+                <ul className="mt-2 flex flex-col gap-3">
+                  {mistakeGroups.map((group) => (
+                    <li key={group.tag}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ConceptPill
+                          tag={group.tag}
+                          onClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
+                        />
+                        <span className="text-xs text-slate-400">
+                          {group.count} {group.count === 1 ? "moment" : "moments"} · cost{" "}
+                          {(group.cost / 100).toFixed(1)} pawns
+                        </span>
+                        <button
+                          type="button"
+                          className="ml-auto text-xs text-emerald-300 hover:text-emerald-200"
+                          onClick={() => navigate(`/train?concept=${encodeURIComponent(group.tag)}&source=moments`)}
+                        >
+                          Train these →
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        title="Show this position on the board"
+                        onClick={() => {
+                          setPreview(null);
+                          setCursor(group.worst.ply);
+                        }}
+                        className="mt-1 block w-full rounded-lg px-1 py-0.5 text-left text-sm text-slate-300 hover:bg-slate-800/70"
+                      >
+                        Move {group.worst.move_number}: you played{" "}
+                        <span className="font-mono text-red-300">{group.worst.played_move_san}</span>, but{" "}
+                        <span className="font-mono text-emerald-300">{group.worst.best_move_san}</span> was the
+                        move — {mistakeFixSentence(group.worst)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </Card>
 
           <Card>
@@ -526,42 +638,32 @@ export function GameReviewPage() {
                 <span className="text-xs text-slate-500">top {displayMoments.length} by cost</span>
               </div>
               {displayMoments.map((m) => (
-                <MomentCard
-                  key={m.ply}
-                  moment={m}
-                  userColor={userColor}
-                  replay={replay}
-                  moments={moments}
-                  onPreviewMoment={(moment) => setPreview(moment ? { kind: "moment", moment } : null)}
-                  onPreviewMove={(ref) =>
-                    setPreview(
-                      ref
-                        ? ref.moment
-                          ? { kind: "moment", moment: ref.moment }
-                          : { kind: "move", ref }
-                        : null,
-                    )
-                  }
-                  onSelectMove={jumpTo}
-                  onShowOnBoard={(moment) => {
-                    setPreview(null);
-                    setCursor(moment.ply);
-                  }}
-                  onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-                />
+                <div key={m.ply} id={`moment-${m.ply}`}>
+                  <MomentCard
+                    moment={m}
+                    userColor={userColor}
+                    replay={replay}
+                    moments={moments}
+                    onPreviewMoment={(moment) => setPreview(moment ? { kind: "moment", moment } : null)}
+                    onPreviewMove={(ref) =>
+                      setPreview(
+                        ref
+                          ? ref.moment
+                            ? { kind: "moment", moment: ref.moment }
+                            : { kind: "move", ref }
+                          : null,
+                      )
+                    }
+                    onSelectMove={jumpTo}
+                    onShowOnBoard={(moment) => {
+                      setPreview(null);
+                      setCursor(moment.ply);
+                    }}
+                    onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
+                  />
+                </div>
               ))}
             </section>
-          )}
-
-          {moments.length > 0 && (
-            <Card>
-              <CardTitle>Concepts in this game</CardTitle>
-              <ConceptPillRow
-                className="mt-2"
-                tags={Array.from(new Set(moments.flatMap((m) => m.concept_tags)))}
-                onTagClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-              />
-            </Card>
           )}
 
           {evals.length > 0 && (

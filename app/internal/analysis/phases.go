@@ -5,10 +5,9 @@ import "github.com/notnil/chess"
 // PlyPhases assigns a phase to every ply (len(result) == len(positions)-1).
 //
 // opening: everything before OpeningMaxPly (24 plies = 12 moves)
-// endgame: from the first ply where combined non-pawn material <= EndgameMaterial,
-//
-//	or (queens off and ply >= EndgameMinPly); endgame wins over opening.
-//
+// endgame: from the first ply >= EndgameMinPly where combined non-pawn
+// material (Q=9, R=5, B/N=3 for both sides) is <= EndgameMaterial;
+// endgame wins over opening.
 // middlegame: everything else.
 func PlyPhases(positions []*chess.Position) []string {
 	n := len(positions) - 1
@@ -37,22 +36,35 @@ func PlyPhases(positions []*chess.Position) []string {
 
 // EndgameStart returns the ply index at which the endgame begins (or n = the
 // last ply when the game never reaches an endgame).
+//
+// A single, material-based rule: the endgame begins once the combined
+// non-pawn material of both sides is at most EndgameMaterial (e.g. each side
+// has at most a rook + minor, or queens are off and one other piece remains
+// each). In longer games it never starts before EndgameMinPly so an early
+// piece trade can't swallow the whole middlegame; in games that are shorter
+// than that (or that start from an already-bare position) the endgame simply
+// starts when the material is low. This covers the games club players
+// actually reach — the old double rule (<= 13 points, or queenless past move
+// 30) almost never fired, which is why most games showed only two phases.
 func EndgameStart(positions []*chess.Position) int {
 	n := len(positions) - 1
 	if n <= 0 {
 		return 0
 	}
-	for k, pos := range positions {
-		if combinedNonPawnMaterial(pos.Board()) <= EndgameMaterial {
-			return k
+	first := n
+	for k := 0; k < len(positions); k++ {
+		if combinedNonPawnMaterial(positions[k].Board()) <= EndgameMaterial {
+			first = k
+			break
 		}
 	}
-	for k := EndgameMinPly; k < len(positions); k++ {
-		if !hasQueens(positions[k].Board()) {
-			return k
-		}
+	if first == n {
+		return n
 	}
-	return n
+	if first > 0 && first < EndgameMinPly && n > EndgameMinPly {
+		return EndgameMinPly
+	}
+	return first
 }
 
 // combinedNonPawnMaterial is the sum of both sides' non-pawn, non-king material
@@ -74,15 +86,6 @@ func combinedNonPawnMaterial(b *chess.Board) int {
 		}
 	}
 	return total
-}
-
-func hasQueens(b *chess.Board) bool {
-	for _, sq := range allSquares() {
-		if p := b.Piece(sq); p.Type() == chess.Queen {
-			return true
-		}
-	}
-	return false
 }
 
 func round2(v float64) float64 {

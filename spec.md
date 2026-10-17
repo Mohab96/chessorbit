@@ -796,7 +796,9 @@ CREATE TABLE schema_migrations (
 | POST | `/api/games/:id/retry` | re-enqueue analysis (if failed) |
 | POST | `/api/games/:id/regenerate-narrative` | rate-limited 1/day |
 | GET | `/api/dashboard` | stats + weakness profile + phase accuracy + pattern |
-| GET | `/api/train/queue?concept=pins&count=10` | puzzle session |
+| GET | `/api/weaknesses` | full weakness profile: every tag with cost + one example moment |
+| GET | `/api/weaknesses/:tag/moments` | paginated (`limit`, `offset`) moments behind one weakness |
+| GET | `/api/train/queue?concept=pins&count=10&source=db\|moments` | puzzle session (`moments` = the user's own positions) |
 | POST | `/api/train/attempt` | `{puzzle_id, concept, solved}` → `204` |
 | GET | `/api/train/progress` | solve rate per concept + trend |
 | GET | `/healthz` | `200 {"ok":true}` + engine + db status |
@@ -843,13 +845,34 @@ CREATE TABLE schema_migrations (
     "elo_change": 38
   },
   "weaknesses": [
-    { "tag": "pin", "label": "Pin", "description": "Allowing pins that cost material",
-      "elo_cost": 38, "occurrences": 9 }
+    { "rank": 1, "tag": "pin", "label": "Pin", "description": "Allowing pins that cost material",
+      "elo_cost": 38, "occurrences": 9, "train_theme": "pin",
+      "example": { "game_id": "…", "opponent": "bob", "result": "loss", "player_color": "black",
+                   "played_at": "…", "ply": 31, "move_number": 16, "side": "black",
+                   "played_move_san": "axb5", "best_move_san": "Qxe5", "cp_loss": 1000,
+                   "phase": "middlegame", "title": "Missed Qxe5!", "explanation": "…",
+                   "primary_tag": "fork" } }
   ],
   "phase_accuracy": { "opening": 88.1, "middlegame": 74.0, "endgame": 63.2 },
   "pattern": { "kind": "time_pressure_drop", "headline": "Your accuracy drops under 3 minutes",
-               "detail": "78% with time, 61% under 3 minutes.", "cta_concept": "time pressure" }
+               "finding": "78% with time, 61% under 3 minutes.",
+               "why": "…why the drop costs you games…",
+               "action": "…one concrete thing to practise…",
+               "evidence": [ { "label": "Under 3 min", "value": "61%" }, { "label": "With time", "value": "78%" } ],
+               "cta_concept": "time pressure" }
 }
+```
+
+**`GET /api/weaknesses` response contract** (dashboard sends the same rows, uncapped):
+
+```json
+{ "window_days": 90, "weaknesses": [ … same rows as the dashboard's, each with `example` … ] }
+```
+
+**`GET /api/weaknesses/:tag/moments?limit=100&offset=0` response contract:**
+
+```json
+{ "tag": "fork", "label": "Fork", "description": "…", "total": 152, "items": [ … moment rows (see dashboard example) … ] }
 ```
 
 **`GET /api/train/queue` response contract:**
@@ -857,12 +880,24 @@ CREATE TABLE schema_migrations (
 ```json
 {
   "concept": "fork",
+  "source": "db",
+  "moments_available": 152,
   "puzzles": [
     { "id": "abc123", "fen": "<position AFTER the opponent's setup move — user to move>",
       "solution_uci": ["c3d5","d7d6","d5f6+"], "rating": 1460,
       "themes": ["fork","middlegame"], "user_moves": [0,2] }
   ]
 }
+```
+
+With `source=moments` the puzzles come from the user's own critical moments (id `moment:<game_id>:<ply>`, one move) and each carries provenance:
+
+```json
+{ "id": "moment:…:95", "fen": "…", "solution_uci": ["e7g5"], "rating": 1261,
+  "themes": ["fork","king safety"], "user_moves": [0],
+  "appeared_in": { "game_id": "…", "opponent": "bob", "result": "loss", "move_number": 48,
+                   "ply": 95, "played_move_san": "Qd8", "best_move_san": "Qg5+",
+                   "cp_loss": 1000, "title": "Missed Qg5+!" } }
 ```
 
 (`solution_uci` starts with the USER's first move; `user_moves` indexes which entries the user must play — all even indexes here. Opponent replies auto-play from the list.)
@@ -877,10 +912,12 @@ CREATE TABLE schema_migrations (
 /                → redirect: logged in ? /dashboard : /login
 /login /register
 /dashboard
+/weaknesses      → full weakness profile
+/weaknesses/:tag → every moment behind one weakness
 /games           → game history table
-/games/:id       → game review
+/games/:id       → game review (supports ?ply=N deep links)
 /games/:id/documentary
-/train           → ?concept=<tag> optional
+/train           → ?concept=<tag> and ?source=db|moments optional
 /train/summary   → after a session (client state via route state)
 /settings
 ```

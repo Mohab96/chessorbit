@@ -61,6 +61,9 @@ func NewRouter(cfg *config.Config, st *store.Store) http.Handler {
 
 			r.Get("/dashboard", h.dashboard)
 
+			r.Get("/weaknesses", h.weaknesses)
+			r.Get("/weaknesses/{tag}/moments", h.weaknessMoments)
+
 			r.Get("/train/queue", h.trainQueue)
 			r.Post("/train/attempt", h.trainAttempt)
 			r.Get("/train/progress", h.trainProgress)

@@ -6,8 +6,8 @@ package analysis
 
 var (
 	OpeningMaxPly       = 24  // moves 1-12 are "opening" unless the endgame starts earlier
-	EndgameMaterial     = 13  // combined non-pawn, non-king material (Q=9,R=5,B/N=3)
-	EndgameMinPly       = 60  // alternative endgame entry: queens off and >= this ply
+	EndgameMaterial     = 26  // combined non-pawn, non-king material (Q=9,R=5,B/N=3) that marks the endgame
+	EndgameMinPly       = 28  // the endgame never starts before move 14 (ply 28)
 	CriticalCPThreshold = 100 // cp loss (mover POV) to be a critical moment candidate
 	SuppressionWindow   = 3   // plies; keep only the biggest candidate in a window
 	MaxMomentsStored    = 8

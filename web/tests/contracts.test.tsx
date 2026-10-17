@@ -15,7 +15,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useDashboard, useGames, useTrainProgress } from "../src/api/hooks";
+import {
+  useDashboard,
+  useGames,
+  useTrainProgress,
+  useTrainQueue,
+  useWeaknesses,
+  useWeaknessMoments,
+} from "../src/api/hooks";
 import { __setDataModeForTests } from "../src/api/dataSource";
 
 function stubJson(payload: unknown) {
@@ -130,5 +137,121 @@ describe("API wire contracts (captured from the real Go backend)", () => {
     expect(result.current.data?.stats.elo_change).toBeNull();
     expect(result.current.data?.phase_accuracy.endgame).toBeNull();
     expect(result.current.data?.stats.win_rate).toBe(70);
+  });
+
+  it("useWeaknesses consumes the full profile envelope incl. the example moment", async () => {
+    stubJson({
+      window_days: 30,
+      weaknesses: [
+        {
+          rank: 1,
+          tag: "fork",
+          label: "Fork",
+          occurrences: 152,
+          elo_cost: 124,
+          description: "Usually means one move attacks two valuable pieces at the same time.",
+          train_theme: "fork",
+          example: {
+            game_id: "686045e3-0225-443b-bc00-efe5f33f1bbb",
+            opponent: "horihoron",
+            result: "loss",
+            player_color: "black",
+            played_at: "2026-09-26T17:31:02Z",
+            ply: 31,
+            move_number: 16,
+            side: "black",
+            played_move_san: "axb5",
+            best_move_san: "Qxe5",
+            cp_loss: 1000,
+            phase: "middlegame",
+            title: "Missed Qxe5!",
+            explanation:
+              "You played axb5. Qxe5 was stronger — one move attacks two valuable pieces at the same time. Estimated cost: 10.0 pawns.",
+            primary_tag: "fork",
+          },
+        },
+      ],
+    });
+
+    const { result } = renderWithClient(() => useWeaknesses());
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.weaknesses[0].occurrences).toBe(152);
+    expect(result.current.data?.weaknesses[0].example?.ply).toBe(31);
+    expect(result.current.data?.weaknesses[0].example?.game_id).toBe(
+      "686045e3-0225-443b-bc00-efe5f33f1bbb",
+    );
+  });
+
+  it("useWeaknessMoments consumes the moment drill-down envelope", async () => {
+    stubJson({
+      tag: "fork",
+      label: "Fork",
+      description: "Usually means one move attacks two valuable pieces at the same time.",
+      total: 152,
+      items: [
+        {
+          game_id: "cf7f9de4-ca9a-42bd-b71a-d00ee5b9474c",
+          opponent: "kengupich",
+          result: "loss",
+          player_color: "black",
+          played_at: "2026-09-25T23:17:42Z",
+          ply: 47,
+          move_number: 24,
+          side: "black",
+          played_move_san: "Bxa1",
+          best_move_san: "Qg5",
+          cp_loss: 1000,
+          phase: "middlegame",
+          title: "Missed Qg5!",
+          explanation:
+            "You played Bxa1. Qg5 was stronger — one move attacks two valuable pieces at the same time. Estimated cost: 10.0 pawns.",
+          primary_tag: "fork",
+        },
+      ],
+    });
+
+    const { result } = renderWithClient(() => useWeaknessMoments("fork", 3, 0));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.tag).toBe("fork");
+    expect(result.current.data?.total).toBe(152);
+    expect(result.current.data?.items[0].played_move_san).toBe("Bxa1");
+  });
+
+  it("useTrainQueue consumes source, moments_available and moment provenance", async () => {
+    stubJson({
+      concept: "fork",
+      source: "moments",
+      moments_available: 152,
+      puzzles: [
+        {
+          id: "moment:08c2c3a7-aa3f-4428-8540-afcbd84be390:60",
+          fen: "2r3k1/6pp/3R1p2/1p2p1N1/2b1P3/P3P2P/1P4P1/3R3K w - - 0 31",
+          solution_uci: ["d6d8"],
+          rating: 1261,
+          themes: ["missed mate", "fork", "king safety"],
+          user_moves: [0],
+          appeared_in: {
+            game_id: "08c2c3a7-aa3f-4428-8540-afcbd84be390",
+            opponent: "PathanTalha",
+            result: "draw",
+            move_number: 31,
+            ply: 60,
+            played_move_san: "Nf3",
+            best_move_san: "Rd8+",
+            cp_loss: 1000,
+            title: "Missed mate in 2!",
+          },
+        },
+      ],
+    });
+
+    const { result } = renderWithClient(() => useTrainQueue("fork", 3, "moments"));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.source).toBe("moments");
+    expect(result.current.data?.moments_available).toBe(152);
+    expect(result.current.data?.puzzles[0].appeared_in?.game_id).toBe(
+      "08c2c3a7-aa3f-4428-8540-afcbd84be390",
+    );
+    expect(result.current.data?.puzzles[0].appeared_in?.ply).toBe(60);
   });
 });
