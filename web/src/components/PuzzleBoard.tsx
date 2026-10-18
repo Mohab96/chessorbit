@@ -204,14 +204,14 @@ export function PuzzleBoard({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-medium text-slate-200">
+          <p className="text-base font-semibold text-slate-50">
             {solved
               ? "Solved!"
               : failed
                 ? "Solution shown"
                 : `Find the best move — ${sideToMove === "w" ? "White" : "Black"} to play`}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 tabular-nums">
             Puzzle {puzzle.id} · rating {puzzle.rating}
             {wrong > 0 && !solved && !failed
               ? wrong === 1
@@ -250,7 +250,7 @@ export function PuzzleBoard({
           <span>Not quite — want to see the line?</span>
           <button
             type="button"
-            className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs text-amber-100"
+            className="btn btn-secondary min-h-9 px-3 py-1.5 text-amber-100"
             onClick={() => setPhase("solution")}
           >
             Show solution
@@ -278,28 +278,31 @@ export function PuzzleBoard({
           )}
           {puzzle.appeared_in && (
             <div className="mt-3 rounded-lg border border-sky-500/25 bg-sky-500/10 p-3">
-              <p className="text-[11px] font-medium tracking-wide text-sky-300/80 uppercase">
+              <p className="text-xs font-semibold tracking-wide text-sky-300/80 uppercase">
                 This appeared in your game
               </p>
-              <p className="mt-1 text-sm text-sky-100">
+              <p className="mt-1 text-sm leading-relaxed text-sky-100">
                 vs {puzzle.appeared_in.opponent ?? "unknown"} — move {puzzle.appeared_in.move_number}: you
-                played <span className="font-mono">{puzzle.appeared_in.played_move_san}</span>
+                played{" "}
+                <span className="font-mono font-semibold">{puzzle.appeared_in.played_move_san}</span>
                 {puzzle.appeared_in.best_move_san && (
                   <>
                     , but{" "}
-                    <span className="font-mono text-emerald-300">{puzzle.appeared_in.best_move_san}</span> was
-                    the move
+                    <span className="font-mono font-semibold text-emerald-300">
+                      {puzzle.appeared_in.best_move_san}
+                    </span>{" "}
+                    was the move
                   </>
                 )}
                 {puzzle.appeared_in.cp_loss > 0 && (
-                  <span className="text-sky-200/70">
+                  <span className="text-sky-200/70 italic">
                     {" "}
                     · cost {(puzzle.appeared_in.cp_loss / 100).toFixed(1)} pawns
                   </span>
                 )}
               </p>
               <Link
-                className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5 text-xs"
+                className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5"
                 to={`/games/${puzzle.appeared_in.game_id}?ply=${puzzle.appeared_in.ply}`}
               >
                 Open in game →
@@ -309,7 +312,7 @@ export function PuzzleBoard({
 
           {solved && !puzzle.appeared_in && (
             <div className="mt-3 rounded-lg border border-slate-700/70 bg-slate-900/50 p-3">
-              <p className="text-xs text-slate-400">
+              <p className="text-sm text-slate-400">
                 This one is from the Lichess puzzle database.
                 {ownMoments && ownMoments.count > 0
                   ? ownMoments.label
@@ -320,7 +323,7 @@ export function PuzzleBoard({
               {ownMoments && ownMoments.count > 0 && onTrainOwnMoments && (
                 <button
                   type="button"
-                  className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5 text-xs"
+                  className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5"
                   onClick={onTrainOwnMoments}
                 >
                   Train your own moments →

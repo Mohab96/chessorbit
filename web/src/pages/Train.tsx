@@ -88,7 +88,7 @@ export function TrainPage() {
             : "Loading your puzzle queue…"
         }
         right={
-          <Link className="btn btn-secondary text-xs" to="/dashboard">
+          <Link className="btn btn-secondary" to="/dashboard">
             Finish session
           </Link>
         }
@@ -101,7 +101,7 @@ export function TrainPage() {
             key={c}
             type="button"
             onClick={() => navigate(`/train?concept=${encodeURIComponent(c)}`)}
-            className={`min-h-9 rounded-full border px-3 text-xs font-medium ${
+            className={`min-h-9 rounded-full border px-3 text-sm font-medium ${
               c === concept
                 ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
                 : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
@@ -115,11 +115,11 @@ export function TrainPage() {
       {/* Where the puzzles come from — only offered when the user has moments. */}
       {momentsAvailable > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Puzzle source">
-          <span className="mr-1 text-xs text-slate-500">Puzzles:</span>
+          <span className="mr-1 text-sm text-slate-400">Puzzles:</span>
           <button
             type="button"
             onClick={() => setSource("db")}
-            className={`min-h-9 rounded-full border px-3 text-xs font-medium ${
+            className={`min-h-9 rounded-full border px-3 text-sm font-medium ${
               source === "db"
                 ? "border-sky-500/50 bg-sky-500/10 text-sky-300"
                 : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
@@ -130,7 +130,7 @@ export function TrainPage() {
           <button
             type="button"
             onClick={() => setSource("moments")}
-            className={`min-h-9 rounded-full border px-3 text-xs font-medium ${
+            className={`min-h-9 rounded-full border px-3 text-sm font-medium ${
               source === "moments"
                 ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
                 : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
@@ -210,13 +210,13 @@ export function TrainPage() {
       )}
 
       {puzzle && source === "db" && (
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-sm text-slate-500 italic">
           Puzzles from the Lichess puzzle database (CC0), filtered near your rating.
         </p>
       )}
 
       {puzzle && source === "moments" && (
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-sm text-slate-500 italic">
           Positions from your own analyzed games — the exact moments you misplayed.
         </p>
       )}

@@ -12,7 +12,7 @@ import { useGame } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import { BoardView } from "../components/BoardView";
 import { ConceptPillRow } from "../components/ConceptPill";
-import { MoveText } from "../components/MoveText";
+import { MoveProse, MoveText } from "../components/MoveText";
 import { EmptyState, ErrorNotice, LoadingBlock, Spinner } from "../components/ui";
 import { parseUci, positionForCursor, replayGame } from "../lib/chess";
 import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
@@ -288,11 +288,11 @@ export function DocumentaryPage() {
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-slate-800 bg-slate-950/50 p-2.5">
               <p className="text-xs text-slate-500">{label}</p>
-              <p className="text-sm font-medium text-slate-100">{value}</p>
+              <p className="text-base font-semibold text-slate-50 tabular-nums">{value}</p>
             </div>
           ))}
         </div>
-        <p className="mt-4 text-[15px] leading-relaxed text-slate-300">
+        <p className="mt-4 text-base leading-[1.75] text-slate-300">
           Press play and the game tells its own story. The board replays every move while the
           cards ahead hold each turning point — hover a highlighted move to see it, click to jump
           there.
@@ -307,7 +307,7 @@ export function DocumentaryPage() {
         </p>
         <div className="mt-3 flex flex-col gap-3">
           {activeBeat.lines.map((line, i) => (
-            <p key={i} className="text-[15px] leading-relaxed text-slate-200">
+            <p key={i} className="prose-app">
               <MoveText
                 text={line}
                 replay={replay}
@@ -325,7 +325,7 @@ export function DocumentaryPage() {
     activeCard = (
       <>
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold text-slate-50">
+          <h2 className="text-lg font-semibold text-slate-50">
             Critical moment — Move {m.move_number}
           </h2>
           <span className={`pill ${momentTypeBadgeClass(m.moment_type)}`}>
@@ -358,8 +358,8 @@ export function DocumentaryPage() {
           <p className="mt-1">
             <span className="font-mono font-semibold">{m.best_move_san ?? "—"}</span> — see the
             green arrow on the board.{" "}
-            <MoveText
-              text={m.explanation}
+            <MoveProse
+              text={m.explanation.replace(/^You played [^\s]+\s*\.\s*/, "")}
               replay={replay}
               moments={moments}
               onPreview={setPreview}
@@ -410,7 +410,7 @@ export function DocumentaryPage() {
             {g.opponent_username ?? "opponent"} vs you · {g.opening_name ?? "Unknown"} (
             {g.eco_code ?? "—"})
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs italic text-slate-500">
             Move {Math.min(cursor, lastCursor)} / {lastCursor} ·{" "}
             {pausedAtMoment ? "paused at a critical moment" : playing ? "playing" : "paused"}
           </p>
@@ -433,7 +433,7 @@ export function DocumentaryPage() {
             />
           </div>
           {preview && preview.moment ? (
-            <div className="w-full max-w-[640px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            <div className="w-full max-w-[640px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
               Critical moment, move {preview.moment.move_number}: you played{" "}
               <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> —
               best was{" "}
@@ -441,17 +441,18 @@ export function DocumentaryPage() {
               (green arrow).
             </div>
           ) : preview ? (
-            <div className="flex w-full max-w-[640px] flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+            <div className="flex w-full max-w-[640px] flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
               <span className="font-mono font-semibold">{preview.san}</span>
               <span className="text-sky-200/80">
                 move {preview.moveNumber} — click the move in the card to jump here
               </span>
             </div>
           ) : activeMoment ? (
-            <div className="w-full max-w-[640px] rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+            <div className="w-full max-w-[640px] rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
               Move {activeMoment.move_number}: you played{" "}
-              <span className="font-mono">{activeMoment.played_move_san}</span> — best was{" "}
-              <span className="font-mono">{activeMoment.best_move_san}</span> (green arrow).
+              <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
+              was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
+              (green arrow).
             </div>
           ) : null}
         </div>
@@ -460,7 +461,7 @@ export function DocumentaryPage() {
         <aside className="flex min-h-0 w-full flex-col gap-2 lg:w-[460px] lg:shrink-0 xl:w-[540px]">
           {/* Progress rail */}
           <div className="flex shrink-0 items-center gap-3">
-            <span className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
               Card {activeIdx + 1} / {beats.length}
             </span>
             <div className="flex flex-1 items-center gap-1">
@@ -502,7 +503,7 @@ export function DocumentaryPage() {
                       b.kind === "moment" ? "bg-red-400" : "bg-slate-500"
                     }`}
                   />
-                  <span className="shrink-0 font-medium text-slate-300">{b.title}</span>
+                  <span className="shrink-0 font-semibold text-slate-200">{b.title}</span>
                   <span className="min-w-0 truncate text-slate-500">{snippetOf(b)}</span>
                 </button>
               ))}
@@ -521,7 +522,7 @@ export function DocumentaryPage() {
         {ended && !activeMoment && (
           <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-950/85 p-4 pt-10 backdrop-blur-sm">
             <div className="animate-card-in w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5">
-              <h2 className="text-lg font-semibold text-slate-50">Full time 🏁</h2>
+              <h2 className="text-xl font-bold tracking-tight text-slate-50">Full time 🏁</h2>
               <p className="mt-1 text-sm text-slate-400">
                 {g.result === "win"
                   ? "You won this one."
@@ -540,11 +541,11 @@ export function DocumentaryPage() {
                     className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-sm"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-slate-200">Move {m.move_number}</span>
+                      <span className="font-semibold text-slate-100">Move {m.move_number}</span>
                       <span className={`pill ${momentTypeBadgeClass(m.moment_type)}`}>
                         {momentTypeLabel(m.moment_type)}
                       </span>
-                      <span className="ml-auto text-xs text-red-400">
+                      <span className="ml-auto text-xs font-semibold tabular-nums text-red-400">
                         −{(m.cp_loss / 100).toFixed(1)} pawns
                       </span>
                     </div>

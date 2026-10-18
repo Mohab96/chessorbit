@@ -275,7 +275,7 @@ export function GameReviewPage() {
                 ? `${playerLabel} vs ${g.opponent_username ?? "opponent"}`
                 : `${g.opponent_username ?? "opponent"} vs ${playerLabel}`}
             </span>
-            <span className="text-base font-normal text-slate-400">
+            <span className="text-base font-medium text-slate-400 tabular-nums">
               {userColor === "white"
                 ? `(${g.user_rating ?? "?"} vs ${g.opponent_rating ?? "?"})`
                 : `(${g.opponent_rating ?? "?"} vs ${g.user_rating ?? "?"})`}
@@ -353,7 +353,7 @@ export function GameReviewPage() {
                 maxWidth={620}
               />
               {preview?.kind === "move" && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
                   <span className="font-mono font-semibold">{preview.ref.san}</span>
                   <span className="text-sky-200/80">
                     move {preview.ref.moveNumber} — click the move in the text to jump here
@@ -361,17 +361,18 @@ export function GameReviewPage() {
                 </div>
               )}
               {preview?.kind === "moment" && (
-                <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
                   Critical moment, move {preview.moment.move_number}: you played{" "}
                   <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> — best was{" "}
                   <span className="font-mono font-semibold">{preview.moment.best_move_san}</span> (green arrow).
                 </div>
               )}
               {!preview && activeMoment && (
-                <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+                <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
                   Move {activeMoment.move_number}: you played{" "}
-                  <span className="font-mono">{activeMoment.played_move_san}</span> — best was{" "}
-                  <span className="font-mono">{activeMoment.best_move_san}</span> (green arrow).
+                  <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
+                  was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
+                  (green arrow).
                 </div>
               )}
             </div>
@@ -403,7 +404,7 @@ export function GameReviewPage() {
             >
               ◀
             </button>
-            <span className="min-w-24 text-center text-xs text-slate-400">
+            <span className="min-w-24 text-center text-sm font-medium text-slate-300 tabular-nums">
               {cursor === 0
                 ? "Start position"
                 : `After ${replay.moves[cursor - 1]?.san ?? ""}`}{" "}
@@ -464,7 +465,7 @@ export function GameReviewPage() {
                     return (
                       <li key={mv.ply} className="flex items-center gap-1 text-sm">
                         {isWhiteMove && (
-                          <span className="w-6 shrink-0 text-right text-xs text-slate-500">
+                          <span className="w-6 shrink-0 text-right text-xs text-slate-500 tabular-nums">
                             {Math.floor(mv.ply / 2) + 1}.
                           </span>
                         )}
@@ -475,7 +476,7 @@ export function GameReviewPage() {
                             setPreview(null);
                             setCursor(mv.ply + 1);
                           }}
-                          className={`flex min-h-8 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-xs ${
+                          className={`flex min-h-8 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-sm font-medium ${
                             active
                               ? "bg-slate-700/80 text-emerald-200"
                               : "text-slate-300 hover:bg-slate-800"
@@ -523,7 +524,7 @@ export function GameReviewPage() {
                   {paragraphs.map((p, i) => (
                     <p
                       key={i}
-                      className={`border-l-2 pl-3 text-[15px] leading-relaxed text-slate-200 ${
+                      className={`prose-app border-l-2 pl-3 ${
                         i === 0 ? "border-emerald-500/50" : "border-slate-700/60"
                       }`}
                     >
@@ -545,7 +546,7 @@ export function GameReviewPage() {
                     </p>
                   ))}
                 </div>
-                <p className="mt-3 text-xs text-slate-500">
+                <p className="mt-3 text-xs text-slate-500 italic">
                   Hover a highlighted move to preview it on the board — click to jump there.
                 </p>
                 {detail.narrative?.generated_at && (
@@ -565,7 +566,7 @@ export function GameReviewPage() {
 
             {mistakeGroups.length > 0 && (
               <div className="mt-4 rounded-xl border border-slate-700/70 bg-slate-900/50 p-3">
-                <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">
+                <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
                   Your mistakes in this game
                 </p>
                 <ul className="mt-2 flex flex-col gap-3">
@@ -576,13 +577,13 @@ export function GameReviewPage() {
                           tag={group.tag}
                           onClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
                         />
-                        <span className="text-xs text-slate-400">
+                        <span className="text-sm text-slate-400 tabular-nums">
                           {group.count} {group.count === 1 ? "moment" : "moments"} · cost{" "}
                           {(group.cost / 100).toFixed(1)} pawns
                         </span>
                         <button
                           type="button"
-                          className="ml-auto text-xs text-emerald-300 hover:text-emerald-200"
+                          className="ml-auto text-sm font-semibold text-emerald-300 hover:text-emerald-200"
                           onClick={() => navigate(`/train?concept=${encodeURIComponent(group.tag)}&source=moments`)}
                         >
                           Train these →
@@ -595,12 +596,17 @@ export function GameReviewPage() {
                           setPreview(null);
                           setCursor(group.worst.ply);
                         }}
-                        className="mt-1 block w-full rounded-lg px-1 py-0.5 text-left text-sm text-slate-300 hover:bg-slate-800/70"
+                        className="mt-1 block w-full rounded-lg px-1 py-0.5 text-left text-sm leading-relaxed text-slate-300 hover:bg-slate-800/70"
                       >
                         Move {group.worst.move_number}: you played{" "}
-                        <span className="font-mono text-red-300">{group.worst.played_move_san}</span>, but{" "}
-                        <span className="font-mono text-emerald-300">{group.worst.best_move_san}</span> was the
-                        move — {mistakeFixSentence(group.worst)}
+                        <span className="font-mono font-semibold text-red-300">
+                          {group.worst.played_move_san}
+                        </span>
+                        , but{" "}
+                        <span className="font-mono font-semibold text-emerald-300">
+                          {group.worst.best_move_san}
+                        </span>{" "}
+                        was the move — {mistakeFixSentence(group.worst)}
                       </button>
                     </li>
                   ))}
@@ -612,7 +618,7 @@ export function GameReviewPage() {
           <Card>
             <div className="flex items-center justify-between">
               <CardTitle>Eval curve</CardTitle>
-              <span className="text-xs text-slate-400">
+              <span className="text-sm font-semibold text-slate-300 tabular-nums">
                 {cursor > 0 ? scoreLabel(evals[cursor - 1]?.eval_white ?? 0, userColor) : "0.0"}{" "}
                 (your view)
               </span>
@@ -635,7 +641,7 @@ export function GameReviewPage() {
             <section className="flex flex-col gap-3" aria-label="Critical moments">
               <div className="flex items-center justify-between">
                 <CardTitle>Critical moments</CardTitle>
-                <span className="text-xs text-slate-500">top {displayMoments.length} by cost</span>
+                <span className="text-xs text-slate-500 italic">top {displayMoments.length} by cost</span>
               </div>
               {displayMoments.map((m) => (
                 <div key={m.ply} id={`moment-${m.ply}`}>
@@ -670,17 +676,28 @@ export function GameReviewPage() {
             <Card className="text-xs text-slate-400">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <span>
-                  Accuracy <span className="block text-sm text-slate-200">{g.user_accuracy ?? "—"}</span>
+                  Accuracy{" "}
+                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
+                    {g.user_accuracy ?? "—"}
+                  </span>
                 </span>
                 <span>
-                  Opening <span className="block text-sm text-slate-200">{g.acc_opening ?? "—"}</span>
+                  Opening{" "}
+                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
+                    {g.acc_opening ?? "—"}
+                  </span>
                 </span>
                 <span>
                   Middlegame{" "}
-                  <span className="block text-sm text-slate-200">{g.acc_middlegame ?? "—"}</span>
+                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
+                    {g.acc_middlegame ?? "—"}
+                  </span>
                 </span>
                 <span>
-                  Endgame <span className="block text-sm text-slate-200">{g.acc_endgame ?? "—"}</span>
+                  Endgame{" "}
+                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
+                    {g.acc_endgame ?? "—"}
+                  </span>
                 </span>
               </div>
               {evals[cursor - 1]?.clock_seconds != null && (

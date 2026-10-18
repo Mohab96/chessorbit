@@ -44,7 +44,7 @@ export function WeaknessesPage() {
         title="Weakness profile"
         subtitle={`Every pattern from your last ${data.window_days} days — and the exact moments behind it`}
         right={
-          <button type="button" className="btn btn-primary text-xs" onClick={() => trainConcept("mixed")}>
+          <button type="button" className="btn btn-primary" onClick={() => trainConcept("mixed")}>
             Train everything
           </button>
         }
@@ -69,15 +69,17 @@ export function WeaknessesPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-base font-semibold text-slate-50">{w.label}</span>
-                      <span className="text-sm font-semibold text-red-400">+{w.elo_cost} est. ELO</span>
+                      <span className="text-sm font-semibold text-red-400 tabular-nums">
+                        +{w.elo_cost} est. ELO
+                      </span>
                       <span className="text-xs text-slate-500">
                         {w.occurrences} moment{w.occurrences === 1 ? "" : "s"} ·{" "}
                         {FAMILY_LABEL[tagFamily(w.tag)] ?? "Concept"}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm text-slate-300">{w.description}</p>
+                    <p className="mt-1 text-base leading-relaxed text-slate-300">{w.description}</p>
                     {row && (
-                      <p className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                      <p className="mt-1 flex items-center gap-2 text-sm text-slate-400 tabular-nums">
                         <span className={`font-semibold ${accuracyTextClass(row.solve_rate)}`}>
                           {row.solve_rate}%
                         </span>
@@ -92,7 +94,7 @@ export function WeaknessesPage() {
 
                 {w.example && (
                   <div className="rounded-xl border border-slate-800 bg-slate-900/50 px-3">
-                    <p className="pt-2 text-xs font-medium tracking-wide text-slate-400 uppercase">
+                    <p className="pt-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">
                       Worst moment
                     </p>
                     <ol>
@@ -104,13 +106,13 @@ export function WeaknessesPage() {
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+                    className="btn btn-secondary min-h-9 px-3 py-1.5"
                     onClick={() => trainConcept(w.tag)}
                   >
                     Train {w.label.toLowerCase()}
                   </button>
                   <Link
-                    className="btn btn-ghost min-h-9 px-3 py-1.5 text-xs"
+                    className="btn btn-ghost min-h-9 px-3 py-1.5"
                     to={`/weaknesses/${encodeURIComponent(w.tag)}`}
                   >
                     See all {w.occurrences} moments →
@@ -122,9 +124,9 @@ export function WeaknessesPage() {
         </div>
       )}
 
-      <Card className="text-xs text-slate-500">
-        <CardTitle className="text-sm text-slate-300">How this works</CardTitle>
-        <p className="mt-1.5">
+      <Card className="text-sm text-slate-500">
+        <CardTitle className="text-base text-slate-200">How this works</CardTitle>
+        <p className="mt-1.5 leading-relaxed">
           Every critical moment in your games is tagged with the concept it broke (a pin, a hanging
           piece, time pressure…). The list above ranks those tags by how much they likely cost you in
           rating. Open any weakness to replay the actual moments, or train them as puzzles.

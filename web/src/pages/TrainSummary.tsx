@@ -57,7 +57,7 @@ export function TrainSummaryPage() {
         <Card className="text-center">
           <p className="text-xs text-slate-400">Solve rate</p>
           <p
-            className={`mt-1 text-3xl font-semibold ${
+            className={`mt-1 text-3xl font-bold tracking-tight tabular-nums ${
               rate >= 70 ? "text-emerald-400" : rate >= 50 ? "text-amber-400" : "text-red-400"
             }`}
           >
@@ -66,14 +66,16 @@ export function TrainSummaryPage() {
         </Card>
         <Card className="text-center">
           <p className="text-xs text-slate-400">Solved</p>
-          <p className="mt-1 text-3xl font-semibold text-slate-100">
+          <p className="mt-1 text-3xl font-bold tracking-tight text-slate-100 tabular-nums">
             {solved}
-            <span className="text-lg text-slate-500">/{results.length}</span>
+            <span className="text-xl font-semibold text-slate-500">/{results.length}</span>
           </p>
         </Card>
         <Card className="text-center">
           <p className="text-xs text-slate-400">Concepts practiced</p>
-          <p className="mt-1 text-3xl font-semibold text-slate-100">{byConcept.size}</p>
+          <p className="mt-1 text-3xl font-bold tracking-tight text-slate-100 tabular-nums">
+            {byConcept.size}
+          </p>
         </Card>
       </div>
 
@@ -84,9 +86,9 @@ export function TrainSummaryPage() {
             const overall = progressByConcept.get(tag.toLowerCase());
             return (
               <li key={tag}>
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="font-medium text-slate-200">{prettyTag(tag)}</span>
-                  <span className="text-slate-400">
+                <div className="flex items-baseline justify-between gap-2 text-base">
+                  <span className="font-semibold text-slate-100">{prettyTag(tag)}</span>
+                  <span className="text-slate-400 tabular-nums">
                     {row.solved}/{row.attempts} solved
                   </span>
                 </div>
@@ -97,7 +99,7 @@ export function TrainSummaryPage() {
                   />
                 </div>
                 {overall && (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-sm text-slate-500 tabular-nums">
                     All time: {overall.solve_rate}% solve rate
                     {typeof overall.previous_rate === "number" &&
                       ` — ${overall.previous_rate}% → ${overall.solve_rate}%`}
@@ -119,7 +121,7 @@ export function TrainSummaryPage() {
           <ul className="mt-3 flex flex-col gap-2">
             {progress.data.map((row) => (
               <li key={row.concept} className="flex items-center gap-3">
-                <span className="w-32 shrink-0 truncate text-xs text-slate-300">
+                <span className="w-32 shrink-0 truncate text-sm text-slate-300">
                   {prettyTag(row.label || row.concept)}
                 </span>
                 <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
@@ -134,11 +136,11 @@ export function TrainSummaryPage() {
                     style={{ width: `${Math.min(100, row.solve_rate)}%` }}
                   />
                 </span>
-                <span className="w-10 shrink-0 text-right text-xs text-slate-400">
+                <span className="w-10 shrink-0 text-right text-sm text-slate-400 tabular-nums">
                   {row.solve_rate}%
                 </span>
                 <span
-                  className={`w-8 shrink-0 text-right text-xs ${
+                  className={`w-8 shrink-0 text-right text-sm tabular-nums ${
                     row.trend > 0 ? "text-emerald-400" : row.trend < 0 ? "text-red-400" : "text-slate-500"
                   }`}
                 >

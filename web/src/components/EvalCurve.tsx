@@ -149,7 +149,7 @@ export function EvalCurve({
               domain={[0, maxPly]}
               allowDecimals={false}
               tickFormatter={(v: number) => String(moveNumberForPly(v))}
-              tick={{ fill: "#64748b", fontSize: 10 }}
+              tick={{ fill: "#64748b", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
               minTickGap={26}
@@ -160,7 +160,7 @@ export function EvalCurve({
               ticks={[-10, -5, 0, 5, 10]}
               width={34}
               tickFormatter={(v: number) => (v > 0 ? `+${v}` : String(v))}
-              tick={{ fill: "#64748b", fontSize: 10 }}
+              tick={{ fill: "#64748b", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
             />
@@ -202,7 +202,7 @@ export function EvalCurve({
         </ResponsiveContainer>
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-slate-500">
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-slate-500">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-sm bg-emerald-500/40" /> Opening
         </span>

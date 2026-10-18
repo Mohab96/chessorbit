@@ -26,18 +26,18 @@ function MetricCard({
   return (
     <Card className="p-3.5">
       <p className="text-xs text-slate-400">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-slate-50">{value}</p>
+      <p className="mt-1 text-3xl font-bold tracking-tight text-slate-50 tabular-nums">{value}</p>
       <div className="mt-1 flex items-center gap-2">
         {delta != null && (
           <span
-            className={`text-xs font-medium ${
+            className={`text-xs font-semibold ${
               positive ? "text-emerald-400" : negative ? "text-red-400" : "text-slate-400"
             }`}
           >
             {positive ? "▲" : negative ? "▼" : "■"} {formatDelta(delta, deltaSuffix)}
           </span>
         )}
-        {hint && <span className="text-[11px] text-slate-500">{hint}</span>}
+        {hint && <span className="text-xs text-slate-500 italic">{hint}</span>}
       </div>
     </Card>
   );
@@ -46,7 +46,7 @@ function MetricCard({
 function PhaseRow({ label, value }: { label: string; value: number | null }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-24 shrink-0 text-xs text-slate-400">{label}</span>
+      <span className="w-24 shrink-0 text-sm text-slate-300">{label}</span>
       <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-800" aria-hidden>
         <span
           className={`block h-full rounded-full ${
@@ -62,7 +62,7 @@ function PhaseRow({ label, value }: { label: string; value: number | null }) {
         />
       </span>
       <span
-        className={`w-16 shrink-0 text-right text-sm font-semibold ${
+        className={`w-16 shrink-0 text-right text-base font-bold tabular-nums ${
           value === null ? "text-slate-500" : accuracyTextClass(value)
         }`}
       >
@@ -129,7 +129,7 @@ export function DashboardPage() {
         title="Dashboard"
         subtitle={`Your last ${data.window_days} days at a glance`}
         right={
-          <Link className="btn btn-secondary text-xs" to="/games">
+          <Link className="btn btn-secondary text-sm" to="/games">
             Import games
           </Link>
         }
@@ -193,7 +193,7 @@ export function DashboardPage() {
                 <PhaseRow label="Middlegame" value={data.phase_accuracy.middlegame} />
                 <PhaseRow label="Endgame" value={data.phase_accuracy.endgame} />
               </div>
-              {insight && <p className="mt-3 text-xs text-slate-500">{insight}</p>}
+              {insight && <p className="mt-3 text-sm text-slate-400 italic">{insight}</p>}
             </Card>
           </section>
 
@@ -203,12 +203,16 @@ export function DashboardPage() {
               <Card className="border-emerald-500/25 bg-emerald-500/5">
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
-                  <span className="text-[11px] tracking-wide text-emerald-400/70 uppercase">
+                  <span className="text-xs font-semibold tracking-wide text-emerald-400/70 uppercase">
                     from your games
                   </span>
                 </div>
-                <h2 className="mt-2 text-lg font-semibold text-slate-50">{data.pattern.headline}</h2>
-                <p className="mt-1 text-sm text-slate-300">{data.pattern.finding}</p>
+                <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-50">
+                  {data.pattern.headline}
+                </h2>
+                <p className="mt-1 text-base leading-relaxed text-slate-300">
+                  {data.pattern.finding}
+                </p>
                 {data.pattern.evidence.length > 0 && (
                   <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {data.pattern.evidence.map((ev) => (
@@ -216,24 +220,28 @@ export function DashboardPage() {
                         key={ev.label}
                         className="rounded-lg border border-emerald-500/20 bg-slate-900/40 px-2.5 py-1.5"
                       >
-                        <dt className="text-[11px] text-slate-400">{ev.label}</dt>
-                        <dd className="text-sm font-semibold text-slate-100">{ev.value}</dd>
+                        <dt className="text-xs text-slate-400">{ev.label}</dt>
+                        <dd className="text-base font-semibold text-slate-100 tabular-nums">
+                          {ev.value}
+                        </dd>
                       </div>
                     ))}
                   </dl>
                 )}
                 <div className="mt-3 rounded-lg bg-slate-900/50 p-3">
-                  <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">Why it matters</p>
-                  <p className="mt-1 text-sm text-slate-300">{data.pattern.why}</p>
-                  <p className="mt-2 text-xs font-medium tracking-wide text-slate-400 uppercase">
+                  <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
+                    Why it matters
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-300">{data.pattern.why}</p>
+                  <p className="mt-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">
                     How to work on it
                   </p>
-                  <p className="mt-1 text-sm text-slate-300">{data.pattern.action}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-300">{data.pattern.action}</p>
                 </div>
                 {data.pattern.cta_concept && (
                   <button
                     type="button"
-                    className="btn btn-primary mt-3 min-h-9 px-3 py-1.5 text-xs"
+                    className="btn btn-primary mt-3 min-h-9 px-3 py-1.5"
                     onClick={() => trainConcept(data.pattern!.cta_concept!)}
                   >
                     Train this pattern
@@ -247,7 +255,7 @@ export function DashboardPage() {
           <section aria-label="Game history">
             <div className="mb-2 flex items-center justify-between">
               <CardTitle>Game history</CardTitle>
-              <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-xs" to="/games">
+              <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-sm" to="/games">
                 All games
               </Link>
             </div>
@@ -281,7 +289,7 @@ export function DashboardPage() {
             <Card>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <CardTitle>Weakness profile</CardTitle>
-                <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-xs" to="/weaknesses">
+                <Link className="btn btn-secondary min-h-8 px-2.5 py-1 text-sm" to="/weaknesses">
                   View all
                 </Link>
               </div>

@@ -47,7 +47,9 @@ export function Layout() {
               ♞
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-slate-50">{BRAND_NAME}</span>
+              <span className="block truncate text-base font-bold tracking-tight text-slate-50">
+                {BRAND_NAME}
+              </span>
               <span className="hidden truncate text-xs text-slate-500 sm:block">
                 {BRAND_TAGLINE}
               </span>

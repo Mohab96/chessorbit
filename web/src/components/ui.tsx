@@ -29,7 +29,7 @@ export function Card({
 
 export function CardTitle({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <h2 className={`text-sm font-semibold tracking-wide text-slate-200 uppercase ${className}`}>
+    <h2 className={`text-sm font-semibold tracking-tight text-slate-100 ${className}`}>
       {children}
     </h2>
   );
@@ -81,7 +81,7 @@ export function EmptyState({
 }) {
   return (
     <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-6 text-center">
-      <p className="text-base font-medium text-slate-200">{title}</p>
+      <p className="text-lg font-semibold text-slate-100">{title}</p>
       {body && <div className="mt-2 text-sm text-slate-400">{body}</div>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
@@ -100,8 +100,8 @@ export function PageHeader({
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold text-slate-50 sm:text-2xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-400">{subtitle}</p>}
+        <h1 className="text-2xl font-bold text-slate-50 sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1.5 text-sm text-slate-400 sm:text-base">{subtitle}</p>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
     </header>

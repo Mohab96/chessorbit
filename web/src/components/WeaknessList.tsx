@@ -53,23 +53,19 @@ export function WeaknessList({
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium text-slate-100">{w.label}</span>
-                  <span className="text-sm font-semibold text-red-400">
+                  <span className="text-base font-semibold text-slate-50">{w.label}</span>
+                  <span className="text-sm font-semibold text-red-400 tabular-nums">
                     +{w.elo_cost} est. ELO
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-500 tabular-nums">
                     ({w.occurrences} moment{w.occurrences === 1 ? "" : "s"})
                   </span>
                 </div>
-                <p
-                  className={`mt-0.5 text-slate-400 ${
-                    compact ? "line-clamp-2 text-xs leading-relaxed" : "text-sm"
-                  }`}
-                >
+                <p className={`mt-0.5 text-sm leading-relaxed text-slate-400 ${compact ? "line-clamp-2" : ""}`}>
                   {w.description}
                 </p>
                 {row && (
-                  <p className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                  <p className="mt-1 flex items-center gap-2 text-sm text-slate-400 tabular-nums">
                     <span
                       className="inline-block h-1.5 w-20 overflow-hidden rounded-full bg-slate-800"
                       aria-hidden
@@ -94,7 +90,7 @@ export function WeaknessList({
               </div>
               <button
                 type="button"
-                className="btn btn-secondary min-h-9 shrink-0 px-3 py-1.5 text-xs"
+                className="btn btn-secondary min-h-9 shrink-0 px-3 py-1.5"
                 onClick={() => onTrain(w.tag)}
               >
                 Train
@@ -106,7 +102,7 @@ export function WeaknessList({
       {collapsed &&
         (viewAllTo ? (
           <Link
-            className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+            className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-sm"
             to={viewAllTo}
           >
             View all {items.length} weaknesses →
@@ -114,7 +110,7 @@ export function WeaknessList({
         ) : (
           <button
             type="button"
-            className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+            className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-sm"
             onClick={() => setExpanded(true)}
           >
             Show all {items.length} weaknesses ▾
@@ -123,13 +119,13 @@ export function WeaknessList({
       {expanded && limit !== undefined && items.length > limit && (
         <button
           type="button"
-          className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-xs"
+          className="btn btn-ghost mt-2 min-h-9 w-full py-1.5 text-sm"
           onClick={() => setExpanded(false)}
         >
           Show less ▴
         </button>
       )}
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-slate-500 italic">
         Estimated ELO cost — an approximation based on your analyzed moments.
       </p>
     </div>

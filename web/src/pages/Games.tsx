@@ -128,7 +128,7 @@ export function GamesPage() {
             <button type="submit" className="btn btn-primary" disabled={importGames.isPending}>
               {importGames.isPending ? <Spinner className="border-slate-900 border-t-slate-900/40" /> : "Import last 50 games"}
             </button>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm leading-relaxed text-slate-500">
               We fetch your public games and analyze them in the background. Re-importing is safe —
               duplicates are skipped.
             </p>
@@ -158,7 +158,7 @@ export function GamesPage() {
               </label>
               <textarea
                 id="pgn-text"
-                className="input min-h-28 font-mono text-xs leading-relaxed"
+                className="input min-h-28 font-mono text-sm leading-relaxed"
                 value={pgnText}
                 onChange={(e) => setPgnText(e.target.value)}
                 placeholder={'1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 …'}
@@ -190,7 +190,7 @@ export function GamesPage() {
                   setResult(f.value);
                   setPage(1);
                 }}
-                className={`min-h-9 rounded-lg px-3 text-xs font-medium ${
+                className={`min-h-9 rounded-lg px-3 text-sm font-medium ${
                   result === f.value
                     ? "bg-slate-800 text-emerald-300"
                     : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"

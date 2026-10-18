@@ -3,7 +3,7 @@ import type { Moment, PlayerColor } from "../api/types";
 import type { GameReplay } from "../lib/chess";
 import type { MoveRef } from "../lib/moveRefs";
 import { ConceptPillRow } from "./ConceptPill";
-import { MoveText } from "./MoveText";
+import { MoveProse, MoveText } from "./MoveText";
 import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
 import { formatClock } from "../lib/format";
 
@@ -51,8 +51,8 @@ export function MomentCard({
         className={`absolute inset-y-0 left-0 w-1.5 ${MOMENT_BAR[moment.moment_type] ?? "bg-orange-500"}`}
       />
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-        <span className="font-medium text-slate-300">Move {moment.move_number}</span>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+        <span className="font-semibold text-slate-200">Move {moment.move_number}</span>
         <span className={`pill ${momentTypeBadgeClass(moment.moment_type)}`}>
           {momentTypeLabel(moment.moment_type)}
         </span>
@@ -61,12 +61,12 @@ export function MomentCard({
             ⏱ {formatClock(moment.clock_seconds)} left
           </span>
         )}
-        <span className="ml-auto font-semibold text-red-400">
+        <span className="ml-auto font-semibold tabular-nums text-red-400">
           −{(moment.cp_loss / 100).toFixed(1)} pawns
         </span>
       </div>
 
-      <h3 className="mt-2 text-base font-semibold text-slate-50">
+      <h3 className="mt-2 text-lg font-semibold text-slate-50">
         <MoveText
           text={moment.title}
           replay={replay}
@@ -76,7 +76,7 @@ export function MomentCard({
         />
       </h3>
       <p className="mt-1 text-sm leading-relaxed text-slate-300">
-        <MoveText
+        <MoveProse
           text={moment.explanation}
           replay={replay}
           moments={moments}
@@ -85,7 +85,7 @@ export function MomentCard({
         />
       </p>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-400">
         <span>{actor}</span>
         {moment.played_move_san && (
           <button
@@ -125,7 +125,7 @@ export function MomentCard({
         {onShowOnBoard && (
           <button
             type="button"
-            className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+            className="btn btn-secondary min-h-9 px-3 py-1.5"
             onClick={() => onShowOnBoard(moment)}
           >
             Show on board

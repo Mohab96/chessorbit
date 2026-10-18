@@ -7,7 +7,7 @@ import { formatDate, resultBadgeClass, resultLabel } from "../lib/format";
 export function MomentRow({ item }: { item: MomentItem }) {
   return (
     <li className="flex flex-col gap-1 py-3">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
         <span className="font-semibold text-slate-200">Move {item.move_number}</span>
         <span aria-hidden>·</span>
         <span>
@@ -24,21 +24,25 @@ export function MomentRow({ item }: { item: MomentItem }) {
           </>
         )}
       </div>
-      <p className="text-sm text-slate-300">
-        You played <span className="font-mono text-red-300">{item.played_move_san}</span>
+      <p className="text-sm leading-relaxed text-slate-300">
+        You played <span className="font-mono font-semibold text-red-300">{item.played_move_san}</span>
         {item.best_move_san && (
           <>
             {" "}
-            — <span className="font-mono text-emerald-300">{item.best_move_san}</span> was the move
+            — <span className="font-mono font-semibold text-emerald-300">{item.best_move_san}</span> was
+            the move
           </>
         )}{" "}
-        <span className="text-slate-500">· cost {(item.cp_loss / 100).toFixed(1)} pawns</span>
+        <span className="text-slate-500 italic">· cost {(item.cp_loss / 100).toFixed(1)} pawns</span>
       </p>
       {item.explanation && (
-        <p className="line-clamp-2 text-xs leading-relaxed text-slate-400">{item.explanation}</p>
+        <p className="line-clamp-2 text-sm leading-relaxed text-slate-400">{item.explanation}</p>
       )}
-      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs">
-        <Link className="text-sky-300 hover:text-sky-200" to={`/games/${item.game_id}?ply=${item.ply}`}>
+      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-sm">
+        <Link
+          className="font-medium text-sky-300 hover:text-sky-200"
+          to={`/games/${item.game_id}?ply=${item.ply}`}
+        >
           Open in game →
         </Link>
         {item.primary_tag && (

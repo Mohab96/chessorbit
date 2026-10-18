@@ -56,7 +56,7 @@ export function WeaknessMomentsPage() {
           data.total > 0 ? (
             <button
               type="button"
-              className="btn btn-primary text-xs"
+              className="btn btn-primary"
               onClick={() =>
                 navigate(`/train?concept=${encodeURIComponent(data.tag)}&source=moments`)
               }
@@ -83,7 +83,7 @@ export function WeaknessMomentsPage() {
             </ol>
           </Card>
           {data.items.length < data.total && (
-            <p className="text-center text-xs text-slate-500">
+            <p className="text-center text-sm text-slate-500 italic">
               Showing the {data.items.length} most recent of {data.total} moments.
             </p>
           )}

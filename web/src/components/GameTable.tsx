@@ -32,7 +32,11 @@ export interface GameTableProps {
 function StatusCell({ game }: { game: Game }) {
   switch (game.analysis_status) {
     case "done":
-      return <span className="text-slate-300">{formatAccuracy(game.user_accuracy)}</span>;
+      return (
+        <span className="font-semibold text-slate-100 tabular-nums">
+          {formatAccuracy(game.user_accuracy)}
+        </span>
+      );
     case "pending":
       return (
         <span className="inline-flex items-center gap-1.5 text-slate-400">
@@ -98,7 +102,7 @@ export function GameTable({
 
       {/* Desktop table */}
       <table className="hidden w-full text-left text-sm md:table">
-        <thead className="border-b border-slate-800 text-xs text-slate-400 uppercase">
+        <thead className="border-b border-slate-800 text-xs font-semibold tracking-wide text-slate-400 uppercase">
           <tr>
             <th className="px-3 py-2">
               <button
@@ -130,13 +134,15 @@ export function GameTable({
         <tbody>
           {items.map((game) => (
             <tr key={game.id} className="border-b border-slate-800/60 last:border-0">
-              <td className="px-3 py-2 whitespace-nowrap text-slate-300">
+              <td className="px-3 py-2 whitespace-nowrap text-slate-300 tabular-nums">
                 {formatDate(game.played_at)}
               </td>
-              <td className="px-3 py-2 text-slate-200">
+              <td className="px-3 py-2 font-medium text-slate-100">
                 {game.opponent_username ?? "—"}
                 {game.opponent_rating !== null && (
-                  <span className="ml-1.5 text-xs text-slate-500">({game.opponent_rating})</span>
+                  <span className="ml-1.5 text-xs font-normal text-slate-500 tabular-nums">
+                    ({game.opponent_rating})
+                  </span>
                 )}
               </td>
               <td className="px-3 py-2 text-slate-300">{colorLabel(game.player_color)}</td>
@@ -160,7 +166,7 @@ export function GameTable({
               </td>
               <td className="px-3 py-2 text-right">
                 <Link
-                  className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+                  className="btn btn-secondary min-h-9 px-3 py-1.5"
                   to={`/games/${game.id}`}
                 >
                   Review
@@ -189,17 +195,19 @@ export function GameTable({
               </span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-2">
-              <span className="truncate text-sm text-slate-200">
+              <span className="truncate font-medium text-slate-100">
                 {game.opponent_username ?? "—"}
                 {game.opponent_rating !== null && (
-                  <span className="ml-1 text-xs text-slate-500">({game.opponent_rating})</span>
+                  <span className="ml-1 text-xs font-normal text-slate-500 tabular-nums">
+                    ({game.opponent_rating})
+                  </span>
                 )}
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-sm text-slate-400">
                 {colorLabel(game.player_color)} · {timeClassLabel(game.time_class)}
               </span>
             </div>
-            <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-400">
+            <div className="mt-1 flex items-center justify-between gap-2 text-sm text-slate-400">
               <span className="truncate">{game.opening_name ?? "Unknown"}</span>
               <span className="shrink-0">
                 <StatusCell game={game} />
@@ -211,7 +219,7 @@ export function GameTable({
               ) : (
                 <span className="text-xs text-slate-600">no primary weakness</span>
               )}
-              <Link className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs" to={`/games/${game.id}`}>
+              <Link className="btn btn-secondary min-h-9 px-3 py-1.5" to={`/games/${game.id}`}>
                 Review
               </Link>
             </div>
@@ -225,19 +233,19 @@ export function GameTable({
       <div className="flex items-center justify-between gap-2 border-t border-slate-800 p-3 text-sm">
         <button
           type="button"
-          className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+          className="btn btn-secondary min-h-9 px-3 py-1.5"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
         >
           ← Previous
         </button>
-        <span className="text-xs text-slate-400">
+        <span className="text-sm text-slate-400 tabular-nums">
           Page {page} of {pageCount} · {total} games
           {loading ? " · updating…" : ""}
         </span>
         <button
           type="button"
-          className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+          className="btn btn-secondary min-h-9 px-3 py-1.5"
           disabled={page >= pageCount}
           onClick={() => onPageChange(page + 1)}
         >

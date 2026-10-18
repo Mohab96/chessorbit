@@ -30,15 +30,15 @@ export function LoginPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500 text-2xl font-bold text-slate-950">
             ♞
           </div>
-          <h1 className="mt-3 text-2xl font-semibold text-slate-50">{BRAND_NAME}</h1>
-          <p className="mt-1 text-sm text-slate-400">{BRAND_TAGLINE}</p>
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-50">{BRAND_NAME}</h1>
+          <p className="mt-1 text-base text-slate-400">{BRAND_TAGLINE}</p>
         </div>
 
         <form
           onSubmit={onSubmit}
           className="rounded-xl border border-slate-800 bg-slate-900/60 p-5"
         >
-          <h2 className="text-lg font-semibold text-slate-100">Log in</h2>
+          <h2 className="text-xl font-bold tracking-tight text-slate-100">Log in</h2>
 
           {login.isError && (
             <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">

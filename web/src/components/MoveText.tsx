@@ -62,3 +62,22 @@ export function MoveText({
     </span>
   );
 }
+
+/**
+ * MoveText plus a typographic treatment for moment explanations: the trailing
+ * "Estimated cost: … pawns." annotation is set in muted italics so the play
+ * itself (and the engine's move) stays the thing you read first.
+ */
+export function MoveProse({ text, className = "", ...rest }: MoveTextProps) {
+  const costAt = text.indexOf("Estimated cost:");
+  if (costAt < 0) {
+    return <MoveText text={text} className={className} {...rest} />;
+  }
+  return (
+    <>
+      <MoveText text={text.slice(0, costAt).trimEnd()} className={className} {...rest} />
+      {" "}
+      <em className="text-slate-400">{text.slice(costAt)}</em>
+    </>
+  );
+}
