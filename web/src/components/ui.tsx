@@ -21,7 +21,7 @@ export function Card({
   as?: "div" | "section" | "article";
 }) {
   return (
-    <Tag className={`rounded-xl border border-slate-800 bg-slate-900/60 p-4 ${className}`}>
+    <Tag className={`rounded-xl border border-slate-700/60 bg-slate-900 p-4 ${className}`}>
       {children}
     </Tag>
   );

@@ -45,7 +45,7 @@ export function MomentCard({
   const actor = isUser ? "You played" : "Opponent played";
 
   return (
-    <article className="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60 p-4 pl-5">
+    <article className="relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 p-4 pl-5">
       <span
         aria-hidden
         className={`absolute inset-y-0 left-0 w-1.5 ${MOMENT_BAR[moment.moment_type] ?? "bg-orange-500"}`}

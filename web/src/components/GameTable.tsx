@@ -80,7 +80,7 @@ export function GameTable({
   const accArrow = sort === "accuracy_desc" ? "↓" : "↑";
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/60">
+    <div className="rounded-xl border border-slate-700/60 bg-slate-900">
       {/* Mobile sort controls */}
       <div className="flex items-center gap-2 border-b border-slate-800 p-3 md:hidden">
         <span className="text-xs text-slate-500">Sort:</span>

@@ -27,7 +27,7 @@ export function LoginPage() {
     <AuthShell>
       <form
         onSubmit={onSubmit}
-        className="rounded-xl border border-slate-800 bg-slate-900/60 p-5"
+        className="rounded-xl border border-slate-700/60 bg-slate-900 p-5"
       >
         <h2 className="text-xl font-bold tracking-tight text-slate-100">Log in</h2>
 
