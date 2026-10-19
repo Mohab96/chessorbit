@@ -225,29 +225,29 @@ export function GameReviewPage() {
     }
   }
 
-  // The move-quality badge rides on the piece that just moved (or the one a
-  // previewed moment is about to judge): ?? blunder, ? mistake, ?! inaccuracy,
-  // ★ best, ✓ good.
+  // The move-quality badge rides on the piece that just moved on the board:
+  // ?? blunder, ? mistake, ?! inaccuracy, ★ best, ✓ good. It only appears once
+  // that move is actually on the board — never on a move that is only queued
+  // up or being previewed.
   const badges: Record<string, BoardBadge> = {};
   const addBadge = (ply: number, cpLoss: number | null | undefined) => {
     const mv = moveByPly.get(ply);
     const quality = classifyCpLoss(cpLoss);
-    if (mv && quality) badges[mv.to] = { glyph: quality.glyph, className: quality.className };
+    if (mv && quality) {
+      badges[mv.to] = { glyph: quality.glyph, className: quality.className, title: quality.label };
+    }
   };
   if (exploredLast) {
     const quality = classifyCpLoss(lastMoveCpLoss(exploreLine));
-    if (quality) badges[exploredLast.to] = { glyph: quality.glyph, className: quality.className };
-  } else if (effectivePreview?.kind === "moment") {
-    addBadge(
-      effectivePreview.moment.ply,
-      evals[effectivePreview.moment.ply]?.cp_loss ?? effectivePreview.moment.cp_loss,
-    );
-  } else if (effectivePreview?.kind === "move") {
-    addBadge(effectivePreview.ref.ply, evals[effectivePreview.ref.ply]?.cp_loss);
-  } else if (activeMoment) {
-    addBadge(activeMoment.ply, activeMoment.cp_loss);
-  } else if (cursor > 0) {
-    addBadge(cursor - 1, evals[cursor - 1]?.cp_loss);
+    if (quality) {
+      badges[exploredLast.to] = {
+        glyph: quality.glyph,
+        className: quality.className,
+        title: quality.label,
+      };
+    }
+  } else if (boardCursor > 0) {
+    addBadge(boardCursor - 1, evals[boardCursor - 1]?.cp_loss);
   }
 
   // The bar shows the stored mainline verdict, or the live engine's while the

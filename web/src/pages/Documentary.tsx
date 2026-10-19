@@ -321,23 +321,28 @@ export function DocumentaryPage() {
     showMomentVisual(activeMoment, true);
   }
 
-  // The move-quality badge rides on the piece that just moved (??/?/?! /✓/★) —
-  // it appears the moment a move plays, and while a moment card is paused.
+  // The move-quality badge rides on the piece that just moved on the board
+  // (??/?/?! /✓/★) — it appears the moment the move itself has played, never
+  // before it is on the board.
   const badges: Record<string, BoardBadge> = {};
   const addBadge = (ply: number, cpLoss: number | null | undefined) => {
     const mv = moveByPly.get(ply);
     const quality = classifyCpLoss(cpLoss);
-    if (mv && quality) badges[mv.to] = { glyph: quality.glyph, className: quality.className };
+    if (mv && quality) {
+      badges[mv.to] = { glyph: quality.glyph, className: quality.className, title: quality.label };
+    }
   };
   if (exploredLast) {
     const quality = classifyCpLoss(lastMoveCpLoss(exploreLine));
-    if (quality) badges[exploredLast.to] = { glyph: quality.glyph, className: quality.className };
-  } else if (effectivePreview?.moment) {
-    addBadge(effectivePreview.moment.ply, effectivePreview.moment.cp_loss);
-  } else if (activeMoment) {
-    addBadge(activeMoment.ply, activeMoment.cp_loss);
-  } else if (cursor > 0) {
-    addBadge(cursor - 1, evals[cursor - 1]?.cp_loss);
+    if (quality) {
+      badges[exploredLast.to] = {
+        glyph: quality.glyph,
+        className: quality.className,
+        title: quality.label,
+      };
+    }
+  } else if (boardCursor > 0) {
+    addBadge(boardCursor - 1, evals[boardCursor - 1]?.cp_loss);
   }
 
   // The bar shows the stored mainline verdict, or the live engine's while the

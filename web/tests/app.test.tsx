@@ -238,14 +238,15 @@ describe("documentary playback", () => {
     expect(screen.getByRole("button", { name: "Train this" })).toBeTruthy();
     // the moment explanation mentions the best move (arrow target)
     expect(screen.getAllByText(/Be7/).length).toBeGreaterThan(0);
-    // ...and the mistake badge rides on the piece that moved (9...b5, 160 cp)
-    const badge = await screen.findByTestId("badge-b5");
-    expect(badge.textContent).toBe("?");
+    // 9...b5 is not on the board yet — its verdict badge must not be visible
+    expect(screen.queryByTestId("badge-b5")).toBeNull();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     });
     expect(screen.queryByText(/Critical moment — Move 9/)).toBeNull();
+    // ...now the move has played and its verdict appears (9...b5, 160 cp → ?)
+    expect((await screen.findByTestId("badge-b5")).textContent).toBe("?");
   }, 30000);
 
   it("renders the end screen with the weakness-profile CTA", async () => {
