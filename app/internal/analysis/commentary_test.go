@@ -33,7 +33,7 @@ func TestMomentCommentaryDecisive(t *testing.T) {
 	for _, want := range []string{
 		"Move 2: you played b5",
 		"went from -0.2 to -3.4",
-		"a pin was the whole story",
+		"A pin was the whole story",
 		"never got above -3.3",
 	} {
 		if !strings.Contains(out, want) {

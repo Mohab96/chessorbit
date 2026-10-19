@@ -73,6 +73,8 @@ func MomentCommentary(g *model.Game, evals []model.MoveEval, m model.Moment) str
 		s2 = tagStories[tag]
 		if tag != TagTimePressure && m.UnderTimePressure && m.ClockSeconds != nil {
 			s2 = fmt.Sprintf("The clock was down to %s, and %s", clockLabel(*m.ClockSeconds), lowerFirst(s2))
+		} else {
+			s2 = capitalizeFirst(s2)
 		}
 	} else {
 		switch m.Phase {
