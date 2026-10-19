@@ -1,17 +1,17 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter/opsz.css";
-@import "@fontsource-variable/inter/opsz-italic.css";
+@import "@fontsource-variable/space-grotesk";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 
 @theme {
   /*
-   * Self-hosted variable fonts. Inter carries the whole interface and prose
-   * (its optical-size axis opens up small text and tightens large headings);
-   * JetBrains Mono renders chess notation so SAN columns line up everywhere.
+   * Self-hosted variable fonts. Space Grotesk carries the interface and prose —
+   * a geometric grotesque with real character (and a tight, technical feel that
+   * suits a chess engine postmortem); JetBrains Mono renders chess notation so
+   * SAN columns line up everywhere.
    */
   --font-sans:
-    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
+    "Space Grotesk Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
   --font-mono:
     "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
     monospace;
@@ -55,9 +55,12 @@ body,
 body {
   @apply bg-slate-950 text-slate-100 antialiased;
   font-family: var(--font-sans);
-  font-optical-sizing: auto;
-  /* Never fake weights or slants — both families ship true 100–900 + italics. */
-  font-synthesis: none;
+  /*
+   * Space Grotesk ships 300–700 and no italics, so: never fake weights (the
+   * scale tops out at bold anyway) but let the browser slant the few italic
+   * annotations instead of dropping them.
+   */
+  font-synthesis: style;
   font-feature-settings:
     "calt" 1,
     "liga" 1;
@@ -69,7 +72,7 @@ body {
   h2,
   h3,
   h4 {
-    @apply tracking-tight;
+    /* Space Grotesk already runs tight — no extra negative tracking. */
     text-wrap: balance;
   }
   p {

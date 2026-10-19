@@ -34,7 +34,7 @@ export function RegisterPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500 text-2xl font-bold text-slate-950">
             ♞
           </div>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-50">{BRAND_NAME}</h1>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-50">{BRAND_NAME}</h1>
           <p className="mt-1 text-sm text-slate-400">Analyze your games. Find your leaks. Train them away.</p>
         </div>
 
