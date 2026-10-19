@@ -179,7 +179,7 @@ export function DashboardPage() {
 
       {/*
         B–E: compact multi-category columns — phases/pattern/history stack on
-        the left, the (top-5) weakness profile shares the top on the right, so
+        the left, the (top-3) weakness profile shares the top on the right, so
         several analytics are visible at first glance on wide screens.
       */}
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
@@ -283,7 +283,7 @@ export function DashboardPage() {
           </section>
         </div>
 
-        {/* Weakness profile (top 5 on the dashboard; the rest live on /weaknesses) */}
+        {/* Weakness profile (top 3 on the dashboard; the rest live on /weaknesses) */}
         <div className="flex flex-col gap-4 xl:w-[400px] xl:shrink-0">
           <section aria-label="Weakness profile">
             <Card>
@@ -297,7 +297,7 @@ export function DashboardPage() {
                 items={data.weaknesses}
                 progress={progress.data}
                 onTrain={trainConcept}
-                limit={5}
+                limit={3}
                 viewAllTo="/weaknesses"
                 compact
               />

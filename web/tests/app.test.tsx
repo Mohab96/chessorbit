@@ -45,7 +45,8 @@ describe("pages render offline with mock data", () => {
     expect(await screen.findByText("Under pressure")).toBeTruthy();
     expect(await screen.findByText("Why it matters")).toBeTruthy();
     expect(await screen.findByText("How to work on it")).toBeTruthy();
-    // weaknesses are capped and link to the full profile
+    // weaknesses are capped at three and link to the full profile
+    expect(screen.getAllByRole("button", { name: "Train" }).length).toBe(3);
     expect(await screen.findByText("View all")).toBeTruthy();
     expect(await screen.findByText(/View all 6 weaknesses/)).toBeTruthy();
     // history table contains the featured game's opponent
