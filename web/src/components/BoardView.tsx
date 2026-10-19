@@ -96,7 +96,7 @@ export function BoardView({
   ]) as [Square, Square, string][];
 
   const cell = width / 8;
-  const badgeSize = Math.max(15, Math.round(cell * 0.36));
+  const badgeSize = Math.max(16, Math.round(cell * 0.37));
   const badgeEntries = Object.entries(badges).filter(([sq]) => /^[a-h][1-8]$/.test(sq));
 
   return (
@@ -135,8 +135,8 @@ export function BoardView({
                   key={square}
                   data-testid={`badge-${square}`}
                   title={badge.title}
-                  className={`absolute flex items-center justify-center rounded-full font-bold shadow-md ring-2 ring-slate-950/60 ${
-                    badge.className ?? "bg-slate-700 text-white"
+                  className={`move-badge flex items-center justify-center ${
+                    badge.className ?? "move-badge-good"
                   }`}
                   style={{
                     left: col * cell + cell - badgeSize - 2,

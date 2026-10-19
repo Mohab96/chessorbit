@@ -23,31 +23,31 @@ const QUALITIES: Record<MoveQualityKind, MoveQuality> = {
     kind: "blunder",
     glyph: "??",
     label: "Blunder",
-    className: "bg-red-500 text-white",
+    className: "move-badge-blunder",
   },
   mistake: {
     kind: "mistake",
     glyph: "?",
     label: "Mistake",
-    className: "bg-orange-500 text-slate-950",
+    className: "move-badge-mistake",
   },
   inaccuracy: {
     kind: "inaccuracy",
     glyph: "?!",
     label: "Inaccuracy",
-    className: "bg-amber-400 text-slate-950",
+    className: "move-badge-inaccuracy",
   },
   best: {
     kind: "best",
     glyph: "★",
     label: "Best move",
-    className: "bg-emerald-500 text-slate-950",
+    className: "move-badge-best",
   },
   good: {
     kind: "good",
     glyph: "✓",
     label: "Good move",
-    className: "bg-emerald-600/90 text-white",
+    className: "move-badge-good",
   },
 };
 
