@@ -187,12 +187,15 @@ export function DocumentaryPage() {
         }
         seekTo(cursor - 1);
       } else if (e.key === "Escape") {
+        // Escape leaves the film: back to the review page.
         stopExplore();
+        setPlaying(false);
+        navigate(`/games/${id}`);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [continuePlayback, cursor, pausedAtMoment, seekTo, exploreLine, stopExplore, popExplore]);
+  }, [continuePlayback, cursor, pausedAtMoment, seekTo, exploreLine, stopExplore, popExplore, navigate, id]);
 
   const skipToNextMoment = () => {
     const next = moments
@@ -485,6 +488,7 @@ export function DocumentaryPage() {
         <button
           type="button"
           aria-label="Exit documentary"
+          title="Exit documentary (Esc)"
           className="btn btn-secondary min-h-11 w-11 p-0 text-lg"
           onClick={() => navigate(`/games/${g.id}`)}
         >
@@ -548,7 +552,7 @@ export function DocumentaryPage() {
                 className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"
                 onClick={stopExplore}
               >
-                ← Back to game (Esc)
+                ← Back to game
               </button>
             </div>
           ) : preview && preview.moment ? (

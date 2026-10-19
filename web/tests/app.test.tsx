@@ -274,6 +274,19 @@ describe("documentary playback", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
   }, 30000);
 
+  it("Escape quits documentary mode back to the review", async () => {
+    renderApp("/games/g1/documentary");
+    expect(await screen.findByText("Documentary mode")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Escape" });
+    });
+
+    // Back on the review page, film left behind.
+    expect(await screen.findByText("Game diagnosis")).toBeTruthy();
+    expect(screen.queryByText("Documentary mode")).toBeNull();
+  }, 30000);
+
   it("skip-to-next-moment lands paused on the first critical moment", async () => {
     renderApp("/games/g1/documentary");
     expect(await screen.findByText("Documentary mode")).toBeTruthy();
