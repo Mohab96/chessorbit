@@ -32,6 +32,10 @@ describe("pages render offline with mock data", () => {
     renderApp("/login");
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
     expect(screen.getAllByText(/Demo mode/i).length).toBeGreaterThan(0);
+    // the split-screen pitch tells a new user what the app does
+    expect(screen.getByText("Every game, reviewed")).toBeTruthy();
+    expect(screen.getByText("Documentary mode")).toBeTruthy();
+    expect(screen.getByText("Weaknesses become training")).toBeTruthy();
   });
 
   it("dashboard shows metrics, weakness profile and history", async () => {
