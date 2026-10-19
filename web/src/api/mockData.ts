@@ -499,21 +499,65 @@ export const mockDashboard: Dashboard = {
     },
   ],
   phase_accuracy: { opening: 86.4, middlegame: 72.1, endgame: null },
-  pattern: {
-    kind: "time_pressure_drop",
-    headline: "Your accuracy drops under 3 minutes",
-    finding:
-      "Under 3 minutes on the clock your accuracy is 61% — versus 78% with time to think (across 142 pressured moves).",
-    why: "This is a decision gap, not a knowledge gap. In time trouble players play the first move they see — usually the familiar one, not the best one.",
-    action:
-      "In your next 5-minute games, name the opponent's threat out loud after move 15 before touching a piece.",
-    evidence: [
-      { label: "Under pressure", value: "61%" },
-      { label: "With time", value: "78%" },
-      { label: "Pressured moves", value: "142" },
-    ],
-    cta_concept: "time pressure",
-  },
+  patterns: [
+    {
+      kind: "time_pressure_drop",
+      headline: "Your accuracy drops under 3 minutes",
+      finding:
+        "Under 3 minutes on the clock your accuracy is 61% — versus 78% with time to think (across 142 pressured moves). That is a decision gap, not a knowledge gap: in time trouble you play the first move you see, not the best one.",
+      action:
+        "In your next 5-minute games, name the opponent's threat out loud after move 15 before touching a piece.",
+      evidence: [
+        { label: "Under pressure", value: "61%" },
+        { label: "With time", value: "78%" },
+        { label: "Pressured moves", value: "142" },
+      ],
+      cta_concept: "time pressure",
+    },
+    {
+      kind: "color_bias",
+      headline: "You play two different games: 64% as White, 41% as Black",
+      finding:
+        "Over 14 games with White and 11 with Black, your White score is 23 points higher. As Black you are reacting from move one — without a plan for the first ten moves, you drift and defend.",
+      action:
+        "Choose one reply to 1.e4 and one to 1.d4 as Black and play them for a month — repetition beats theory.",
+      evidence: [
+        { label: "As White", value: "64% · 14 games" },
+        { label: "As Black", value: "41% · 11 games" },
+      ],
+      cta_concept: "mixed",
+    },
+    {
+      kind: "danger_window",
+      // too subtle for stats or a drill — described, nothing more
+      headline: "Your games have a danger window",
+      finding:
+        "Your serious mistakes cluster in moves 21–30. That is the stretch where the opening plan runs out and the middlegame has not been claimed yet — the position goes quiet for a few moves, and quiet is where attention slips.",
+    },
+    {
+      kind: "capture_reflex",
+      headline: "You go wrong when you take",
+      finding:
+        "When a move goes wrong it is often a capture — and those go wrong big: your capture mistakes average 2.4 pawns lost, against 1.1 for the rest. The capture itself is rarely the blunder; it is what it opens behind it.",
+      evidence: [
+        { label: "Captures costing ≥2 pawns", value: "11" },
+        { label: "Avg cost when taking", value: "2.4 pawns" },
+        { label: "Avg cost elsewhere", value: "1.1 pawns" },
+      ],
+    },
+    {
+      kind: "piece_blind_spot",
+      headline: "Your knight keeps getting you in trouble",
+      finding:
+        "Your knight is the most frequent accomplice: 9 of your 21 costliest moments moved it. The problem is rarely the piece — it is moving it before checking the square it lands on.",
+      action:
+        "Before moving your knight into a new square, list every enemy pawn, knight and bishop that attacks that square.",
+      evidence: [
+        { label: "Costly knight moves", value: "9" },
+        { label: "Of your serious moments", value: "43%" },
+      ],
+    },
+  ],
 };
 
 export const mockProgress: ProgressRow[] = [

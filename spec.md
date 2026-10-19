@@ -54,7 +54,7 @@ A web app that ingests your online chess games, analyzes them with Stockfish, an
 ### 1.2 The two layers of value
 
 1. **Per-game story.** Not a list of 12 blunders, but a coherent postmortem: 3-paragraph narrative + up to 5 "critical moments" with concept tags + an interactive "documentary mode" that replays the game and pauses at the turning points. This answers: *"Why did I lose this game?"*
-2. **Cross-game pattern.** A weakness profile built from concept tags across all your games, with an estimated ELO cost per weakness, phase-by-phase accuracy, and a weekly "pattern spotlight". This answers: *"Why do I keep losing?"*
+2. **Cross-game pattern.** A weakness profile built from concept tags across all your games, with an estimated ELO cost per weakness, phase-by-phase accuracy, and a "pattern spotlight" deck of deeper cross-game insights. This answers: *"Why do I keep losing?"*
 3. **The loop that closes it:** Play → ingest → analysis → understanding → targeted training → play better. The training module turns each weakness into a puzzle session drawn from the Lichess puzzle database, filtered to your rating.
 
 ### 1.3 Why this, vs existing tools (positioning)
@@ -78,7 +78,7 @@ A user can:
 2. Within ~1–2 hours (background), see all games analyzed: result, accuracy, opening.
 3. Open a loss and see: narrative ("Game diagnosis"), eval curve with phase bands, up to 5 critical moments with concept pills, and an interactive board to step through the game.
 4. Press "Watch documentary": the game auto-replays, pauses at each critical moment, shows what happened + what should have been played (with best-move arrow), then continues.
-5. Open the dashboard: win rate trend, accuracy by phase, top-5 weakness profile with estimated ELO costs, one pattern spotlight.
+5. Open the dashboard: win rate trend, accuracy by phase, top-3 weakness profile with estimated ELO costs, and a pattern spotlight deck (one card at a time).
 6. Click "Train" on a weakness (e.g., "fork") → solve 10 puzzles rated near their level → attempts recorded.
 7. Come back a week later and see puzzle solve-rates per concept on the dashboard.
 
@@ -511,7 +511,7 @@ Layout (top → bottom), mobile-first:
 - Average accuracy (30 d)
 - ELO change (30 d) — from `user_rating` stored per game (first game of window vs. last)
 
-**B. Weakness profile** — the headline feature. Ranked list, top 5:
+**B. Weakness profile** — the headline feature. Ranked list, top 3 on the dashboard (the full profile lives on `/weaknesses`):
 
 ```
 1. 🥇 Pin                     +38 est. ELO    [Train]
@@ -530,15 +530,21 @@ Show only tags with ≥ 3 occurrences. Label it "estimated ELO cost — an appro
 
 **C. Accuracy by phase** — 3 cards (Opening/Middlegame/Endgame): mean of `acc_opening/…` over the window, progress bar, color: green >75, amber 60–75, red <60. Plus one-line insight text like "Your endgame is 12 points below your middlegame."
 
-**D. Pattern spotlight** — one highlighted card, auto-detected, refreshed weekly (deterministic pick: `hash(user_id, ISO_week) % len(candidates)` so it doesn't flicker between reloads). Detectors (each requires minimum samples; skip if none qualify):
+**D. Pattern spotlight deck** — up to 8 auto-detected cross-game insights, all returned by the API in deterministic order (strongest, best-supported first) and shown **one card at a time**: arrows and a progress rail swap the card, so the dashboard never becomes a wall of analysis. Card shape: headline, one finding paragraph, optional stat chips (only when the numbers are honest), optional "How to work on it" (only when there is something concrete to say) and an optional train CTA. The subtlest patterns carry neither stats nor a drill — they are described, nothing more. Deliberately the complex layer: the simple, fixable stuff belongs to the weakness profile next to it. Detectors (each requires minimum samples; skip if none qualify):
 
 | Detector | Condition | Message sketch |
 |---|---|---|
-| time_pressure_drop | avg user accuracy with clock<180s ≤ overall − 10 pts, ≥20 moves sampled | "Your accuracy drops from 78% to 61% under 3 minutes on the clock." |
-| opening_leak | an opening with ≥5 games where win rate ≤ overall win rate − 15 pts | "You're losing too often in the {name}: 30% vs 52% overall." |
-| endgame_concept_cluster | ≥3 losses in window with primary tag X and phase=endgame | "You've lost 4 endgames this month to weak rook activity." |
-| bishop_pair / opposite-color bishops | win rate split, ≥5 games each side, diff ≥15 pts | "When bishops are on opposite colors, you win only 30%." |
-| color_bias | white vs black win rate, ≥5 each, diff ≥15 pts | "You win 61% as White but only 42% as Black." |
+| conversion | reached ≥ +2.5 after move 10 in ≥4 games, lost ≥2 of them | "Winning positions keep slipping through your fingers." + the concept that leaks it |
+| phase_drop | a phase's accuracy ≥8 points below the best phase | "Your endgame is where the points leak." |
+| time_pressure_drop | accuracy under `TIME_PRESSURE_SECONDS` ≥8 pts below overall, ≥20 moves | "The clock is beating you: 61% vs 78%." |
+| opening_leak | an opening with ≥5 games scoring ≥15 pts below the overall win rate | "The Philidor Defence is costing you games." |
+| color_bias | White vs Black win rate, ≥5 games each, difference ≥15 pts | "You play two different games: 64% vs 41%." |
+| late_move_drop | accuracy before/after ply 30, ≥80 moves each side, drop ≥7 pts | "Your accuracy fades in the second half." |
+| danger_window | ≥12 moments and ≥45% of them in one 10-move band | "Your games have a danger window — mistakes cluster in moves 21–30." (no stats shown) |
+| capture_reflex | ≥5 captures with ≥2-pawn loss and captures average ≥0.4 pawns more expensive than other moves | "You go wrong when you take." |
+| piece_blind_spot | ≥8 moments ≥2 pawns, one piece type in ≥40% of them | "Your knight keeps getting you in trouble." |
+| early_deficit | ≥4 losses sitting ≤ −0.7 pawns at move 10 | "Your losses are decided early." |
+| bishop_pair_bias | ≥5 games with/without the bishop pair, win-rate swing ≥15 pts | "Bishops swing your results." |
 
 **E. Game history table** — paginated (20/page), columns: date, opponent (+rating), color, result badge, opening, accuracy, primary weakness tag, "Review" link. Sortable by date and accuracy. (This is the same table used on `/games`.)
 
@@ -559,7 +565,7 @@ Layout top → bottom in the analysis column:
    - "Show on board" → jumps the board to that ply with the best move shown as an arrow overlay (green arrow = best move; red highlight = played move).
 5. **Interactive board** (`<BoardView/>`): `react-chessboard` + `chess.js`; step controls (⏮ ◀ ▶ ⏭), move list (two per row, N. white black), critical plies highlighted in the list and dots; click a move in the list to jump; keyboard ←/→.
 6. **Eval bar** (`<EvalBar/>`) beside every board: vertical bar filling from the bottom (the colour at the bottom of the board) by White win probability, score label underneath from the bottom player's view (`+1.4`, `-M3`). Mainline plies use the stored `eval_white_after`; while exploring it shows the live engine verdict (`…` while pending). The "Eval curve" header reads the eval of the *displayed* position.
-7. **Move-quality badge on the moved piece**: the destination square of the move that just played carries the chess-annotation glyph derived from its cp loss — `??` blunder (≥300), `?` mistake (≥100, the critical-moment bar), `?!` inaccuracy (≥50), `★` best (0), `✓` good. It appears as each move plays (review stepping, documentary playback), while paused on a moment card (on the played move's square), and on explored moves with their live cp loss.
+7. **Move-quality badge on the moved piece**: the destination square of the move that just played carries the chess-annotation glyph derived from its cp loss — `??` blunder (≥300), `?` mistake (≥100, the critical-moment bar), `?!` inaccuracy (≥50), `★` best (0), `✓` good. A badge always describes the last move actually on the displayed board: it appears as each move plays (review stepping, documentary playback) and on explored moves with their live cp loss — never on a move that is only queued up or previewed.
 8. **Line explorer**: drag or click any piece to branch off the game — every legal move is playable, subsequent moves extend the line, and each explored position is scored by the engine (`GET /api/engine/eval?fen=…`). The line is annotated with its SAN sequence and per-move badges; ← pops the last move, **Esc** or **Back to game** returns to the game at the branch point. Any cursor navigation (step buttons, scrubber, move list, curve, previews) also exits exploration.
 
 **Analysis pending state:** if `analysis_status ∈ {pending, running}` → show progress card ("Analyzing… queued position 34/76") polling every 5 s (GET every 5 s while visible; TanStack Query `refetchInterval`). Failed → retry button.
@@ -801,7 +807,7 @@ CREATE TABLE schema_migrations (
 | GET | `/api/games/:id` | full review payload (see below) |
 | POST | `/api/games/:id/retry` | re-enqueue analysis (if failed) |
 | POST | `/api/games/:id/regenerate-narrative` | rate-limited 1/day |
-| GET | `/api/dashboard` | stats + weakness profile + phase accuracy + pattern |
+| GET | `/api/dashboard` | stats + weakness profile + phase accuracy + pattern deck |
 | GET | `/api/weaknesses` | full weakness profile: every tag with cost + one example moment |
 | GET | `/api/weaknesses/:tag/moments` | paginated (`limit`, `offset`) moments behind one weakness |
 | GET | `/api/train/queue?concept=pins&count=10&source=db\|moments` | puzzle session (`moments` = the user's own positions) |
@@ -871,12 +877,15 @@ CREATE TABLE schema_migrations (
                    "primary_tag": "fork" } }
   ],
   "phase_accuracy": { "opening": 88.1, "middlegame": 74.0, "endgame": 63.2 },
-  "pattern": { "kind": "time_pressure_drop", "headline": "Your accuracy drops under 3 minutes",
-               "finding": "78% with time, 61% under 3 minutes.",
-               "why": "…why the drop costs you games…",
-               "action": "…one concrete thing to practise…",
-               "evidence": [ { "label": "Under 3 min", "value": "61%" }, { "label": "With time", "value": "78%" } ],
-               "cta_concept": "time pressure" }
+  "patterns": [
+    { "kind": "time_pressure_drop", "headline": "Your accuracy drops under 3 minutes",
+      "finding": "78% with time, 61% under 3 minutes. That is a decision gap, not a knowledge gap…",
+      "evidence": [ { "label": "Under pressure", "value": "61%" }, { "label": "With time", "value": "78%" } ],
+      "action": "…one concrete thing to practise…",
+      "cta_concept": "time pressure" },
+    { "kind": "danger_window", "headline": "Your games have a danger window",
+      "finding": "Your serious mistakes cluster in moves 21–30…" }
+  ]
 }
 ```
 
@@ -1165,7 +1174,7 @@ Each milestone is shippable and testable. Do them in order. (M = milestone.)
   *Done when:* 5 real games produce non-generic 3-paragraph narratives that reference the correct move numbers/concepts (manual review); no raw centipawns in output; failure path shows retry UI.
 - **M7 — Documentary mode.** §5.4 full behavior on top of M5 data.
   *Done when:* a game with ≥2 moments pauses at each, best-move arrow shows, Continue/Train work, full-screen mobile UX pass on iOS Safari.
-- **M8 — Dashboard.** §5.2: stats, weakness profile, phase accuracy, pattern spotlight (all 5 detectors), history table with sorting.
+- **M8 — Dashboard.** §5.2: stats, top-3 weakness profile, phase accuracy, pattern spotlight deck (all detectors), history table with sorting.
   *Done when:* numbers validate against hand-computed SQL on seed data; each detector can be forced with craftable seed data and shows a sane sentence; empty state correct for a fresh user.
 - **M9 — Training.** Puzzle import script, theme mapping validation, queue endpoint, puzzle UI, attempts, session summary, progress tracking on dashboard.
   *Done when:* puzzle convention test passes (§9.6); 10-puzzle session for "pin" completes with correct/incorrect flows; attempts persist; dashboard shows solve rate.
@@ -1248,7 +1257,7 @@ Not for v1. Do not build these now; keep them in `docs/roadmap.md`.
 | primary tag | the single most explanatory tag on a moment |
 | weakness profile | ranked concept tags by estimated ELO cost across games |
 | documentary mode | interactive auto-playing narrated replay of a game |
-| pattern spotlight | auto-detected cross-game insight shown on the dashboard |
+| pattern spotlight | the dashboard deck of auto-detected cross-game insights, one swappable card at a time |
 | SEE | static exchange evaluation — material outcome of a capture sequence on one square |
 | UCI | Universal Chess Interface — text protocol to talk to Stockfish |
 | ECO | Encyclopaedia of Chess Openings — opening classification code (e.g., C50) |

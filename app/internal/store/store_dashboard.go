@@ -188,3 +188,128 @@ func (s *Store) GamesAnalyzed(ctx context.Context, userID string, days int) (int
 		userID, days).Scan(&n)
 	return n, err
 }
+
+// ---- pattern-deck inputs ----
+
+// MomentBands counts the user's moments per move band (measured in moves).
+type MomentBands struct {
+	Total                                      int `json:"total"`
+	M1to10, M11to20, M21to30, M31to40, M41plus int `json:"-"`
+}
+
+func (s *Store) MomentBands(ctx context.Context, userID string, windowDays int) (*MomentBands, error) {
+	var b MomentBands
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)::int,
+		       COUNT(*) FILTER (WHERE cm.move_number <= 10)::int,
+		       COUNT(*) FILTER (WHERE cm.move_number BETWEEN 11 AND 20)::int,
+		       COUNT(*) FILTER (WHERE cm.move_number BETWEEN 21 AND 30)::int,
+		       COUNT(*) FILTER (WHERE cm.move_number BETWEEN 31 AND 40)::int,
+		       COUNT(*) FILTER (WHERE cm.move_number > 40)::int
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id
+		WHERE g.user_id = $1
+		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		userID, windowDays).
+		Scan(&b.Total, &b.M1to10, &b.M11to20, &b.M21to30, &b.M31to40, &b.M41plus)
+	return &b, err
+}
+
+// CaptureStats compares the cost of the user's capture decisions with their
+// quieter moves.
+type CaptureStats struct {
+	Total       int
+	Captures    int
+	BigCaptures int // captures with cp_loss >= 200
+	AvgCapture  *float64
+	AvgQuiet    *float64
+}
+
+func (s *Store) CaptureStats(ctx context.Context, userID string, windowDays int) (*CaptureStats, error) {
+	var c CaptureStats
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)::int,
+		       COUNT(*) FILTER (WHERE cm.played_move_san LIKE '%x%')::int,
+		       COUNT(*) FILTER (WHERE cm.played_move_san LIKE '%x%' AND cm.cp_loss >= 200)::int,
+		       AVG(cm.cp_loss) FILTER (WHERE cm.played_move_san LIKE '%x%')::float8,
+		       AVG(cm.cp_loss) FILTER (WHERE cm.played_move_san NOT LIKE '%x%')::float8
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id
+		WHERE g.user_id = $1
+		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		userID, windowDays).
+		Scan(&c.Total, &c.Captures, &c.BigCaptures, &c.AvgCapture, &c.AvgQuiet)
+	return &c, err
+}
+
+// PieceTypeStats counts which piece the user moved in their costliest moments.
+type PieceTypeStats struct {
+	Total                             int
+	Knight, Bishop, Rook, Queen, King int
+}
+
+func (p PieceTypeStats) Count(letter string) int {
+	switch letter {
+	case "N":
+		return p.Knight
+	case "B":
+		return p.Bishop
+	case "R":
+		return p.Rook
+	case "Q":
+		return p.Queen
+	case "K":
+		return p.King
+	}
+	return 0
+}
+
+// BigMomentPieceTypes groups the user's moments over the given cp-loss
+// threshold by the piece type that moved (SAN's first letter).
+func (s *Store) BigMomentPieceTypes(ctx context.Context, userID string, windowDays, minCpLoss int) (*PieceTypeStats, error) {
+	var p PieceTypeStats
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)::int,
+		       COUNT(*) FILTER (WHERE upper(left(cm.played_move_san, 1)) = 'N')::int,
+		       COUNT(*) FILTER (WHERE upper(left(cm.played_move_san, 1)) = 'B')::int,
+		       COUNT(*) FILTER (WHERE upper(left(cm.played_move_san, 1)) = 'R')::int,
+		       COUNT(*) FILTER (WHERE upper(left(cm.played_move_san, 1)) = 'Q')::int,
+		       COUNT(*) FILTER (WHERE upper(left(cm.played_move_san, 1)) = 'K')::int
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id
+		WHERE g.user_id = $1 AND cm.cp_loss >= $3
+		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		userID, windowDays, minCpLoss).
+		Scan(&p.Total, &p.Knight, &p.Bishop, &p.Rook, &p.Queen, &p.King)
+	return &p, err
+}
+
+// EvalContrast is the user's average evaluation (user's point of view) at a
+// fixed ply, split by the game's result.
+type EvalContrast struct {
+	LossAvg, WinAvg *float64
+	LossGames       int
+	WinGames        int
+}
+
+// EvalAtPlyByResult averages the user-perspective evaluation at one ply for
+// lost and won games separately (early-deficit detector).
+func (s *Store) EvalAtPlyByResult(ctx context.Context, userID string, windowDays, ply int) (*EvalContrast, error) {
+	var c EvalContrast
+	err := s.pool.QueryRow(ctx, `
+		SELECT AVG(CASE WHEN g.player_color = 'white' THEN me.eval_white_after
+		                ELSE -me.eval_white_after END)
+		         FILTER (WHERE g.result = 'loss')::float8,
+		       COUNT(*) FILTER (WHERE g.result = 'loss')::int,
+		       AVG(CASE WHEN g.player_color = 'white' THEN me.eval_white_after
+		                ELSE -me.eval_white_after END)
+		         FILTER (WHERE g.result = 'win')::float8,
+		       COUNT(*) FILTER (WHERE g.result = 'win')::int
+		FROM move_evals me
+		JOIN games g ON g.id = me.game_id
+		WHERE g.user_id = $1 AND me.side = g.player_color AND me.ply = $3
+		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		userID, windowDays, ply).
+		Scan(&c.LossAvg, &c.LossGames, &c.WinAvg, &c.WinGames)
+	return &c, err
+}

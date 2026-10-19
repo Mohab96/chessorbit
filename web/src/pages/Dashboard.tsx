@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useDashboard, useGames, useTrainProgress, type GamesParams } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { GameTable } from "../components/GameTable";
+import { PatternDeck } from "../components/PatternDeck";
 import { WeaknessList } from "../components/WeaknessList";
 import { Card, CardTitle, ErrorNotice, LoadingBlock, PageHeader } from "../components/ui";
 import { accuracyTextClass } from "../lib/concepts";
@@ -197,56 +198,11 @@ export function DashboardPage() {
             </Card>
           </section>
 
-          {/* Pattern spotlight */}
-          {data.pattern && (
+          {/* Pattern spotlight — a deck of complex insights, one card at a time */}
+          {data.patterns.length > 0 && (
             <section aria-label="Pattern spotlight">
               <Card className="border-emerald-500/25 bg-emerald-500/5">
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-emerald-300">Pattern spotlight</CardTitle>
-                  <span className="text-xs font-semibold tracking-wide text-emerald-400/70 uppercase">
-                    from your games
-                  </span>
-                </div>
-                <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-50">
-                  {data.pattern.headline}
-                </h2>
-                <p className="mt-1 text-base leading-relaxed text-slate-300">
-                  {data.pattern.finding}
-                </p>
-                {data.pattern.evidence.length > 0 && (
-                  <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {data.pattern.evidence.map((ev) => (
-                      <div
-                        key={ev.label}
-                        className="rounded-lg border border-emerald-500/20 bg-slate-900/40 px-2.5 py-1.5"
-                      >
-                        <dt className="text-xs text-slate-400">{ev.label}</dt>
-                        <dd className="text-base font-semibold text-slate-100 tabular-nums">
-                          {ev.value}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                <div className="mt-3 rounded-lg bg-slate-900/50 p-3">
-                  <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                    Why it matters
-                  </p>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-300">{data.pattern.why}</p>
-                  <p className="mt-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                    How to work on it
-                  </p>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-300">{data.pattern.action}</p>
-                </div>
-                {data.pattern.cta_concept && (
-                  <button
-                    type="button"
-                    className="btn btn-primary mt-3 min-h-9 px-3 py-1.5"
-                    onClick={() => trainConcept(data.pattern!.cta_concept!)}
-                  >
-                    Train this pattern
-                  </button>
-                )}
+                <PatternDeck patterns={data.patterns} onTrainConcept={trainConcept} />
               </Card>
             </section>
           )}

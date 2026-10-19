@@ -116,18 +116,20 @@ export interface PatternEvidence {
   value: string;
 }
 
-/** Case-file pattern spotlight: observation → meaning → drill. */
+/** One card in the pattern deck: a complex, game-derived insight. Evidence
+ *  and the "how to work on it" line are optional — the subtlest patterns have
+ *  neither. */
 export interface Pattern {
   kind: string;
   headline: string;
-  /** what the data shows, with numbers from the user's own games */
+  /** the observation, with numbers from the user's own games when honest */
   finding: string;
-  /** what it means in practical play */
-  why: string;
-  /** the concrete way to work on it */
-  action: string;
-  evidence: PatternEvidence[];
-  cta_concept: string | null;
+  /** stat chips behind the finding; absent for patterns too subtle to count */
+  evidence?: PatternEvidence[];
+  /** the concrete way to work on it; not every pattern has one */
+  action?: string;
+  /** training concept for the CTA (absent when there is no button) */
+  cta_concept?: string;
 }
 
 /** One moment plus its game context (weakness drill-down lists). */
@@ -189,7 +191,8 @@ export interface Dashboard {
     middlegame: number | null;
     endgame: number | null;
   };
-  pattern: Pattern | null;
+  /** the pattern deck: strongest insight first, one card shown at a time */
+  patterns: Pattern[];
 }
 
 /** Where a training puzzle came from: the Lichess database or a real moment

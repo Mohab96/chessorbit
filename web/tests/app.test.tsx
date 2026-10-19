@@ -41,10 +41,23 @@ describe("pages render offline with mock data", () => {
     expect((await screen.findAllByText("Pin")).length).toBeGreaterThan(0);
     expect(await screen.findByText("+38 est. ELO")).toBeTruthy();
     expect(await screen.findByText(/Your accuracy drops under 3 minutes/)).toBeTruthy();
-    // pattern spotlight carries the numbers + framing (new shape)
+    // the pattern deck leads with its strongest card: numbers + a drill
     expect(await screen.findByText("Under pressure")).toBeTruthy();
-    expect(await screen.findByText("Why it matters")).toBeTruthy();
     expect(await screen.findByText("How to work on it")).toBeTruthy();
+    expect(await screen.findByText("1 / 5")).toBeTruthy();
+    // ...and cards swap one at a time, never as a wall of insights
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Next pattern" }));
+    });
+    expect(await screen.findByText(/64% as White, 41% as Black/)).toBeTruthy();
+    expect(screen.queryByText("Under pressure")).toBeNull();
+    // the third card is subtle by design: no stats, no "how to work on it"
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Go to pattern 3:/ }));
+    });
+    expect(await screen.findByText("Your games have a danger window")).toBeTruthy();
+    expect(screen.queryByText("How to work on it")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Train this pattern/ })).toBeNull();
     // weaknesses are capped at three and link to the full profile
     expect(screen.getAllByRole("button", { name: "Train" }).length).toBe(3);
     expect(await screen.findByText("View all")).toBeTruthy();
@@ -76,7 +89,7 @@ describe("pages render offline with mock data", () => {
   it("dashboard survives a fresh account with all-null metrics", async () => {
     // Replicates the live payload a just-registered user gets: no games means
     // null deltas, null phase accuracies, null ELO change, no weaknesses and
-    // no pattern. This crashed with "Cannot read properties of null
+    // an empty pattern deck. This crashed with "Cannot read properties of null
     // (reading 'toFixed')" inside formatDelta before the guards were added.
     const saved = structuredClone(mockDashboard);
     mockDashboard.stats = {
@@ -90,7 +103,7 @@ describe("pages render offline with mock data", () => {
     };
     mockDashboard.phase_accuracy = { opening: null, middlegame: null, endgame: null };
     mockDashboard.weaknesses = [];
-    mockDashboard.pattern = null;
+    mockDashboard.patterns = [];
     try {
       renderApp("/dashboard");
       expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeTruthy();

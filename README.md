@@ -16,7 +16,7 @@ The full product specification lives in [`spec.md`](spec.md).
   Per-game accuracy overall and per phase (opening / middlegame / endgame), critical moments with
   tags, another-side titles and explanations.
 - **Dashboard** — win rate, accuracy trend, weakness profile ranked over a 90-day window,
-  concept pills, one pattern-of-the-week style highlight.
+  concept pills, a swappable pattern-spotlight deck.
 - **Game review** — board stepping, eval curve with bands + critical-moment dots, moment cards,
   and a “documentary” mode that walks a game moment by moment.
 - **Train** — Lichess puzzle database import; sessions built around your weakest concepts.

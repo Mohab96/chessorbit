@@ -127,7 +127,13 @@ describe("API wire contracts (captured from the real Go backend)", () => {
       },
       weaknesses: [],
       phase_accuracy: { opening: 90.6, middlegame: 99.8, endgame: null },
-      pattern: null,
+      patterns: [
+        {
+          kind: "danger_window",
+          headline: "Your games have a danger window",
+          finding: "Your serious mistakes cluster in moves 21–30.",
+        },
+      ],
     });
 
     const { result } = renderWithClient(() => useDashboard());
@@ -137,6 +143,8 @@ describe("API wire contracts (captured from the real Go backend)", () => {
     expect(result.current.data?.stats.elo_change).toBeNull();
     expect(result.current.data?.phase_accuracy.endgame).toBeNull();
     expect(result.current.data?.stats.win_rate).toBe(70);
+    // the deck tolerates cards without evidence, action or CTA
+    expect(result.current.data?.patterns[0].evidence).toBeUndefined();
   });
 
   it("useWeaknesses consumes the full profile envelope incl. the example moment", async () => {
