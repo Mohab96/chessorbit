@@ -216,6 +216,10 @@ describe("pages render offline with mock data", () => {
     // neutral provenance for curated puzzles — no third-party branding
     expect(await screen.findByText(/Curated puzzles, filtered near your rating/)).toBeTruthy();
     expect(screen.queryByText(/Lichess/)).toBeNull();
+    // the session panel mirrors the board and explains the concept being trained
+    expect(await screen.findByText("This session")).toBeTruthy();
+    expect(await screen.findByText("Your move — find the best continuation.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /^About / })).toBeTruthy();
     // the user has moments for this concept, so the source switch is offered
     expect(await screen.findByRole("button", { name: "Your moments (5)" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Curated puzzles" })).toBeTruthy();

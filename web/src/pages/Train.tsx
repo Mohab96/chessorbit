@@ -8,14 +8,27 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRecordAttempt, useTrainProgress, useTrainQueue } from "../api/hooks";
 import { errorMessage } from "../api/errors";
-import { PuzzleBoard } from "../components/PuzzleBoard";
+import { PuzzleBoard, type PuzzleBoardState } from "../components/PuzzleBoard";
 import { Card, CardTitle, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { prettyTag } from "../lib/concepts";
+import { conceptOneLiner, prettyTag } from "../lib/concepts";
 
 export interface SessionResult {
   concept: string;
   solved: boolean;
+}
+
+/** What the session panel says about the puzzle on the board right now. */
+function sessionStatus(state: PuzzleBoardState | null): string {
+  if (!state) return "Preparing the position…";
+  if (state.phase === "solved") return "Solved — nice finish. On to the next one when you're ready.";
+  if (state.phase === "failed") return "Solution shown. Study the line, then try the next puzzle.";
+  if (state.phase === "solution") return "Playing out the solution — watch the green arrow.";
+  if (state.retries >= 2) return "Out of retries — show the solution when you're ready.";
+  if (state.retries === 1) return "Not quite — one more try.";
+  return state.moveIndex === 0
+    ? "Your move — find the best continuation."
+    : "On track — keep the line going.";
 }
 
 export function TrainPage() {
@@ -32,11 +45,13 @@ export function TrainPage() {
   const [index, setIndex] = useState(0);
   const [finished, setFinished] = useState(false);
   const [results, setResults] = useState<SessionResult[]>([]);
+  const [boardState, setBoardState] = useState<PuzzleBoardState | null>(null);
 
   useEffect(() => {
     setIndex(0);
     setFinished(false);
     setResults([]);
+    setBoardState(null);
   }, [concept, source]);
 
   const puzzles = queue.data?.puzzles ?? [];
@@ -71,12 +86,25 @@ export function TrainPage() {
     if (index + 1 < total) {
       setIndex((i) => i + 1);
       setFinished(false);
+      setBoardState(null);
     } else {
       navigate("/train/summary", { state: { results, concept: queue.data?.concept ?? concept } });
     }
   };
 
   const conceptChips = ["mixed", ...(progress.data ?? []).slice(0, 5).map((p) => p.concept)];
+
+  // Session panel: what to explain while the board is on screen.
+  const sessionConcept = concept === "mixed" ? null : (queue.data?.concept ?? concept);
+  const aboutKey =
+    sessionConcept ??
+    (puzzle
+      ? (puzzle.themes.find((t) => conceptOneLiner(t) !== null) ?? puzzle.themes[0] ?? null)
+      : null);
+  const aboutOneLiner = aboutKey ? conceptOneLiner(aboutKey) : null;
+  const aboutRecord = aboutKey
+    ? (progress.data ?? []).find((p) => p.concept === aboutKey)
+    : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -181,44 +209,96 @@ export function TrainPage() {
       )}
 
       {puzzle && (
-        <Card>
-          <PuzzleBoard
-            key={puzzle.id}
-            puzzle={puzzle}
-            onResult={handleResult}
-            onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-            onTrainOwnMoments={
-              source === "db" && momentsAvailable > 0 && concept !== "mixed"
-                ? () => setSource("moments")
-                : undefined
-            }
-            ownMoments={
-              source === "db" && momentsAvailable > 0
-                ? { count: momentsAvailable, label: concept === "mixed" ? null : prettyTag(concept) }
-                : null
-            }
-          />
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-center">
+          <Card className="lg:w-[700px]">
+            <PuzzleBoard
+              key={puzzle.id}
+              puzzle={puzzle}
+              onResult={handleResult}
+              onStateChange={setBoardState}
+              onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
+              onTrainOwnMoments={
+                source === "db" && momentsAvailable > 0 && concept !== "mixed"
+                  ? () => setSource("moments")
+                  : undefined
+              }
+              ownMoments={
+                source === "db" && momentsAvailable > 0
+                  ? { count: momentsAvailable, label: concept === "mixed" ? null : prettyTag(concept) }
+                  : null
+              }
+            />
 
-          {finished && (
-            <div className="mt-4 flex justify-end">
-              <button type="button" className="btn btn-primary" onClick={handleNext}>
-                {index + 1 < total ? "Next puzzle →" : "See session summary →"}
-              </button>
-            </div>
-          )}
-        </Card>
-      )}
+            {finished && (
+              <div className="mt-4 flex justify-end">
+                <button type="button" className="btn btn-primary" onClick={handleNext}>
+                  {index + 1 < total ? "Next puzzle →" : "See session summary →"}
+                </button>
+              </div>
+            )}
+          </Card>
 
-      {puzzle && source === "db" && (
-        <p className="text-center text-sm text-slate-500 italic">
-          Curated puzzles, filtered near your rating.
-        </p>
-      )}
+          {/* The empty stretch beside/below the board carries the coaching:
+              live state, session progress, and what this concept means. */}
+          <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[380px]" aria-label="Session panel">
+            <Card>
+              <CardTitle>This session</CardTitle>
+              <p className="mt-2 text-sm text-slate-300">{sessionStatus(boardState)}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5" aria-hidden>
+                  {Array.from({ length: total }, (_, i) => {
+                    const done = results[i];
+                    const current = i === index;
+                    return (
+                      <span
+                        key={i}
+                        className={`h-2.5 w-2.5 rounded-full ${
+                          done?.solved
+                            ? "bg-emerald-500"
+                            : done
+                              ? "bg-red-500/70"
+                              : current
+                                ? "bg-slate-300"
+                                : "bg-slate-700"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {toSolve} / {total} solved
+                </span>
+              </div>
+              <p
+                className={`mt-3 text-xs italic ${
+                  source === "moments" ? "text-amber-300/90" : "text-slate-500"
+                }`}
+              >
+                {source === "moments"
+                  ? "Straight from your games — the exact moments you misplayed."
+                  : "Curated puzzles, filtered near your rating."}
+              </p>
+            </Card>
 
-      {puzzle && source === "moments" && (
-        <p className="mx-auto w-fit rounded-full border border-amber-500/40 bg-amber-500/10 px-4 py-1.5 text-center text-sm font-semibold text-amber-200">
-          Straight from your games — the exact moments you misplayed.
-        </p>
+            {aboutKey && (aboutOneLiner || aboutRecord) && (
+              <Card>
+                <CardTitle>About {prettyTag(aboutKey)}</CardTitle>
+                {aboutOneLiner && (
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{aboutOneLiner}</p>
+                )}
+                {aboutRecord && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    Your record:{" "}
+                    <span className="font-semibold text-slate-300 tabular-nums">
+                      {aboutRecord.solve_rate}%
+                    </span>{" "}
+                    · {aboutRecord.solved} solved / {aboutRecord.attempts} tried
+                  </p>
+                )}
+              </Card>
+            )}
+          </aside>
+        </div>
       )}
 
       {!puzzle && queue.isSuccess && total > 0 && (

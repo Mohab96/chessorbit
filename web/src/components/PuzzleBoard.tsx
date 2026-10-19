@@ -18,6 +18,8 @@ export interface PuzzleBoardProps {
   puzzle: Puzzle;
   /** called exactly once when the puzzle line ends: solved without help? */
   onResult: (solved: boolean) => void;
+  /** live progress, so a session panel can mirror what's happening on the board */
+  onStateChange?: (state: PuzzleBoardState) => void;
   onTrainConcept?: (tag: string) => void;
   /** db puzzles: switch the session over to the user's own moments */
   onTrainOwnMoments?: () => void;
@@ -25,7 +27,16 @@ export interface PuzzleBoardProps {
   ownMoments?: { count: number; label: string | null } | null;
 }
 
-type Phase = "playing" | "solution" | "solved" | "failed";
+export type Phase = "playing" | "solution" | "solved" | "failed";
+
+export interface PuzzleBoardState {
+  phase: Phase;
+  /** index in the solution line that is next to play (0-based) */
+  moveIndex: number;
+  lineLength: number;
+  /** legal-but-wrong tries so far */
+  retries: number;
+}
 
 function normalizeUci(uci: string): string {
   return uci.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -34,6 +45,7 @@ function normalizeUci(uci: string): string {
 export function PuzzleBoard({
   puzzle,
   onResult,
+  onStateChange,
   onTrainConcept,
   onTrainOwnMoments,
   ownMoments,
@@ -205,6 +217,11 @@ export function PuzzleBoard({
   const solved = phase === "solved";
   const failed = phase === "failed";
 
+  // Report state changes (phase, retries) to the session panel.
+  useEffect(() => {
+    onStateChange?.({ phase, moveIndex: idx, lineLength: len, retries: wrong });
+  }, [onStateChange, phase, idx, len, wrong]);
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -228,7 +245,7 @@ export function PuzzleBoard({
         <ConceptPillRow tags={puzzle.themes.slice(0, 2)} onTagClick={onTrainConcept} />
       </div>
 
-      <div className="mx-auto w-full max-w-[584px]">
+      <div className="mx-auto w-full max-w-[640px]">
         <div className="flex items-stretch gap-2">
           <EvalBar
             evalWhite={engineEval.data?.eval_white ?? null}
@@ -244,7 +261,7 @@ export function PuzzleBoard({
               highlightSquares={highlightSquares}
               onMove={tryUserMove}
               onSquareClick={handleSquareClick}
-              maxWidth={560}
+              maxWidth={620}
             />
             {flash && (
               <div
