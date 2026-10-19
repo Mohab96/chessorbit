@@ -129,6 +129,12 @@ describe("pages render offline with mock data", () => {
     expect(await screen.findByText(/bob vs You/)).toBeTruthy();
     expect(await screen.findByText(/Philidor Defence/)).toBeTruthy();
     expect(await screen.findByText("Game diagnosis")).toBeTruthy();
+    // The diagnosis opens as a single paragraph — the eval curve stays in view.
+    expect(screen.queryByText(/The turning point came when you pushed/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Read more/ }));
+    });
+    expect(screen.getByText(/The turning point came when you pushed/)).toBeTruthy();
     expect(await screen.findByText("Critical moments")).toBeTruthy();
     expect(await screen.findByText("Missed Qd7!")).toBeTruthy();
     expect(await screen.findByText("Eval curve")).toBeTruthy();

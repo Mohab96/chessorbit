@@ -46,6 +46,9 @@ export function GameReviewPage() {
 
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
+  // The eval curve is the map of the game — keep the diagnosis to one paragraph
+  // unless the reader asks for the full story.
+  const [narrativeOpen, setNarrativeOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const deepLinkRaw = searchParams.get("ply");
   const deepLinkPly =
@@ -603,7 +606,7 @@ export function GameReviewPage() {
             {paragraphs.length > 0 ? (
               <div className="mt-3">
                 <div className="flex flex-col gap-3">
-                  {paragraphs.map((p, i) => (
+                  {(narrativeOpen ? paragraphs : paragraphs.slice(0, 1)).map((p, i) => (
                     <p
                       key={i}
                       className={`prose-app border-l-2 pl-3 ${
@@ -628,6 +631,16 @@ export function GameReviewPage() {
                     </p>
                   ))}
                 </div>
+                {paragraphs.length > 1 && (
+                  <button
+                    type="button"
+                    aria-expanded={narrativeOpen}
+                    className="mt-2 text-xs font-medium text-emerald-300/90 hover:text-emerald-200"
+                    onClick={() => setNarrativeOpen((v) => !v)}
+                  >
+                    {narrativeOpen ? "Show less ↑" : "Read more ↓"}
+                  </button>
+                )}
                 <p className="mt-3 text-xs text-slate-500 italic">
                   Hover a highlighted move to preview it on the board — click to jump there.
                 </p>
