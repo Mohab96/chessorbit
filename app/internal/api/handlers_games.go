@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"postmortem/internal/analysis"
 	"postmortem/internal/auth"
 	"postmortem/internal/ingest"
 	"postmortem/internal/model"
@@ -236,6 +237,14 @@ func (h *Handler) getGame(w http.ResponseWriter, r *http.Request) {
 	}
 	if moments == nil {
 		moments = []model.Moment{}
+	}
+	// Every moment always carries a story: the stored one (LLM-generated and
+	// fact-checked, or written by an earlier job), or the deterministic
+	// builder over the engine data. The documentary reads the same field.
+	for i := range moments {
+		if moments[i].Commentary == "" {
+			moments[i].Commentary = analysis.MomentCommentary(g, evals, moments[i])
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"game":      g,

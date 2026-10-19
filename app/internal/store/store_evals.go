@@ -89,7 +89,7 @@ func (s *Store) GetMoments(ctx context.Context, gameID string) ([]model.Moment, 
 	rows, err := s.pool.Query(ctx, `
 		SELECT ply, move_number, side, played_move_uci, played_move_san, best_move_uci, best_move_san,
 		       cp_loss, moment_type, primary_tag, concept_tags, under_time_pressure, clock_seconds, phase,
-		       title, explanation
+		       title, explanation, COALESCE(commentary, '')
 		FROM critical_moments WHERE game_id=$1 ORDER BY ply`, gameID)
 	if err != nil {
 		return nil, err
@@ -100,12 +100,29 @@ func (s *Store) GetMoments(ctx context.Context, gameID string) ([]model.Moment, 
 		var m model.Moment
 		if err := rows.Scan(&m.Ply, &m.MoveNumber, &m.Side, &m.PlayedMoveUCI, &m.PlayedMoveSAN,
 			&m.BestMoveUCI, &m.BestMoveSAN, &m.CpLoss, &m.MomentType, &m.PrimaryTag, &m.ConceptTags,
-			&m.UnderTimePressure, &m.ClockSeconds, &m.Phase, &m.Title, &m.Explanation); err != nil {
+			&m.UnderTimePressure, &m.ClockSeconds, &m.Phase, &m.Title, &m.Explanation, &m.Commentary); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// UpdateMomentCommentaries stores the documentary commentary for specific
+// moments, keyed by ply. Moments absent from the map are left untouched, so a
+// partially verified LLM batch never loses the deterministic stories.
+func (s *Store) UpdateMomentCommentaries(ctx context.Context, gameID string, byPly map[int]string) error {
+	for ply, text := range byPly {
+		if text == "" {
+			continue
+		}
+		if _, err := s.pool.Exec(ctx,
+			`UPDATE critical_moments SET commentary=$1 WHERE game_id=$2 AND ply=$3`,
+			text, gameID, ply); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WeaknessAggregate ranks concept tags by weighted centipawn loss across the

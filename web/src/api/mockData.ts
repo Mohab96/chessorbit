@@ -145,6 +145,8 @@ export const featuredMoments: Moment[] = [
     title: "Development lag: b5",
     explanation:
       "You played b5. Be7 was stronger — it completes your development and keeps the king safe, while pushing the b-pawn left the knight on f6 exposed to Nxb5 ideas. Estimated cost: 1.6 pawns.",
+    commentary:
+      "You played b5 looking for space, and the knight on f6 was left holding the door by itself. The position looked solid — and then it had a crack running through the middle of it, one push wide. That is how 1.6 pawns disappear.",
   },
   {
     ply: 23,
@@ -162,6 +164,8 @@ export const featuredMoments: Moment[] = [
     title: "Missed Qd7!",
     explanation:
       "You played Rd8. Qd7 was stronger — it kept the queen connected to the defence of d7 and avoided the pin along the d-file, because after Rxd7 the fork on d7 wins material. Estimated cost: 3.8 pawns.",
+    commentary:
+      "Rd8 looks natural — rook to the open file, everything under control. Qd7 was the move that held it together: the moment the rook lands, the d-file becomes a pin, and the fork is already waiting to win material. That is 3.8 pawns in one shrug.",
   },
   {
     ply: 27,
@@ -179,6 +183,8 @@ export const featuredMoments: Moment[] = [
     title: "Blunder under time pressure",
     explanation:
       "You played Qe6 with under two minutes on the clock. Qd6 was stronger — Bxd7+ hits king and queen at the same time and wins the queen. Estimated cost: 6.5 pawns.",
+    commentary:
+      "Under two minutes on the clock, the queen slid to e6 — and the check on d7 hits king and queen at once. This is the time-trouble special: the first move that looks safe is the one that loses, and this one cost 6.5 pawns.",
   },
 ];
 

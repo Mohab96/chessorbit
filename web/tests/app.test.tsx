@@ -137,6 +137,10 @@ describe("pages render offline with mock data", () => {
     // old "Your mistakes in this game" block duplicated it and is gone.
     expect(screen.queryByText("Your mistakes in this game")).toBeNull();
     expect(screen.queryByText("Concepts in this game")).toBeNull();
+    // The documentary commentary is documentary-only: the review stays a summary.
+    expect(screen.queryByText("Commentary")).toBeNull();
+    expect(screen.queryByText(/left holding the door by itself/)).toBeNull();
+    expect(screen.queryByText(/in one shrug/)).toBeNull();
   });
 
   it("game review deep link ?ply=23 lands on that moment", async () => {
@@ -251,6 +255,9 @@ describe("documentary playback", () => {
     expect(screen.getByRole("button", { name: "Train this" })).toBeTruthy();
     // the moment explanation mentions the best move (arrow target)
     expect(screen.getAllByText(/Be7/).length).toBeGreaterThan(0);
+    // the paused card tells the story of the moment — documentary only
+    expect(screen.getByText("Commentary")).toBeTruthy();
+    expect(screen.getByText(/left holding the door by itself/)).toBeTruthy();
     // 9...b5 is not on the board yet — its verdict badge must not be visible
     expect(screen.queryByTestId("badge-b5")).toBeNull();
 

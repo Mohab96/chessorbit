@@ -150,8 +150,8 @@ func TestGenerateGemini(t *testing.T) {
 	if !ok {
 		t.Fatal("generationConfig missing")
 	}
-	if cfg["maxOutputTokens"] != float64(4096) {
-		t.Errorf("maxOutputTokens = %v", cfg["maxOutputTokens"])
+	if got := cfg["maxOutputTokens"]; got != float64(geminiBudget(700)) {
+		t.Errorf("maxOutputTokens = %v, want %d", got, geminiBudget(700))
 	}
 	if tc, ok := cfg["thinkingConfig"].(map[string]any); !ok || tc["thinkingLevel"] != "low" {
 		t.Errorf("thinkingConfig = %v", cfg["thinkingConfig"])

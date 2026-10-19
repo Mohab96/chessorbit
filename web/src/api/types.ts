@@ -85,6 +85,10 @@ export interface Moment {
   clock_seconds?: number | null;
   title: string;
   explanation: string;
+  /** the documentary story of the moment: a fact-checked LLM rendition when
+   *  one exists, otherwise the deterministic builder's text. Rendered only in
+   *  documentary mode — the review stays a summary. */
+  commentary?: string;
 }
 
 export interface Narrative {

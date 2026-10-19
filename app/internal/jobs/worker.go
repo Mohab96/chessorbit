@@ -220,12 +220,6 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 	if p.GameID == "" {
 		return errors.New("narrative job without game_id")
 	}
-	if !w.Narrator.Available() {
-		// Not an error per se — evals and moments work without an LLM. The
-		// game simply has no narrative until a provider key is configured.
-		log.Printf("jobs: skipping narrative for game %s (no LLM provider configured)", p.GameID)
-		return nil
-	}
 	g, err := w.Store.GetGameAnyUser(ctx, p.GameID)
 	if err != nil {
 		return err
@@ -241,11 +235,98 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 	if err != nil {
 		return err
 	}
+	if !w.Narrator.Available() {
+		// Not an error per se — evals and moments work without an LLM, and
+		// the API serves the deterministic story for every moment.
+		log.Printf("jobs: skipping narrative for game %s (no LLM provider configured)", p.GameID)
+		return nil
+	}
 	summary := narrative.BuildSummary(g, evals, moments)
+	facts := narrative.FactsForGame(evals, moments, summary)
+
+	// ---- the 3-paragraph debrief: grounded, or not stored at all ----
+	keepNarrative := false
+	var text string
+	var usage narrative.Usage
 	w.paceNarrative()
-	text, usage, err := w.Narrator.Generate(ctx, summary)
+	text, usage, err = w.Narrator.Generate(ctx, summary)
 	if err != nil {
 		return err
+	}
+	if violations := narrative.Verify(text, facts); len(violations) > 0 {
+		log.Printf("narrative: game %s draft had %d unsupported fact(s); repairing", p.GameID, len(violations))
+		w.paceNarrative()
+		retry, retryUsage, rerr := w.Narrator.Generate(ctx,
+			narrative.RepairPromptNarrative(summary, text, violations))
+		if rerr != nil {
+			return rerr
+		}
+		if again := narrative.Verify(retry, facts); len(again) > 0 {
+			// Verification is the trust boundary: an unsupported story is
+			// worse than no story. The review keeps its "no narrative yet"
+			// state and the user can regenerate.
+			log.Printf("narrative: game %s failed its fact check twice (%v); dropping", p.GameID, again)
+		} else {
+			text, keepNarrative = retry, true
+			usage.InputTokens += retryUsage.InputTokens
+			usage.OutputTokens += retryUsage.OutputTokens
+		}
+	} else {
+		keepNarrative = true
+	}
+
+	// ---- per-moment commentary: one batched call, verified per moment ----
+	if len(moments) > 0 {
+		stories := make(map[int]string, len(moments))
+		for _, m := range moments {
+			stories[m.Ply] = analysis.MomentCommentary(g, evals, m)
+		}
+		prompt := narrative.BuildCommentaryPrompt(summary, moments, stories)
+		w.paceNarrative()
+		generated, raw, cu, cerr := w.Narrator.GenerateCommentary(ctx, prompt)
+		if cerr != nil {
+			log.Printf("commentary: game %s: %v (deterministic stories remain)", p.GameID, cerr)
+		} else {
+			approved := map[int]string{}
+			var bad []string
+			for ply, txt := range generated {
+				if violations := narrative.Verify(txt, facts); len(violations) == 0 {
+					approved[ply] = txt
+				} else {
+					for _, v := range violations {
+						bad = append(bad, fmt.Sprintf("ply %d: %s", ply, v))
+					}
+				}
+			}
+			if len(bad) > 0 {
+				log.Printf("commentary: game %s had %d unsupported fact(s); repairing", p.GameID, len(bad))
+				w.paceNarrative()
+				if retried, _, ru, rerr := w.Narrator.GenerateCommentary(ctx,
+					narrative.RepairPromptCommentary(prompt, raw, bad)); rerr == nil {
+					cu.InputTokens += ru.InputTokens
+					cu.OutputTokens += ru.OutputTokens
+					for ply, txt := range retried {
+						if _, ok := approved[ply]; !ok && len(narrative.Verify(txt, facts)) == 0 {
+							approved[ply] = txt
+						}
+					}
+				} else {
+					log.Printf("commentary: repair call for game %s failed: %v", p.GameID, rerr)
+				}
+			}
+			if err := w.Store.UpdateMomentCommentaries(ctx, p.GameID, approved); err != nil {
+				log.Printf("commentary: store for game %s: %v", p.GameID, err)
+			}
+			// The commentary call belongs to this narrative job's budget.
+			usage.InputTokens += cu.InputTokens
+			usage.OutputTokens += cu.OutputTokens
+		}
+	}
+
+	if !keepNarrative {
+		// Commentary may still have been stored above; the debrief itself
+		// stays absent until a regeneration produces grounded text.
+		return nil
 	}
 	modelName := w.Narrator.Model
 	inTok, outTok := usage.InputTokens, usage.OutputTokens

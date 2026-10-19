@@ -429,6 +429,23 @@ export function DocumentaryPage() {
           </span>
         </div>
 
+        {m.commentary && (
+          <div className="mt-3 rounded-lg border-l-2 border-amber-400/70 bg-slate-950/60 px-3 py-2.5">
+            <p className="text-xs font-semibold tracking-wide text-amber-300/90 uppercase">
+              Commentary
+            </p>
+            <p className="prose-app mt-1">
+              <MoveText
+                text={m.commentary}
+                replay={replay}
+                moments={moments}
+                onPreview={setPreview}
+                onSelect={jumpToMoveRef}
+              />
+            </p>
+          </div>
+        )}
+
         <div className="mt-3 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-100">
           <p className="text-xs font-semibold tracking-wide text-red-300 uppercase">
             What happened

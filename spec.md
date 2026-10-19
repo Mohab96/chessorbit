@@ -165,7 +165,7 @@ README.md, Makefile
 1. User connects `lichess` username → API enqueues **ingest job**.
 2. Ingest job fetches latest games → parse + normalize → insert `games` rows (dedupe) → enqueue one **analyze job per new game**.
 3. Analyze job: Stockfish evaluates every position (one query per ply) → stores `move_evals` → computes phases → detects critical moments → tags concepts → writes `critical_moments` + per-game accuracy columns → enqueues **narrative job** → sets `games.analysis_status = 'done'`.
-4. Narrative job: builds the structured summary → one Claude call → stores `game_narratives`.
+4. Narrative job: builds the structured summary → one LLM call for the 3-paragraph debrief, plus one batched call for per-moment commentary — each answer fact-checked against the game (§4.9.1) — writes `game_narratives` and `critical_moments.commentary`.
 5. Frontend polls `GET /api/games/:id` while `analysis_status != done`, then renders review + documentary (documentary is pure frontend over the same data).
 6. Dashboard endpoints aggregate `critical_moments` + `move_evals` + `puzzle_attempts` on demand (no caching needed at MVP scale).
 
@@ -482,7 +482,16 @@ Rules:
 
 **Call details:** `POST https://api.anthropic.com/v1/messages`, headers `x-api-key: $ANTHROPIC_API_KEY`, `anthropic-version: 2023-06-01`, `content-type: application/json`; body: `{model: $ANTHROPIC_MODEL, max_tokens: 700, temperature: 0.4, system: <above>, messages: [{role:"user", content: <summary>}]}`. `ANTHROPIC_MODEL` default: latest Sonnet id ⚑ VERIFY at docs.anthropic.com (aliases like `claude-sonnet-latest` are acceptable); never hardcode a versioned id.
 
-**Storage:** `game_narratives(game_id, narrative, model, prompt_version=1, input_tokens, output_tokens)`. On failure: retry twice; if it still fails, the game is still `done` — the review page shows "Narrative unavailable — retry" (button re-enqueues `narrative_game`). **Rate limit:** regenerate endpoint max 1/day/game/user.
+**Storage:** `game_narratives(game_id, narrative, model, prompt_version=2, input_tokens, output_tokens)`. On failure: retry twice; if it still fails, the game is still `done` — the review page shows "Narrative unavailable — retry" (button re-enqueues `narrative_game`). Generation is grounded (§4.9.1): a narrative that fails its fact check twice is not stored at all. **Rate limit:** regenerate endpoint max 1/day/game/user.
+
+### 4.9.1 Never trust the model: verification, repair, fallback
+
+Every generated sentence is checked against the game before it is stored:
+
+- **Facts ledger.** `narrative.FactsForGame` extracts the allowed vocabulary from the data itself: all played and engine-best SANs, the squares those moves involve, and every number appearing in the prompt.
+- **Verify.** Every SAN-shaped token in the output must be a move that exists in this game; every "move N" must be inside the game; pawn and percent claims must match a number from the engine data (integers tolerate rounding ±0.5, decimals ±0.2).
+- **Repair once.** Violations are quoted back ("“Qh5” is not a move from this game") and the model rewrites its answer. A failed debrief is dropped — nothing is stored, the review shows its unavailable state; an unsupported story is worse than no story. A failed commentary entry falls back to the deterministic story, so the documentary never shows unverified text.
+- **The deterministic floor.** `analysis.MomentCommentary` builds the story of a moment from evals + tags + clock alone (what was played, the theme, where the game went from there). The API fills it on read whenever no verified commentary is stored, so every moment has an honest story with or without an LLM.
 
 ### 4.10 Failure handling & re-analysis
 
@@ -580,6 +589,7 @@ Full-screen guided replay — the signature feature. Same data as review, differ
 - Narration appears progressively under the board: the narrative split into sentences, each sentence revealed when playback reaches the phase it describes (sentence→phase mapping = segment by paragraph: P1↔opening end, P2↔first critical moment, P3↔endgame start).
 - **At a critical moment ply:** playback pauses; the involved squares pulse (highlight class); a panel slides in from the right (desktop) / up from the bottom (mobile):
   - `Critical moment — Move 23` + type badge
+  - **Commentary** — the moment's story (§4.9.1): a fact-checked LLM rendition when one exists, otherwise the deterministic text the API fills in. Rendered **only here**: the review page stays a summary. Implicit moral, never a lecture.
   - What happened (1 sentence) / What to play instead (1 sentence + **green arrow overlay of the best move** on the board)
   - Concept pills (clickable)
   - Buttons: **Continue** (resume playback) and **Train this** (→ `/train?concept=X`)
@@ -710,6 +720,7 @@ CREATE TABLE critical_moments (
   clock_seconds    INT,
   title            TEXT NOT NULL,
   explanation      TEXT NOT NULL,
+  commentary       TEXT, -- documentary story; filled by the narrative job or on read
   UNIQUE (game_id, ply)
 );
 CREATE INDEX idx_moments_game ON critical_moments (game_id, ply);
@@ -842,7 +853,8 @@ CREATE TABLE schema_migrations (
       "cp_loss": 180, "moment_type": "tactical", "primary_tag": "fork",
       "concept_tags": ["fork","hanging piece"], "under_time_pressure": false,
       "clock_seconds": 245, "title": "Missed Nd5!",
-      "explanation": "You played Nf6. Nd5 was stronger — … Cost: 1.8 pawns." }
+      "explanation": "You played Nf6. Nd5 was stronger — … Cost: 1.8 pawns.",
+      "commentary": "Move 18: you played Nf6, and the evaluation went from +0.4 to -1.5. …" }
   ]
 }
 ```
@@ -1238,7 +1250,7 @@ Not for v1. Do not build these now; keep them in `docs/roadmap.md`.
 7. Public shareable review pages (opt-in) — growth loop.
 8. Annotated PGN export (comments = moment explanations).
 9. Tablebase integration for 7-piece endgames.
-10. Deeper LLM moment explanations (replace templates when narrative cost drops).
+10. Deeper pattern detectors (opening-repertoire drift, endgame technique by structure).
 11. Mobile PWA install + offline puzzle mode.
 12. Coach/team accounts (multi-user dashboards).
 
@@ -1258,6 +1270,7 @@ Not for v1. Do not build these now; keep them in `docs/roadmap.md`.
 | weakness profile | ranked concept tags by estimated ELO cost across games |
 | documentary mode | interactive auto-playing narrated replay of a game |
 | pattern spotlight | the dashboard deck of auto-detected cross-game insights, one swappable card at a time |
+| commentary | the verified story of one critical moment, shown in documentary mode only |
 | SEE | static exchange evaluation — material outcome of a capture sequence on one square |
 | UCI | Universal Chess Interface — text protocol to talk to Stockfish |
 | ECO | Encyclopaedia of Chess Openings — opening classification code (e.g., C50) |

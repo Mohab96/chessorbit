@@ -81,6 +81,7 @@ type Moment struct {
 	Phase             string   `json:"phase"`
 	Title             string   `json:"title"`
 	Explanation       string   `json:"explanation"`
+	Commentary        string   `json:"commentary,omitempty"`
 }
 
 type Narrative struct {

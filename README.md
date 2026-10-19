@@ -20,7 +20,9 @@ The full product specification lives in [`spec.md`](spec.md).
 - **Game review** — board stepping, eval curve with bands + critical-moment dots, moment cards,
   and a “documentary” mode that walks a game moment by moment.
 - **Train** — Lichess puzzle database import; sessions built around your weakest concepts.
-- **Narratives (optional)** — a single Claude call per game writes the story; without an API key
+- **Narratives & commentary (optional)** — two LLM calls per game write the diagnosis story and the
+  per-moment documentary commentary; every generated sentence is fact-checked against the game's
+  moves and numbers, repaired once, and falls back to a deterministic story. Without an API key
   narrative jobs complete silently and everything else still works.
 
 ## Quick start (bare metal)

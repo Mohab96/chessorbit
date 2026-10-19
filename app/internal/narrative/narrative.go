@@ -16,7 +16,7 @@ import (
 	"postmortem/internal/model"
 )
 
-const PromptVersion = 1
+const PromptVersion = 2
 
 const SystemPrompt = `You are a chess coach writing a post-game debrief for a club-level player
 (rated around 1500). You are given a structured summary of the game. Write a
@@ -35,6 +35,27 @@ Rules:
 - Address the player as "you". Warm, direct, honest — like a good club coach.
 - Maximum 120 words per paragraph. Plain text only, 3 paragraphs separated by
   blank lines, no headings, no lists, no markdown.`
+
+// CommentaryPrompt turns the per-moment verified stories into the words a
+// live commentator would say. The model only rephrases facts it is given;
+// verification rejects anything else.
+const CommentaryPrompt = `You are the commentator on a chess documentary about one player's game.
+You are given a structured game summary and, for every critical moment, a
+verified factual story of that moment (what was played, the engine's
+evaluation, the theme, and where the game went from there).
+
+Turn each verified story into the words a sharp, warm human commentator would
+say the moment the move lands on the board: what happened, why it mattered in
+that exact situation (the king, the clock, a pin, loose material), and how it
+changed the game. Short, spoken sentences. The lesson stays implicit — never
+preach, never explain the moral, never say "remember this".
+
+Rules:
+- Use ONLY moves and numbers from the input. Never invent a move or variation.
+- One entry per moment, 2-3 sentences, at most 55 words per entry.
+- Second person. Write like you are narrating right now, not explaining later.
+- No headings, no lists, no markdown.
+Return only JSON: {"commentary": [{"ply": <ply>, "text": "..."}]}.`
 
 // Client talks to a narrative LLM. Anthropic uses the Messages API; every
 // other provider is treated as OpenAI chat-completions compatible, which
@@ -88,25 +109,32 @@ type Usage struct {
 
 // Generate asks the configured provider for the 3-paragraph narrative.
 func (c *Client) Generate(ctx context.Context, summary string) (string, Usage, error) {
+	return c.GenerateText(ctx, SystemPrompt, summary, 700)
+}
+
+// GenerateText sends one system/user prompt pair to the configured provider.
+// maxText is the expected answer size in tokens; each provider adds its own
+// headroom for reasoning/thinking tokens on top.
+func (c *Client) GenerateText(ctx context.Context, system, user string, maxText int) (string, Usage, error) {
 	switch c.Provider {
 	case "anthropic":
-		return c.generateAnthropic(ctx, summary)
+		return c.generateAnthropic(ctx, system, user, maxText)
 	case "gemini":
-		return c.generateGemini(ctx, summary)
+		return c.generateGemini(ctx, system, user, maxText)
 	default:
-		return c.generateOpenAICompat(ctx, summary)
+		return c.generateOpenAICompat(ctx, system, user, maxText)
 	}
 }
 
-// generateAnthropic sends the summary to the Anthropic Messages API.
-func (c *Client) generateAnthropic(ctx context.Context, summary string) (string, Usage, error) {
+// generateAnthropic sends the prompt to the Anthropic Messages API.
+func (c *Client) generateAnthropic(ctx context.Context, system, user string, maxText int) (string, Usage, error) {
 	body, err := json.Marshal(map[string]any{
 		"model":       c.Model,
-		"max_tokens":  700,
+		"max_tokens":  maxText + 200,
 		"temperature": 0.4,
-		"system":      SystemPrompt,
+		"system":      system,
 		"messages": []map[string]string{
-			{"role": "user", "content": summary},
+			{"role": "user", "content": user},
 		},
 	})
 	if err != nil {
@@ -155,26 +183,30 @@ func (c *Client) generateAnthropic(ctx context.Context, summary string) (string,
 	return text, Usage{out.Usage.InputTokens, out.Usage.OutputTokens}, nil
 }
 
+// geminiBudget is the maxOutputTokens for Gemini: the text budget plus double
+// its size in thinking-token headroom (thinking counts against the cap).
+func geminiBudget(maxText int) int { return maxText*2 + 2048 }
+
 // generateGemini uses Google's native generateContent API. The OpenAI-compat
 // shim is avoided on purpose: it cannot limit thinking (reasoning models can
 // stall for minutes), while the native API accepts thinkingConfig. The model
 // lives in the URL, not the body.
-func (c *Client) generateGemini(ctx context.Context, summary string) (string, Usage, error) {
+func (c *Client) generateGemini(ctx context.Context, system, user string, maxText int) (string, Usage, error) {
 	url := c.BaseURL
 	if !strings.HasSuffix(url, ":generateContent") {
 		url += "/v1beta/models/" + c.Model + ":generateContent"
 	}
 	body, err := json.Marshal(map[string]any{
 		"systemInstruction": map[string]any{
-			"parts": []map[string]string{{"text": SystemPrompt}},
+			"parts": []map[string]string{{"text": system}},
 		},
 		"contents": []map[string]any{
-			{"role": "user", "parts": []map[string]string{{"text": summary}}},
+			{"role": "user", "parts": []map[string]string{{"text": user}}},
 		},
 		"generationConfig": map[string]any{
-			// Headroom: thinking tokens count against this too. A 3-paragraph
-			// narrative needs ~500 text tokens plus up to ~1.5k of thinking.
-			"maxOutputTokens": 4096,
+			// Thinking tokens count against this too: keep text headroom plus
+			// a fixed thinking allowance.
+			"maxOutputTokens": geminiBudget(maxText),
 			"thinkingConfig":  map[string]string{"thinkingLevel": "low"},
 		},
 	})
@@ -243,24 +275,24 @@ func (c *Client) generateGemini(ctx context.Context, summary string) (string, Us
 	return text, Usage{InputTokens: out.UsageMetadata.PromptTokenCount, OutputTokens: out.UsageMetadata.CandidatesTokenCount}, nil
 }
 
-// generateOpenAICompat sends the summary through the OpenAI chat-completions
+// generateOpenAICompat sends the prompt through the OpenAI chat-completions
 // format: OpenAI, Gemini, xAI, DeepSeek, OpenRouter, Groq and local gateways.
-func (c *Client) generateOpenAICompat(ctx context.Context, summary string) (string, Usage, error) {
+func (c *Client) generateOpenAICompat(ctx context.Context, system, user string, maxText int) (string, Usage, error) {
 	payload := map[string]any{
 		"model": c.Model,
 		"messages": []map[string]string{
-			{"role": "system", "content": SystemPrompt},
-			{"role": "user", "content": summary},
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
 		},
 	}
-	// Token cap: generous headroom, because reasoning models count their
-	// thinking tokens against it and a 3-paragraph narrative needs ~600.
-	// OpenAI's newer reasoning models require max_completion_tokens and reject
-	// max_tokens; every other compatible provider uses max_tokens.
+	// Generous headroom, because reasoning models count their thinking tokens
+	// against the cap. OpenAI's newer reasoning models require
+	// max_completion_tokens and reject max_tokens; every other compatible
+	// provider uses max_tokens.
 	if c.Provider == "openai" {
-		payload["max_completion_tokens"] = 1500
+		payload["max_completion_tokens"] = maxText + 800
 	} else {
-		payload["max_tokens"] = 1500
+		payload["max_tokens"] = maxText + 800
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -313,6 +345,60 @@ func (c *Client) generateOpenAICompat(ctx context.Context, summary string) (stri
 		return "", Usage{}, fmt.Errorf("%s returned empty narrative", c.Provider)
 	}
 	return text, Usage{InputTokens: out.Usage.PromptTokens, OutputTokens: out.Usage.CompletionTokens}, nil
+}
+
+// GenerateCommentary asks for one commented story per critical moment. The
+// reply is parsed from JSON (tolerating code fences and stray prose around
+// it); the raw text is returned so a repair pass can quote it back.
+func (c *Client) GenerateCommentary(ctx context.Context, prompt string) (map[int]string, string, Usage, error) {
+	text, usage, err := c.GenerateText(ctx, CommentaryPrompt, prompt, 2600)
+	if err != nil {
+		return nil, "", usage, err
+	}
+	out, err := parseCommentary(text)
+	return out, text, usage, err
+}
+
+func parseCommentary(text string) (map[int]string, error) {
+	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
+	if start < 0 || end <= start {
+		return nil, fmt.Errorf("commentary reply did not contain a JSON object")
+	}
+	var parsed struct {
+		Commentary []struct {
+			Ply  int    `json:"ply"`
+			Text string `json:"text"`
+		} `json:"commentary"`
+	}
+	if err := json.Unmarshal([]byte(text[start:end+1]), &parsed); err != nil {
+		return nil, fmt.Errorf("commentary reply was not valid JSON: %w", err)
+	}
+	out := map[int]string{}
+	for _, entry := range parsed.Commentary {
+		if t := strings.TrimSpace(entry.Text); t != "" {
+			out[entry.Ply] = t
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("commentary reply had no entries")
+	}
+	return out, nil
+}
+
+// BuildCommentaryPrompt appends the per-moment verified stories to the game
+// summary. The model rephrases stories; it never sees positions or variations.
+func BuildCommentaryPrompt(summary string, moments []model.Moment, stories map[int]string) string {
+	var b strings.Builder
+	b.WriteString(summary)
+	b.WriteString("\nMOMENTS TO NARRATE (one entry per ply):\n")
+	for _, m := range moments {
+		story := stories[m.Ply]
+		if story == "" {
+			story = m.Explanation
+		}
+		fmt.Fprintf(&b, "- ply %d (move %d, you played %s): %s\n", m.Ply, m.MoveNumber, m.PlayedMoveSAN, story)
+	}
+	return b.String()
 }
 
 // BuildSummary renders the structured game summary described in the spec.
