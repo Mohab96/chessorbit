@@ -186,10 +186,12 @@ describe("pages render offline with mock data", () => {
     renderApp("/train?concept=fork");
     expect(await screen.findByText("Find the best move — White to play")).toBeTruthy();
     expect(await screen.findByText(/Puzzle 1 of 10/)).toBeTruthy();
-    expect(await screen.findByText(/Puzzles from the Lichess puzzle database/)).toBeTruthy();
+    // neutral provenance for curated puzzles — no third-party branding
+    expect(await screen.findByText(/Curated puzzles, filtered near your rating/)).toBeTruthy();
+    expect(screen.queryByText(/Lichess/)).toBeNull();
     // the user has moments for this concept, so the source switch is offered
     expect(await screen.findByRole("button", { name: "Your moments (5)" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Lichess database" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Curated puzzles" })).toBeTruthy();
     // every board carries the eval bar — the puzzle gets a live score too
     await waitFor(() => expect(screen.getByTestId("eval-bar-label").textContent).not.toBe("…"), {
       timeout: 3000,
@@ -198,7 +200,9 @@ describe("pages render offline with mock data", () => {
 
   it("train page can draw from the user's own moments", async () => {
     renderApp("/train?concept=pin&source=moments");
-    expect(await screen.findByText(/Positions from your own analyzed games/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Straight from your games — the exact moments you misplayed/),
+    ).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Your moments (9)" })).toBeTruthy();
     expect(await screen.findByText("Find the best move — Black to play")).toBeTruthy();
   });

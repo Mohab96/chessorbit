@@ -125,7 +125,7 @@ export function TrainPage() {
                 : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
             }`}
           >
-            Lichess database
+            Curated puzzles
           </button>
           <button
             type="button"
@@ -173,7 +173,7 @@ export function TrainPage() {
                 <code className="rounded bg-slate-900 px-1 py-0.5 text-xs">
                   scripts/import_puzzles.sh
                 </code>{" "}
-                to import the Lichess puzzle database; in production, contact support.
+                to install the puzzle library; in production, contact support.
               </>
             )}
           </p>
@@ -211,13 +211,13 @@ export function TrainPage() {
 
       {puzzle && source === "db" && (
         <p className="text-center text-sm text-slate-500 italic">
-          Puzzles from the Lichess puzzle database (CC0), filtered near your rating.
+          Curated puzzles, filtered near your rating.
         </p>
       )}
 
       {puzzle && source === "moments" && (
-        <p className="text-center text-sm text-slate-500 italic">
-          Positions from your own analyzed games — the exact moments you misplayed.
+        <p className="mx-auto w-fit rounded-full border border-amber-500/40 bg-amber-500/10 px-4 py-1.5 text-center text-sm font-semibold text-amber-200">
+          Straight from your games — the exact moments you misplayed.
         </p>
       )}
 

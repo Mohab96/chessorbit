@@ -56,8 +56,9 @@ describe("PuzzleBoard", () => {
 
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(true));
     expect(screen.getByText("Solved! 🎉")).toBeTruthy();
-    // db puzzles carry honest provenance instead of fake "your game" links
-    expect(screen.getByText(/from the Lichess puzzle database/)).toBeTruthy();
+    // db puzzles get neutral provenance — no third-party branding
+    expect(screen.getByText(/A fresh position matched to your rating/)).toBeTruthy();
+    expect(screen.queryByText(/Lichess/)).toBeNull();
   });
 
   it("moment puzzles link back to the exact position in the user's game", async () => {
@@ -83,7 +84,7 @@ describe("PuzzleBoard", () => {
     fireEvent.click(square("a8"));
 
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(true));
-    expect(screen.getByText("This appeared in your game")).toBeTruthy();
+    expect(screen.getByText("This one came from your game")).toBeTruthy();
     expect(screen.getByText(/vs bob — move 12/)).toBeTruthy();
     const open = screen.getByRole("link", { name: "Open in game →" });
     expect(open.getAttribute("href")).toBe("/games/g1?ply=23");

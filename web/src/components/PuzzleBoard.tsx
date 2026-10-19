@@ -291,25 +291,25 @@ export function PuzzleBoard({
             </p>
           )}
           {puzzle.appeared_in && (
-            <div className="mt-3 rounded-lg border border-sky-500/25 bg-sky-500/10 p-3">
-              <p className="text-xs font-semibold tracking-wide text-sky-300/80 uppercase">
-                This appeared in your game
+            <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+              <p className="text-xs font-bold tracking-widest text-amber-300 uppercase">
+                This one came from your game
               </p>
-              <p className="mt-1 text-sm leading-relaxed text-sky-100">
+              <p className="mt-1.5 text-base leading-relaxed text-amber-50">
                 vs {puzzle.appeared_in.opponent ?? "unknown"} — move {puzzle.appeared_in.move_number}: you
                 played{" "}
-                <span className="font-mono font-semibold">{puzzle.appeared_in.played_move_san}</span>
+                <span className="font-mono font-bold">{puzzle.appeared_in.played_move_san}</span>
                 {puzzle.appeared_in.best_move_san && (
                   <>
                     , but{" "}
-                    <span className="font-mono font-semibold text-emerald-300">
+                    <span className="font-mono font-bold text-emerald-300">
                       {puzzle.appeared_in.best_move_san}
                     </span>{" "}
                     was the move
                   </>
                 )}
                 {puzzle.appeared_in.cp_loss > 0 && (
-                  <span className="text-sky-200/70 italic">
+                  <span className="text-amber-200/80 italic">
                     {" "}
                     · cost {(puzzle.appeared_in.cp_loss / 100).toFixed(1)} pawns
                   </span>
@@ -327,11 +327,11 @@ export function PuzzleBoard({
           {solved && !puzzle.appeared_in && (
             <div className="mt-3 rounded-lg border border-slate-700/70 bg-slate-900/50 p-3">
               <p className="text-sm text-slate-400">
-                This one is from the Lichess puzzle database.
+                A fresh position matched to your rating.
                 {ownMoments && ownMoments.count > 0
                   ? ownMoments.label
-                    ? ` You have ${ownMoments.count} of your own ${ownMoments.label} moments.`
-                    : ` You have ${ownMoments.count} moments from your own games.`
+                    ? ` You have ${ownMoments.count} of your own ${ownMoments.label} moments waiting.`
+                    : ` You have ${ownMoments.count} positions from your own games waiting.`
                   : ""}
               </p>
               {ownMoments && ownMoments.count > 0 && onTrainOwnMoments && (
