@@ -3,6 +3,7 @@ package analysis
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Deterministic moment titles and explanations. No LLM involved — titles use
@@ -30,14 +31,14 @@ var tagLabels = map[string]string{
 
 var tagOneLiners = map[string]string{
 	TagMissedMate:       "a forced mate was available",
-	TagHangingPiece:     "a piece was left undefended and can simply be taken",
+	TagHangingPiece:     "a piece is left undefended and can simply be taken",
 	TagFork:             "one move attacks two valuable pieces at the same time",
 	TagPin:              "a piece is pinned against something more valuable behind it",
 	TagSkewer:           "the attack forces a valuable piece to move, exposing one behind it",
 	TagDiscoveredAttack: "moving one piece uncovers an attack from another",
 	TagBackRank:         "the back rank is boxed in and heavy pieces can invade",
 	TagKingSafety:       "the pawn shield around the king is damaged",
-	TagOutpost:          "a protected square in the enemy half would anchor a piece safely",
+	TagOutpost:          "a protected square in the enemy half anchors a piece safely",
 	TagIsolatedPawns:    "a pawn without neighbouring pawns is a long-term weakness",
 	TagDoubledPawns:     "pawns stacked on one file lose their mobility and protection",
 	TagBackwardPawns:    "a pawn that cannot advance safely becomes a target",
@@ -45,7 +46,7 @@ var tagOneLiners = map[string]string{
 	TagRookActivation:   "the rook belongs on an open file, not a closed one",
 	TagTempoLoss:        "moving the same piece twice in the opening wastes time",
 	TagDevelopmentLag:   "too many pieces are still undeveloped",
-	TagTimePressure:     "with little time on the clock, harder to find the best move",
+	TagTimePressure:     "with little time on the clock, the best move is hard to find",
 }
 
 // TagLabel returns the human-readable label for a tag.
@@ -56,12 +57,19 @@ func TagLabel(tag string) string {
 	return tag
 }
 
-// TagDescription returns a one-line description of a tag.
+// TagDescription returns a short, direct one-line definition of a tag.
 func TagDescription(tag string) string {
 	if d, ok := tagOneLiners[tag]; ok {
-		return "Usually means " + d + "."
+		return capitalizeFirst(d) + "."
 	}
 	return ""
+}
+
+func capitalizeFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // TagDefinition returns the raw one-line definition (no wrapper text).

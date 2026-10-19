@@ -149,7 +149,7 @@ describe("API wire contracts (captured from the real Go backend)", () => {
           label: "Fork",
           occurrences: 152,
           elo_cost: 124,
-          description: "Usually means one move attacks two valuable pieces at the same time.",
+          description: "One move attacks two valuable pieces at the same time.",
           train_theme: "fork",
           example: {
             game_id: "686045e3-0225-443b-bc00-efe5f33f1bbb",
@@ -186,7 +186,7 @@ describe("API wire contracts (captured from the real Go backend)", () => {
     stubJson({
       tag: "fork",
       label: "Fork",
-      description: "Usually means one move attacks two valuable pieces at the same time.",
+      description: "One move attacks two valuable pieces at the same time.",
       total: 152,
       items: [
         {
