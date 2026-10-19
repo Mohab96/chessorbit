@@ -40,6 +40,11 @@ export function DocumentaryPage() {
   const [preview, setPreview] = useState<MoveRef | null>(null);
   const acknowledgedRef = useRef<Set<number>>(new Set());
   const passedBoxRef = useRef<HTMLDivElement | null>(null);
+  // On desktop the board fills its half instead of floating in a void: it is
+  // capped by the column's height (minus the move caption) as well as its width.
+  // A callback ref, because the column only mounts once the game loads.
+  const [boardColumnEl, setBoardColumnEl] = useState<HTMLDivElement | null>(null);
+  const [boardMax, setBoardMax] = useState(620);
 
   const evals = game.data?.evals ?? [];
   const moments = game.data?.moments ?? [];
@@ -131,6 +136,31 @@ export function DocumentaryPage() {
     // Play the acknowledged moment's move right away for momentum.
     setCursor((c) => Math.min(lastCursor, c + 1));
   }, [pausedAtMoment, lastCursor, stopExplore]);
+
+  // Size the board to fill its half on desktop (capped so the move caption still
+  // fits below it) instead of leaving a void around a fixed-size square.
+  useEffect(() => {
+    const el = boardColumnEl;
+    if (!el) return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const measure = () => {
+      if (!mq.matches) {
+        setBoardMax(620);
+        return;
+      }
+      const byHeight = Math.min(800, el.clientHeight - 96);
+      const byWidth = el.clientWidth - 24;
+      setBoardMax(Math.max(360, Math.min(byHeight, byWidth)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    mq.addEventListener("change", measure);
+    return () => {
+      ro.disconnect();
+      mq.removeEventListener("change", measure);
+    };
+  }, [boardColumnEl]);
 
   // ---- playback loop ------------------------------------------------------
   useEffect(() => {
@@ -532,8 +562,11 @@ export function DocumentaryPage() {
       {/* Body */}
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 lg:flex-row lg:items-stretch">
         {/* Board column */}
-        <div className="flex min-w-0 flex-col items-center gap-2 lg:flex-1 lg:justify-center">
-          <div className="w-full max-w-[664px]">
+        <div
+          ref={setBoardColumnEl}
+          className="flex min-w-0 flex-col items-center gap-2 lg:flex-1 lg:justify-center"
+        >
+          <div className="w-full" style={{ maxWidth: boardMax + 44 }}>
             <div className="flex items-stretch gap-2">
               <EvalBar
                 evalWhite={displayedEvalWhite}
@@ -550,13 +583,16 @@ export function DocumentaryPage() {
                   badges={badges}
                   onMove={handlePlay}
                   onSquareClick={boardInput.onSquareClick}
-                  maxWidth={620}
+                  maxWidth={boardMax}
                 />
               </div>
             </div>
           </div>
           {exploreLine ? (
-            <div className="flex w-full max-w-[664px] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100">
+            <div
+              className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100"
+              style={{ maxWidth: boardMax + 44 }}
+            >
               <span className="font-semibold">Exploring a new line</span>
               <span className="min-w-0 truncate font-mono text-violet-200/90">
                 {exploreLine.moves.map((m) => m.san).join(" ")}
@@ -578,7 +614,10 @@ export function DocumentaryPage() {
               </button>
             </div>
           ) : preview && preview.moment ? (
-            <div className="w-full max-w-[664px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+            <div
+              className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
+              style={{ maxWidth: boardMax + 44 }}
+            >
               Critical moment, move {preview.moment.move_number}: you played{" "}
               <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> —
               best was{" "}
@@ -586,14 +625,20 @@ export function DocumentaryPage() {
               (green arrow).
             </div>
           ) : preview ? (
-            <div className="flex w-full max-w-[664px] flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+            <div
+              className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100"
+              style={{ maxWidth: boardMax + 44 }}
+            >
               <span className="font-mono font-semibold">{preview.san}</span>
               <span className="text-sky-200/80">
                 move {preview.moveNumber} — click the move in the card to jump here
               </span>
             </div>
           ) : activeMoment ? (
-            <div className="w-full max-w-[664px] rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
+            <div
+              className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100"
+              style={{ maxWidth: boardMax + 44 }}
+            >
               Move {activeMoment.move_number}: you played{" "}
               <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
               was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
