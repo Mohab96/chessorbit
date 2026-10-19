@@ -8,7 +8,6 @@ import { EvalBar } from "../components/EvalBar";
 import { EvalCurve } from "../components/EvalCurve";
 import { MomentCard } from "../components/MomentCard";
 import { MoveText } from "../components/MoveText";
-import { ConceptPill } from "../components/ConceptPill";
 import {
   Card,
   CardTitle,
@@ -35,30 +34,6 @@ const MOMENT_COLORS = {
 
 /** What the board is temporarily showing while the reader explores the text. */
 type Preview = { kind: "moment"; moment: Moment } | { kind: "move"; ref: MoveRef } | null;
-
-/** "Move 12: you played Rd8 — a6 was the move" framing for each mistake. */
-function mistakeFixSentence(m: Moment): string {
-  const takeaway: Record<string, string> = {
-    pin: "it stops the pin before it lands.",
-    fork: "it keeps your pieces defended and out of fork range.",
-    "hanging piece": "it leaves nothing hanging to grab.",
-    "back rank weakness": "it gives the king air before the back rank gets overloaded.",
-    "king safety": "it tucks the king away before the attack lands.",
-    outpost: "it plants a piece on a square the pawns can never chase it from.",
-    "trapped piece": "it keeps an escape square open for the piece.",
-    "rook activation": "it brings the rook into the game on the open file.",
-    "missed mate": "it was the forced mate.",
-    "tempo loss": "it develops with tempo instead of drifting.",
-    "development lag": "it finishes development before the fight starts.",
-    "time pressure": "you had enough time to look once more before committing.",
-    "pawns: isolated": "it keeps the pawn structure connected.",
-    "pawns: doubled": "it avoids doubling the pawns.",
-    "pawns: backward": "it keeps the pawns defending each other.",
-  };
-  const tags = [...(m.concept_tags ?? []), m.primary_tag ?? ""].map((t) => t.toLowerCase());
-  const fix = tags.map((t) => takeaway[t]).find(Boolean);
-  return fix ?? "it keeps the position under control.";
-}
 
 export function GameReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -299,23 +274,6 @@ export function GameReviewPage() {
     displayMoments.push(linkedMoment);
     displayMoments.sort((a, b) => a.ply - b.ply);
   }
-
-  // Concept tags grouped across this game's moments: the diagnosis block
-  // frames each repeat-offence with one concrete position to look at.
-  const mistakeGroups = (() => {
-    const groups = new Map<string, { tag: string; count: number; cost: number; worst: Moment }>();
-    for (const m of moments) {
-      const tags = new Set([...(m.concept_tags ?? []), ...(m.primary_tag ? [m.primary_tag] : [])]);
-      for (const tag of tags) {
-        const g = groups.get(tag) ?? { tag, count: 0, cost: 0, worst: m };
-        g.count += 1;
-        g.cost += m.cp_loss;
-        if (m.cp_loss > g.worst.cp_loss) g.worst = m;
-        groups.set(tag, g);
-      }
-    }
-    return [...groups.values()].sort((a, b) => b.cost - a.cost).slice(0, 4);
-  })();
 
   const paragraphs = (detail.narrative?.text ?? "").split(/\n{2,}/).filter(Boolean);
 
@@ -685,53 +643,6 @@ export function GameReviewPage() {
                 <button type="button" className="btn btn-secondary min-h-9 text-xs" onClick={handleRegenerate}>
                   Retry
                 </button>
-              </div>
-            )}
-
-            {mistakeGroups.length > 0 && (
-              <div className="mt-4 rounded-xl border border-slate-700/70 bg-slate-900/50 p-3">
-                <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                  Your mistakes in this game
-                </p>
-                <ul className="mt-2 flex flex-col gap-3">
-                  {mistakeGroups.map((group) => (
-                    <li key={group.tag}>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ConceptPill
-                          tag={group.tag}
-                          onClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-                        />
-                        <span className="text-sm text-slate-400 tabular-nums">
-                          {group.count} {group.count === 1 ? "moment" : "moments"} · cost{" "}
-                          {(group.cost / 100).toFixed(1)} pawns
-                        </span>
-                        <button
-                          type="button"
-                          className="ml-auto text-sm font-semibold text-emerald-300 hover:text-emerald-200"
-                          onClick={() => navigate(`/train?concept=${encodeURIComponent(group.tag)}&source=moments`)}
-                        >
-                          Train these →
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        title="Show this position on the board"
-                        onClick={() => goTo(group.worst.ply)}
-                        className="mt-1 block w-full rounded-lg px-1 py-0.5 text-left text-sm leading-relaxed text-slate-300 hover:bg-slate-800/70"
-                      >
-                        Move {group.worst.move_number}: you played{" "}
-                        <span className="font-mono font-semibold text-red-300">
-                          {group.worst.played_move_san}
-                        </span>
-                        , but{" "}
-                        <span className="font-mono font-semibold text-emerald-300">
-                          {group.worst.best_move_san}
-                        </span>{" "}
-                        was the move — {mistakeFixSentence(group.worst)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
               </div>
             )}
           </Card>

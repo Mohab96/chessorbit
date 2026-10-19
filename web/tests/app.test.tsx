@@ -119,16 +119,17 @@ describe("pages render offline with mock data", () => {
     expect(await screen.findByText("Missed Qd7!")).toBeTruthy();
     expect(await screen.findByText("Eval curve")).toBeTruthy();
     expect(await screen.findByText(/Watch documentary/)).toBeTruthy();
-    // Concepts live inside the diagnosis now, framed per mistake.
-    expect(await screen.findByText("Your mistakes in this game")).toBeTruthy();
+    // Critical moments is the single home for this game's mistakes now — the
+    // old "Your mistakes in this game" block duplicated it and is gone.
+    expect(screen.queryByText("Your mistakes in this game")).toBeNull();
     expect(screen.queryByText("Concepts in this game")).toBeNull();
   });
 
   it("game review deep link ?ply=23 lands on that moment", async () => {
     renderApp("/games/g1?ply=23");
     expect(await screen.findByText(/bob vs You/)).toBeTruthy();
-    // Both the board banner and the diagnosis mistake row frame move 12.
-    expect((await screen.findAllByText(/Move 12: you played/)).length).toBeGreaterThan(1);
+    // The board banner frames move 12 at the deep-linked position.
+    expect((await screen.findAllByText(/Move 12: you played/)).length).toBe(1);
   });
 
   it("game review paints the eval bar and the blunder badge on the moved piece", async () => {
