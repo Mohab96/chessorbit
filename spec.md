@@ -76,7 +76,7 @@ A user can:
 
 1. Register, connect their Lichess (or chess.com) username, see "importing your last 50 games" progress.
 2. Within ~1–2 hours (background), see all games analyzed: result, accuracy, opening.
-3. Open a loss and see: narrative ("Game diagnosis"), eval curve with phase bands, up to 5 critical moments with concept pills, and an interactive board to step through the game.
+3. Open a loss and see: a one-paragraph diagnosis ("Game diagnosis", expandable), the eval curve with phase bands, up to 5 key moments with concept pills, and an interactive board to step through the game.
 4. Press "Watch documentary": the game auto-replays, pauses at each critical moment, shows what happened + what should have been played (with best-move arrow), then continues.
 5. Open the dashboard: win rate trend, accuracy by phase, top-3 weakness profile with estimated ELO costs, and a pattern spotlight deck (one card at a time).
 6. Click "Train" on a weakness (e.g., "fork") → solve 10 puzzles rated near their level → attempts recorded.
@@ -341,7 +341,7 @@ If the PGN has `ECO`/`Opening` headers (Lichess and chess.com exports usually do
 - **Non-max suppression:** among candidates within 3 plies of each other, keep only the one with the largest `cp_loss`. (Prevents a slow collapse from spamming the moment list.)
 - Skip candidates where the position was already totally lost before the move: if `s*W_i ≤ -800` (mover already losing ≥ 8 pawns) AND `cp_loss < 300`, drop — piling on after the game is decided is noise. Reversal exception: keep if the move swung the game (|W_i| and |W_{i+1}| on opposite sides of ±300).
 - Store all surviving moments (expected 2–6 per game; hard cap: keep the top 8 by cp_loss).
-- Display: "Critical moments" section shows top 5 by cp_loss in chronological order; Documentary Mode pauses at all stored moments.
+- Display: the "Key moments in this game" section shows top 5 by cp_loss in chronological order; Documentary Mode pauses at all stored moments.
 
 ### 4.6 Moment classification (`moment_type`)
 
@@ -564,9 +564,9 @@ Desktop: two columns — board (sticky left, ~55%) + analysis column (right). Mo
 Layout top → bottom in the analysis column:
 
 1. **Header:** `alice (1452) vs bob (1498)` — opening name + ECO (muted) — date, moves, time control — result badge (Won/Lost/Draw).
-2. **Eval curve** (`<EvalCurve/>`): SVG line chart; X = move number; Y = eval **from the user's perspective** (positive = good for user), clamped ±10 pawns; zero = dashed line; phase bands as tinted background regions (opening green, middlegame amber, endgame red); critical moments as colored dots (red = tactical, orange = strategic, blue = time_pressure); dot click → jump board to that ply. Drag/click to scrub the board.
-3. **Game diagnosis card:** the narrative, 3 paragraphs; header "Game diagnosis"; "regenerate" small link (rate-limited).
-4. **Critical moments** — one `<MomentCard/>` each (max 5, by cp_loss, shown chronologically):
+2. **Game diagnosis card:** the narrative — first paragraph visible, the rest behind a "Read more" toggle so the eval curve stays in view; header "Game diagnosis"; "regenerate" small link (rate-limited).
+3. **Eval curve** (`<EvalCurve/>`): SVG line chart; X = move number; Y = eval **from the user's perspective** (positive = good for user), clamped ±10 pawns; zero = dashed line; phase bands as tinted background regions (opening green, middlegame amber, endgame red); critical moments as colored dots (red = tactical, orange = strategic, blue = time_pressure); dot click → jump board to that ply. Drag/click to scrub the board.
+4. **Key moments in this game** — one `<MomentCard/>` each (max 5, by cp_loss, shown chronologically):
    - `Move 23 · you played Nf6` + type badge
    - Title: "Missed Nxd5!"
    - Explanation (2 sentences, from templates)
@@ -586,6 +586,7 @@ Full-screen guided replay — the signature feature. Same data as review, differ
 **Behavior:**
 - Move animation at `1.2 s/move` (speed control 0.5× / 1× / 2×).
 - Progress bar (drag to scrub any ply).
+- Desktop layout: board column (left) + story column (right). The board scales to fill its half — capped by the column height minus the move caption so nothing clips — and stays vertically centered; the caption and banners match the board's width. Mobile: board on top, story stacked below.
 - Narration appears progressively under the board: the narrative split into sentences, each sentence revealed when playback reaches the phase it describes (sentence→phase mapping = segment by paragraph: P1↔opening end, P2↔first critical moment, P3↔endgame start).
 - **At a critical moment ply:** playback pauses; the involved squares pulse (highlight class); a panel slides in from the right (desktop) / up from the bottom (mobile):
   - `Critical moment — Move 23` + type badge
@@ -617,6 +618,7 @@ Entry points: dashboard weakness "Train" buttons; concept pills anywhere (`/trai
 - Wrong → red flash, allow retry; second wrong → "Show solution" (replays the line).
 - Failed/correct state recorded (`POST /api/train/attempt`).
 - Progress bar "3/10".
+- **Session panel** (desktop: beside the board; mobile: stacked below): live state line (your move / one more try / solved / solution shown / out of retries), progress dots with the solved count, the provenance line ("Curated puzzles, filtered near your rating." / "Straight from your games — the exact moments you misplayed."), and an "About <concept>" card with the concept one-liner and the user's record for that concept (solve rate, solved / attempted). Board: up to 620px square inside a ~700px card, centered with the panel.
 - The board carries the eval bar like every other board (§5.3): the live engine verdict of the puzzle position, updating as the solution plays out.
 - **Session summary:** solve rate, concepts practiced, vs. previous session on the same concepts ("Pin: 60% → 70%").
 
