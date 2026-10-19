@@ -12,6 +12,7 @@ import (
 	"postmortem/internal/analysis"
 	"postmortem/internal/api"
 	"postmortem/internal/config"
+	"postmortem/internal/engine"
 	"postmortem/internal/store"
 )
 
@@ -26,9 +27,27 @@ func main() {
 	}
 	defer st.Close()
 
+	// Interactive evaluation pool for the board explorer. Optional: without a
+	// Stockfish binary the endpoint reports "engine unavailable" and the web
+	// app simply hides live evaluation.
+	var evalPool *engine.Pool
+	if engine.Available(cfg.StockfishPath) {
+		evalPool, err = engine.NewPool(cfg.StockfishPath, cfg.StockfishEvalPoolSize, cfg.StockfishEvalDepth)
+		if err != nil {
+			log.Printf("interactive engine pool unavailable: %v", err)
+			evalPool = nil
+		} else {
+			defer evalPool.Close()
+			log.Printf("interactive engine pool ready (%d × depth %d)",
+				cfg.StockfishEvalPoolSize, cfg.StockfishEvalDepth)
+		}
+	} else {
+		log.Printf("stockfish not found at %q — interactive evaluation disabled", cfg.StockfishPath)
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewRouter(cfg, st),
+		Handler:           api.NewRouter(cfg, st, evalPool),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

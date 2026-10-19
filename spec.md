@@ -558,6 +558,9 @@ Layout top → bottom in the analysis column:
    - Concept pills (clickable → `/train?concept=pins`)
    - "Show on board" → jumps the board to that ply with the best move shown as an arrow overlay (green arrow = best move; red highlight = played move).
 5. **Interactive board** (`<BoardView/>`): `react-chessboard` + `chess.js`; step controls (⏮ ◀ ▶ ⏭), move list (two per row, N. white black), critical plies highlighted in the list and dots; click a move in the list to jump; keyboard ←/→.
+6. **Eval bar** (`<EvalBar/>`) beside every board: vertical bar filling from the bottom (the colour at the bottom of the board) by White win probability, score label underneath from the bottom player's view (`+1.4`, `-M3`). Mainline plies use the stored `eval_white_after`; while exploring it shows the live engine verdict (`…` while pending). The "Eval curve" header reads the eval of the *displayed* position.
+7. **Move-quality badge on the moved piece**: the destination square of the move that just played carries the chess-annotation glyph derived from its cp loss — `??` blunder (≥300), `?` mistake (≥100, the critical-moment bar), `?!` inaccuracy (≥50), `★` best (0), `✓` good. It appears as each move plays (review stepping, documentary playback), while paused on a moment card (on the played move's square), and on explored moves with their live cp loss.
+8. **Line explorer**: drag or click any piece to branch off the game — every legal move is playable, subsequent moves extend the line, and each explored position is scored by the engine (`GET /api/engine/eval?fen=…`). The line is annotated with its SAN sequence and per-move badges; ← pops the last move, **Esc** or **Back to game** returns to the game at the branch point. Any cursor navigation (step buttons, scrubber, move list, curve, previews) also exits exploration.
 
 **Analysis pending state:** if `analysis_status ∈ {pending, running}` → show progress card ("Analyzing… queued position 34/76") polling every 5 s (GET every 5 s while visible; TanStack Query `refetchInterval`). Failed → retry button.
 
@@ -576,6 +579,8 @@ Full-screen guided replay — the signature feature. Same data as review, differ
   - Buttons: **Continue** (resume playback) and **Train this** (→ `/train?concept=X`)
 - End screen: summary list of all moments + "See your weakness profile" button (→ dashboard).
 - Controls bar: pause/resume, scrubber, speed, "skip to next moment" (⏭), exit (×).
+- The board carries the eval bar and moves the quality badge onto the piece that just moved (both shared with the review — §5.3).
+- Picking up a piece pauses playback and opens the line explorer (§5.3 item 8); leaving the explore line returns to the game at the branch point.
 - Preview before starting: "Watch documentary — 4 min" button on the review page.
 
 **Implementation:** pure frontend state machine (`useDocumentary(evals, moments)`): `playing → paused_at_moment → playing → … → ended`. Precompute a per-ply timeline: `{fen, sentence?, moment?}` from the existing API payload. No new backend endpoints.
@@ -596,6 +601,7 @@ Entry points: dashboard weakness "Train" buttons; concept pills anywhere (`/trai
 - Wrong → red flash, allow retry; second wrong → "Show solution" (replays the line).
 - Failed/correct state recorded (`POST /api/train/attempt`).
 - Progress bar "3/10".
+- The board carries the eval bar like every other board (§5.3): the live engine verdict of the puzzle position, updating as the solution plays out.
 - **Session summary:** solve rate, concepts practiced, vs. previous session on the same concepts ("Pin: 60% → 70%").
 
 **Progress tracking** (`/train/progress` or a dashboard section):
@@ -801,6 +807,7 @@ CREATE TABLE schema_migrations (
 | GET | `/api/train/queue?concept=pins&count=10&source=db\|moments` | puzzle session (`moments` = the user's own positions) |
 | POST | `/api/train/attempt` | `{puzzle_id, concept, solved}` → `204` |
 | GET | `/api/train/progress` | solve rate per concept + trend |
+| GET | `/api/engine/eval?fen=<fen>` | shallow Stockfish verdict for one position (board explorer + eval bar); `503` when no engine |
 | GET | `/healthz` | `200 {"ok":true}` + engine + db status |
 
 **`GET /api/games/:id` response contract** (the frontend builds everything from this):
@@ -820,7 +827,8 @@ CREATE TABLE schema_migrations (
   "narrative": { "text": "…3 paragraphs…", "generated_at": "…" },
   "evals": [
     { "ply": 0, "move_san": "e4", "side": "white", "eval_white": 25,
-      "cp_loss": 5, "phase": "opening", "accuracy": 97.1, "clock_seconds": 600 }
+      "eval_white_after": 30, "cp_loss": 0, "phase": "opening",
+      "accuracy": 97.1, "clock_seconds": 600 }
   ],
   "moments": [
     { "ply": 35, "move_number": 18, "side": "black",
@@ -832,6 +840,15 @@ CREATE TABLE schema_migrations (
   ]
 }
 ```
+
+**`GET /api/engine/eval` response contract** (board explorer + eval bar):
+
+```json
+{ "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "eval_white": 40, "best_uci": "e2e4" }
+```
+
+`eval_white` uses the same encoding as `move_evals` (centipawns, White POV, mate as `±(10000 - 10N)`). Evaluations run on a small, shallow pool (`STOCKFISH_EVAL_POOL_SIZE` × `STOCKFISH_EVAL_DEPTH`, defaults 1 × 14) so explorer clicks never queue behind deep analysis; `503 {"error":"engine unavailable"}` when Stockfish is not installed.
 
 **`GET /api/dashboard` response contract:**
 

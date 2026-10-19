@@ -5,8 +5,10 @@
  * by "you" as Black. SANs are replayed with chess.js by the UI, so they must be
  * legal — run `npm run validate:mocks` after editing.
  */
+import { Chess } from "chess.js";
 import type {
   Dashboard,
+  EngineEval,
   Game,
   GameDetail,
   Moment,
@@ -75,6 +77,7 @@ function buildEvals(san: string[], W: number[], opts: BuildOpts): MoveEval[] {
       move_san: moveSan,
       side,
       eval_white: before,
+      eval_white_after: after,
       cp_loss: cpLoss,
       phase: phaseOf(i, opts.openingEnd, opts.endgameStart),
       accuracy: moveAccuracy(s, before, after),
@@ -790,3 +793,26 @@ export const mockPuzzles: Puzzle[] = [
     themes: ["fork"],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Interactive engine eval (mock) — deterministic from material + fen hash
+// ---------------------------------------------------------------------------
+
+const PIECE_CP: Record<string, number> = { p: 100, n: 300, b: 300, r: 500, q: 900, k: 0 };
+
+/** Stand-in for the Stockfish eval endpoint: material balance + tiny jitter. */
+export function mockEngineEval(fen: string): EngineEval {
+  const chess = new Chess(fen);
+  let score = 0;
+  for (const row of chess.board()) {
+    for (const sq of row) {
+      if (sq) score += (sq.color === "w" ? 1 : -1) * PIECE_CP[sq.type];
+    }
+  }
+  let h = 2166136261;
+  for (const ch of fen) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const jitter = ((h % 11) - 5) * 10;
+  let evalWhite = score + jitter;
+  if (chess.isCheckmate()) evalWhite = chess.turn() === "w" ? -9990 : 9990;
+  return { fen, eval_white: evalWhite, best_uci: null };
+}

@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "./client";
 import type {
   Dashboard,
+  EngineEval,
   Game,
   GameDetail,
   GameSource,
@@ -25,6 +26,7 @@ export const qk = {
   trainProgress: ["trainProgress"] as const,
   weaknesses: ["weaknesses"] as const,
   weaknessMoments: (tag: string) => ["weaknessMoments", tag] as const,
+  engineEval: (fen: string) => ["engineEval", fen] as const,
 };
 
 export interface GamesParams {
@@ -244,6 +246,23 @@ export function useTrainProgress() {
   return useQuery({
     queryKey: qk.trainProgress,
     queryFn: () => api.get<ProgressRow[]>("/api/train/progress"),
+    retry: false,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Engine (board explorer)
+// ---------------------------------------------------------------------------
+
+/** Live evaluation of one position. `null` fen keeps the query idle. */
+export function useEngineEval(fen: string | null) {
+  return useQuery({
+    queryKey: qk.engineEval(fen ?? ""),
+    queryFn: () => api.get<EngineEval>(`/api/engine/eval?fen=${encodeURIComponent(fen ?? "")}`),
+    enabled: Boolean(fen),
+    // A position's verdict never changes — cache it for the session.
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
     retry: false,
   });
 }

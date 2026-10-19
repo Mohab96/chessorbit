@@ -8,7 +8,9 @@ import type { Square } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Puzzle } from "../api/types";
+import { useEngineEval } from "../api/hooks";
 import { BoardView } from "./BoardView";
+import { EvalBar } from "./EvalBar";
 import { ConceptPillRow } from "./ConceptPill";
 import { conceptOneLiner, prettyTag } from "../lib/concepts";
 
@@ -53,6 +55,9 @@ export function PuzzleBoard({
     (phase === "playing" || phase === "solution") &&
     idx < len &&
     puzzle.user_moves.includes(idx);
+
+  // The eval bar judges the live position: the puzzle's swing as it is played.
+  const engineEval = useEngineEval(fen);
 
   const flashFor = useCallback((kind: "green" | "red") => {
     setFlash({ kind, key: Date.now() });
@@ -223,26 +228,35 @@ export function PuzzleBoard({
         <ConceptPillRow tags={puzzle.themes.slice(0, 2)} onTagClick={onTrainConcept} />
       </div>
 
-      <div className="relative mx-auto w-full max-w-[560px]">
-        <BoardView
-          fen={fen}
-          orientation={sideToMove === "w" ? "white" : "black"}
-          interactive={userToMove}
-          arrows={arrows}
-          highlightSquares={highlightSquares}
-          onMove={tryUserMove}
-          onSquareClick={handleSquareClick}
-          maxWidth={560}
-        />
-        {flash && (
-          <div
-            key={flash.key}
-            aria-hidden
-            className={`pointer-events-none absolute inset-0 rounded-[10px] ${
-              flash.kind === "green" ? "bg-emerald-400 animate-flash-green" : "bg-red-500 animate-flash-red"
-            }`}
+      <div className="mx-auto w-full max-w-[584px]">
+        <div className="flex items-stretch gap-2">
+          <EvalBar
+            evalWhite={engineEval.data?.eval_white ?? null}
+            orientation={sideToMove === "w" ? "white" : "black"}
+            className="w-4 shrink-0"
           />
-        )}
+          <div className="relative min-w-0 flex-1">
+            <BoardView
+              fen={fen}
+              orientation={sideToMove === "w" ? "white" : "black"}
+              interactive={userToMove}
+              arrows={arrows}
+              highlightSquares={highlightSquares}
+              onMove={tryUserMove}
+              onSquareClick={handleSquareClick}
+              maxWidth={560}
+            />
+            {flash && (
+              <div
+                key={flash.key}
+                aria-hidden
+                className={`pointer-events-none absolute inset-0 rounded-[10px] ${
+                  flash.kind === "green" ? "bg-emerald-400 animate-flash-green" : "bg-red-500 animate-flash-red"
+                }`}
+              />
+            )}
+          </div>
+        </div>
       </div>
 
       {wrong >= 2 && !solved && !failed && (

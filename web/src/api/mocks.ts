@@ -7,6 +7,7 @@ import {
   MOCK_USER,
   getMockDetail,
   mockDashboard,
+  mockEngineEval,
   mockGames,
   mockMomentCounts,
   mockMomentPuzzles,
@@ -197,6 +198,17 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     currentUser = null;
     games = [];
     return { deleted: true } as T;
+  }
+
+  // ---- engine ------------------------------------------------------------
+  if (p === "/api/engine/eval" && method === "GET") {
+    requireUser();
+    const fen = url.searchParams.get("fen") ?? "";
+    try {
+      return mockEngineEval(fen) as T;
+    } catch {
+      throw new ApiError(400, "invalid fen");
+    }
   }
 
   // ---- games ------------------------------------------------------------

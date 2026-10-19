@@ -10,11 +10,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Moment } from "../api/types";
 import { useGame } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
-import { BoardView } from "../components/BoardView";
+import { BoardView, type BoardBadge } from "../components/BoardView";
+import { EvalBar } from "../components/EvalBar";
 import { ConceptPillRow } from "../components/ConceptPill";
 import { MoveProse, MoveText } from "../components/MoveText";
 import { EmptyState, ErrorNotice, LoadingBlock, Spinner } from "../components/ui";
-import { parseUci, positionForCursor, replayGame } from "../lib/chess";
+import { parseUci, positionEvalWhite, positionForCursor, replayGame } from "../lib/chess";
+import { useBoardInput } from "../lib/boardInput";
+import { lastMoveCpLoss, useExploration } from "../lib/exploration";
+import { classifyCpLoss } from "../lib/moveQuality";
 import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
 import { formatClock, resultLabel } from "../lib/format";
 import type { MoveRef } from "../lib/moveRefs";
@@ -46,6 +50,41 @@ export function DocumentaryPage() {
   const moveByPly = useMemo(() => new Map(replay.moves.map((m) => [m.ply, m])), [replay]);
   const activeMoment = pausedAtMoment;
 
+  // Live line explorer: any legal move on the board branches off the game
+  // (picking a piece pauses playback first, see onSelect below).
+  const explore = useExploration();
+  const exploreLine = explore.line;
+  const stopExplore = explore.stop;
+  const popExplore = explore.pop;
+
+  // While a line is being explored, card previews stay out of the board's way.
+  const effectivePreview = exploreLine ? null : preview;
+  const boardCursor = effectivePreview ? Math.min(effectivePreview.ply, lastCursor) : cursor;
+  const gameFen = positionForCursor(replay.fens, boardCursor);
+  const displayedFen = explore.currentFen ?? gameFen;
+  const canExplore = game.data?.game.analysis_status === "done" && evals.length > 0;
+
+  const handlePlay = (from: string, to: string, promotion?: string): boolean => {
+    if (!canExplore) return false;
+    setPlaying(false);
+    setPreview(null);
+    return explore.play({
+      basePly: boardCursor,
+      baseFen: gameFen,
+      baseEvalWhite: positionEvalWhite(evals, boardCursor) ?? 0,
+      from,
+      to,
+      promotion,
+    });
+  };
+
+  const boardInput = useBoardInput({
+    fen: displayedFen,
+    interactive: canExplore,
+    onPlay: handlePlay,
+    onSelect: () => setPlaying(false),
+  });
+
   const beats = useMemo(
     () => buildStoryBeats(game.data?.narrative?.text, evals, moments),
     [game.data?.narrative?.text, evals, moments],
@@ -74,22 +113,24 @@ export function DocumentaryPage() {
   const seekTo = useCallback(
     (ply: number) => {
       const target = Math.max(0, Math.min(ply, lastCursor));
+      stopExplore();
       setPreview(null);
       setEnded(false);
       setPausedAtMoment(moments.find((m) => m.ply === target) ?? null);
       setCursor(target);
     },
-    [lastCursor, moments],
+    [lastCursor, moments, stopExplore],
   );
 
   const continuePlayback = useCallback(() => {
+    stopExplore();
     if (pausedAtMoment) acknowledgedRef.current.add(pausedAtMoment.ply);
     setPausedAtMoment(null);
     setEnded(false);
     setPlaying(true);
     // Play the acknowledged moment's move right away for momentum.
     setCursor((c) => Math.min(lastCursor, c + 1));
-  }, [pausedAtMoment, lastCursor]);
+  }, [pausedAtMoment, lastCursor, stopExplore]);
 
   // ---- playback loop ------------------------------------------------------
   useEffect(() => {
@@ -133,17 +174,25 @@ export function DocumentaryPage() {
         if (pausedAtMoment) {
           continuePlayback();
         } else {
+          stopExplore();
           setPlaying((p) => !p);
         }
       } else if (e.key === "ArrowRight") {
+        if (exploreLine) return;
         seekTo(cursor + 1);
       } else if (e.key === "ArrowLeft") {
+        if (exploreLine) {
+          popExplore();
+          return;
+        }
         seekTo(cursor - 1);
+      } else if (e.key === "Escape") {
+        stopExplore();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [continuePlayback, cursor, pausedAtMoment, seekTo]);
+  }, [continuePlayback, cursor, pausedAtMoment, seekTo, exploreLine, stopExplore, popExplore]);
 
   const skipToNextMoment = () => {
     const next = moments
@@ -151,6 +200,7 @@ export function DocumentaryPage() {
       .filter((p) => p > cursor || p === cursor)
       .sort((a, b) => a - b)[0];
     if (next === undefined) {
+      stopExplore();
       setPreview(null);
       setPausedAtMoment(null);
       setEnded(false);
@@ -162,6 +212,7 @@ export function DocumentaryPage() {
 
   /** Jump to a story card (progress rail / passed chips). */
   const jumpToBeat = (b: StoryBeat) => {
+    stopExplore();
     setPreview(null);
     setEnded(false);
     if (b.kind === "moment" && b.moment) {
@@ -175,6 +226,7 @@ export function DocumentaryPage() {
 
   /** Click on a move mention inside a card: jump there (moments pause). */
   const jumpToMoveRef = (ref: MoveRef) => {
+    stopExplore();
     setPreview(null);
     setEnded(false);
     if (ref.moment) {
@@ -225,10 +277,13 @@ export function DocumentaryPage() {
   const activeBeat = beats[activeIdx] ?? beats[0];
   const passedBeats = beats.slice(0, activeIdx);
 
-  // The board follows a hover/focus preview while the reader explores a card.
-  const boardCursor = preview ? Math.min(preview.ply, lastCursor) : cursor;
+  const exploredLast =
+    exploreLine && exploreLine.moves.length > 0
+      ? exploreLine.moves[exploreLine.moves.length - 1]
+      : null;
 
-  // Board highlighting: before a moment's move -> best-move arrow + squares.
+  // Board highlighting: before a moment's move -> best-move arrow + squares;
+  // while exploring -> the last played move of the reader's own line.
   const highlightSquares: Record<string, string> = {};
   const arrows: { from: string; to: string; color?: string }[] = [];
   const showMomentVisual = (m: Moment, animate: boolean) => {
@@ -247,10 +302,13 @@ export function DocumentaryPage() {
     }
   };
 
-  if (preview?.moment) {
-    showMomentVisual(preview.moment, false);
-  } else if (preview) {
-    const mv = moveByPly.get(preview.ply);
+  if (exploredLast) {
+    highlightSquares[exploredLast.from] = "rgba(167,139,250,0.35)";
+    highlightSquares[exploredLast.to] = "rgba(167,139,250,0.5)";
+  } else if (effectivePreview?.moment) {
+    showMomentVisual(effectivePreview.moment, false);
+  } else if (effectivePreview) {
+    const mv = moveByPly.get(effectivePreview.ply);
     if (mv) {
       arrows.push({ from: mv.from, to: mv.to, color: "#38bdf8" });
       highlightSquares[mv.from] = "rgba(56,189,248,0.35)";
@@ -259,6 +317,33 @@ export function DocumentaryPage() {
   } else if (activeMoment) {
     showMomentVisual(activeMoment, true);
   }
+
+  // The move-quality badge rides on the piece that just moved (??/?/?! /✓/★) —
+  // it appears the moment a move plays, and while a moment card is paused.
+  const badges: Record<string, BoardBadge> = {};
+  const addBadge = (ply: number, cpLoss: number | null | undefined) => {
+    const mv = moveByPly.get(ply);
+    const quality = classifyCpLoss(cpLoss);
+    if (mv && quality) badges[mv.to] = { glyph: quality.glyph, className: quality.className };
+  };
+  if (exploredLast) {
+    const quality = classifyCpLoss(lastMoveCpLoss(exploreLine));
+    if (quality) badges[exploredLast.to] = { glyph: quality.glyph, className: quality.className };
+  } else if (effectivePreview?.moment) {
+    addBadge(effectivePreview.moment.ply, effectivePreview.moment.cp_loss);
+  } else if (activeMoment) {
+    addBadge(activeMoment.ply, activeMoment.cp_loss);
+  } else if (cursor > 0) {
+    addBadge(cursor - 1, evals[cursor - 1]?.cp_loss);
+  }
+
+  // The bar shows the stored mainline verdict, or the live engine's while the
+  // reader explores a line of their own.
+  const displayedEvalWhite = exploreLine
+    ? exploredLast
+      ? exploredLast.evalWhiteAfter
+      : exploreLine.baseEvalWhite
+    : positionEvalWhite(evals, boardCursor);
 
   const snippetOf = (b: StoryBeat): string => {
     if (b.kind === "moment") return b.moment?.title ?? "";
@@ -422,18 +507,52 @@ export function DocumentaryPage() {
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 lg:flex-row lg:items-stretch">
         {/* Board column */}
         <div className="flex min-w-0 flex-col items-center gap-2 lg:flex-1 lg:justify-center">
-          <div className="w-full max-w-[640px]">
-            <BoardView
-              fen={positionForCursor(replay.fens, boardCursor)}
-              orientation={userColor}
-              interactive={false}
-              arrows={arrows}
-              highlightSquares={highlightSquares}
-              maxWidth={620}
-            />
+          <div className="w-full max-w-[664px]">
+            <div className="flex items-stretch gap-2">
+              <EvalBar
+                evalWhite={displayedEvalWhite}
+                orientation={userColor}
+                className="w-4 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <BoardView
+                  fen={displayedFen}
+                  orientation={userColor}
+                  interactive={canExplore}
+                  arrows={arrows}
+                  highlightSquares={{ ...highlightSquares, ...boardInput.highlights }}
+                  badges={badges}
+                  onMove={handlePlay}
+                  onSquareClick={boardInput.onSquareClick}
+                  maxWidth={620}
+                />
+              </div>
+            </div>
           </div>
-          {preview && preview.moment ? (
-            <div className="w-full max-w-[640px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+          {exploreLine ? (
+            <div className="flex w-full max-w-[664px] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100">
+              <span className="font-semibold">Exploring a new line</span>
+              <span className="min-w-0 truncate font-mono text-violet-200/90">
+                {exploreLine.moves.map((m) => m.san).join(" ")}
+              </span>
+              {exploredLast && exploredLast.evalWhiteAfter == null && !explore.evalFailed && (
+                <span className="text-xs text-violet-300/80">evaluating…</span>
+              )}
+              {explore.evalFailed && (
+                <span className="text-xs text-amber-300">
+                  engine unavailable — this position stays unscored
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"
+                onClick={stopExplore}
+              >
+                ← Back to game (Esc)
+              </button>
+            </div>
+          ) : preview && preview.moment ? (
+            <div className="w-full max-w-[664px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
               Critical moment, move {preview.moment.move_number}: you played{" "}
               <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> —
               best was{" "}
@@ -441,14 +560,14 @@ export function DocumentaryPage() {
               (green arrow).
             </div>
           ) : preview ? (
-            <div className="flex w-full max-w-[640px] flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+            <div className="flex w-full max-w-[664px] flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
               <span className="font-mono font-semibold">{preview.san}</span>
               <span className="text-sky-200/80">
                 move {preview.moveNumber} — click the move in the card to jump here
               </span>
             </div>
           ) : activeMoment ? (
-            <div className="w-full max-w-[640px] rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
+            <div className="w-full max-w-[664px] rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
               Move {activeMoment.move_number}: you played{" "}
               <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
               was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
@@ -572,6 +691,7 @@ export function DocumentaryPage() {
                   className="btn btn-secondary"
                   onClick={() => {
                     acknowledgedRef.current.clear();
+                    stopExplore();
                     setPreview(null);
                     setCursor(0);
                     setEnded(false);
@@ -613,6 +733,7 @@ export function DocumentaryPage() {
               aria-label={pausedAtMoment ? "Continue playback" : playing ? "Pause" : "Play"}
               className="btn btn-secondary min-h-11 w-14 p-0 text-lg"
               onClick={() => {
+                stopExplore();
                 setEnded(false);
                 if (pausedAtMoment) {
                   continuePlayback();

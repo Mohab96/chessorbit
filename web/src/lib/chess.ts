@@ -109,6 +109,41 @@ export function positionForCursor(fens: string[], cursor: number): string {
   return fens[idx];
 }
 
+/** Win probability for White (0–100), logistic over centipawns — the curve
+ *  lichess uses, so a +1 bar reads as a real advantage rather than a sliver. */
+export function whiteWinPercent(evalWhite: number): number {
+  if (evalWhite >= 9900) return 100;
+  if (evalWhite <= -9900) return 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * evalWhite)) - 1);
+}
+
+/** White-POV eval of the position after `ply` moves (0 = start position). */
+export function positionEvalWhite(evals: MoveEval[], ply: number): number | null {
+  if (evals.length === 0) return null;
+  if (ply <= 0) return evals[0].eval_white;
+  const idx = Math.min(ply, evals.length) - 1;
+  const prev = evals[idx];
+  return prev.eval_white_after ?? (ply < evals.length ? evals[ply].eval_white : prev.eval_white);
+}
+
+/** Centipawn loss for a mover from White-POV evals before/after the move.
+ *  Same semantics (and cap) as the backend's CpLoss. */
+export function cpLossBetween(
+  evalBeforeWhite: number | null,
+  evalAfterWhite: number | null,
+  moverIsWhite: boolean,
+): number | null {
+  if (evalBeforeWhite == null || evalAfterWhite == null) return null;
+  const sign = moverIsWhite ? 1 : -1;
+  const loss = Math.round(sign * (evalBeforeWhite - evalAfterWhite));
+  return Math.max(0, Math.min(1000, loss));
+}
+
+/** The colour that moves at a given ply (ply 0 = White's first move). */
+export function moverOfPly(ply: number): PlayerColor {
+  return ply % 2 === 0 ? "white" : "black";
+}
+
 /** 1.2s per move documentary estimate, in minutes (for the preview button). */
 export function documentaryMinutes(evals: MoveEval[], moments: number): number {
   const seconds = evals.length * 1.2 + moments * 12;

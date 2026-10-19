@@ -54,10 +54,20 @@ export interface MoveEval {
   side: PlayerColor;
   /** centipawns, White POV (mate encoded as ±(10000 - 10N)) */
   eval_white: number;
+  /** White-POV eval of the position AFTER this move (same encoding) */
+  eval_white_after?: number;
   cp_loss: number;
   phase: Phase;
   accuracy: number | null;
   clock_seconds?: number | null;
+}
+
+/** `GET /api/engine/eval?fen=…` — one live Stockfish verdict for the board
+ *  explorer (same encoding as move evals). */
+export interface EngineEval {
+  fen: string;
+  eval_white: number;
+  best_uci: string | null;
 }
 
 export interface Moment {

@@ -3,7 +3,7 @@
  * (no backend, no network). Also covers the documentary state machine.
  */
 import { describe, expect, it } from "vitest";
-import { render, screen, act, fireEvent } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "../src/App";
@@ -131,6 +131,44 @@ describe("pages render offline with mock data", () => {
     expect((await screen.findAllByText(/Move 12: you played/)).length).toBeGreaterThan(1);
   });
 
+  it("game review paints the eval bar and the blunder badge on the moved piece", async () => {
+    renderApp("/games/g1?ply=24");
+    expect(await screen.findByText(/bob vs You/)).toBeTruthy();
+    // Vertical eval bar beside the board, labelled from the user's (Black) side.
+    expect(await screen.findByRole("meter", { name: "Evaluation" })).toBeTruthy();
+    expect(screen.getByTestId("eval-bar-label").textContent).toBe("-7.0");
+    // Move 12 ...Rd8 (ply 23, 380 cp lost) is a blunder: ?? rides on d8.
+    const badge = await screen.findByTestId("badge-d8");
+    expect(badge.textContent).toBe("??");
+  });
+
+  it("the board accepts moves and explores a new line with live engine evals", async () => {
+    const { container } = renderApp("/games/g1");
+    expect(await screen.findByText(/bob vs You/)).toBeTruthy();
+    const square = (name: string) => {
+      const el = container.querySelector(`[data-square="${name}"]`);
+      if (!el) throw new Error(`square ${name} not rendered`);
+      return el as HTMLElement;
+    };
+
+    // Play 1.e4 — a line of our own, branched from the start position.
+    fireEvent.click(square("e2"));
+    fireEvent.click(square("e4"));
+    expect(await screen.findByText("Exploring a new line")).toBeTruthy();
+
+    // The explored move gets a live engine verdict stamped on its square.
+    const badge = await screen.findByTestId("badge-e4", {}, { timeout: 3000 });
+    expect(["★", "✓", "?!", "?", "??"]).toContain(badge.textContent);
+    await waitFor(() => expect(screen.getByTestId("eval-bar-label").textContent).not.toBe("…"), {
+      timeout: 3000,
+    });
+
+    // Back to the game drops the line and its annotations.
+    fireEvent.click(screen.getByRole("button", { name: /Back to game/ }));
+    await waitFor(() => expect(screen.queryByText("Exploring a new line")).toBeNull());
+    expect(screen.queryByTestId("badge-e4")).toBeNull();
+  });
+
   it("pending game shows the analyzing state", async () => {
     renderApp("/games/g5");
     expect(await screen.findByText(/Analyzing…/)).toBeTruthy();
@@ -150,6 +188,10 @@ describe("pages render offline with mock data", () => {
     // the user has moments for this concept, so the source switch is offered
     expect(await screen.findByRole("button", { name: "Your moments (5)" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Lichess database" })).toBeTruthy();
+    // every board carries the eval bar — the puzzle gets a live score too
+    await waitFor(() => expect(screen.getByTestId("eval-bar-label").textContent).not.toBe("…"), {
+      timeout: 3000,
+    });
   });
 
   it("train page can draw from the user's own moments", async () => {
@@ -176,6 +218,8 @@ describe("documentary playback", () => {
   it("pauses at a critical moment when playback reaches it, and Continue resumes", async () => {
     renderApp("/games/g1/documentary");
     expect(await screen.findByText("Documentary mode")).toBeTruthy();
+    // the eval bar is part of every board surface, documentary included
+    expect(await screen.findByRole("meter", { name: "Evaluation" })).toBeTruthy();
 
     // Scrub to just before 9...b5 (ply 17) — the first critical moment.
     const scrubber = await screen.findByLabelText("Documentary progress");
@@ -188,6 +232,9 @@ describe("documentary playback", () => {
     expect(screen.getByRole("button", { name: "Train this" })).toBeTruthy();
     // the moment explanation mentions the best move (arrow target)
     expect(screen.getAllByText(/Be7/).length).toBeGreaterThan(0);
+    // ...and the mistake badge rides on the piece that moved (9...b5, 160 cp)
+    const badge = await screen.findByTestId("badge-b5");
+    expect(badge.textContent).toBe("?");
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));

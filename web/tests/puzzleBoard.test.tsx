@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PuzzleBoard } from "../src/components/PuzzleBoard";
 import type { Puzzle } from "../src/api/types";
 
@@ -26,10 +27,15 @@ function makePuzzle(overrides: Partial<Puzzle> = {}): Puzzle {
 
 function renderBoard(puzzle: Puzzle) {
   const onResult = vi.fn();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
   const utils = render(
-    <MemoryRouter>
-      <PuzzleBoard puzzle={puzzle} onResult={onResult} />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <PuzzleBoard puzzle={puzzle} onResult={onResult} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
   const square = (name: string): HTMLElement => {
     const el = utils.container.querySelector(`[data-square="${name}"]`);

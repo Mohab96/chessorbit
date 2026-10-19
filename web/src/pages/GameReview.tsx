@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
-import { BoardView } from "../components/BoardView";
+import { BoardView, type BoardBadge } from "../components/BoardView";
+import { EvalBar } from "../components/EvalBar";
 import { EvalCurve } from "../components/EvalCurve";
 import { MomentCard } from "../components/MomentCard";
 import { MoveText } from "../components/MoveText";
@@ -18,7 +19,10 @@ import {
   Spinner,
 } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { documentaryMinutes, parseUci, positionForCursor, replayGame, scoreLabel } from "../lib/chess";
+import { documentaryMinutes, parseUci, positionEvalWhite, positionForCursor, replayGame, scoreLabel } from "../lib/chess";
+import { useBoardInput } from "../lib/boardInput";
+import { lastMoveCpLoss, useExploration } from "../lib/exploration";
+import { classifyCpLoss } from "../lib/moveQuality";
 import type { MoveRef } from "../lib/moveRefs";
 import { formatClock, formatDate, resultBadgeClass, resultLabel, timeClassLabel } from "../lib/format";
 
@@ -79,6 +83,14 @@ export function GameReviewPage() {
   const replay = useMemo(() => replayGame(evals), [evals]);
   const moveByPly = useMemo(() => new Map(replay.moves.map((m) => [m.ply, m])), [replay]);
 
+  // Live line explorer: any legal move on the board branches off the game.
+  const explore = useExploration();
+  const exploreLine = explore.line;
+  const stopExplore = explore.stop;
+  const popExplore = explore.pop;
+
+  const lastCursor = Math.max(0, replay.fens.length - 1);
+
   // Keep the cursor inside the replayed range when data arrives/changes.
   useEffect(() => {
     setCursor((c) => Math.min(c, Math.max(0, replay.fens.length - 1)));
@@ -89,8 +101,9 @@ export function GameReviewPage() {
   useEffect(() => {
     if (deepLinkPly == null) return;
     setPreview(null);
+    stopExplore();
     setCursor(Math.max(0, Math.min(deepLinkPly, Math.max(0, replay.fens.length - 1))));
-  }, [deepLinkPly, replay.fens.length]);
+  }, [deepLinkPly, replay.fens.length, stopExplore]);
 
   // And scroll the matching moment card into view once the page has data.
   useEffect(() => {
@@ -98,24 +111,64 @@ export function GameReviewPage() {
     document.getElementById(`moment-${deepLinkPly}`)?.scrollIntoView?.({ block: "center" });
   }, [deepLinkPly, game.data]);
 
-  // Keyboard stepping (spec §5.3): ← / →.
+  // Keyboard stepping (spec §5.3): ← / →. While exploring, ← walks back
+  // through the explored line, Esc returns to the game.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
+        if (exploreLine) {
+          popExplore();
+          return;
+        }
         setPreview(null);
         setCursor((c) => Math.max(0, c - 1));
       } else if (e.key === "ArrowRight") {
+        if (exploreLine) return;
         e.preventDefault();
         setPreview(null);
-        setCursor((c) => Math.min(replay.fens.length - 1, c + 1));
+        setCursor((c) => Math.min(lastCursor, c + 1));
+      } else if (e.key === "Escape") {
+        stopExplore();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [replay.fens.length]);
+  }, [lastCursor, exploreLine, popExplore, stopExplore]);
+
+  // While a line is being explored, text previews stay out of the board's way.
+  const effectivePreview = exploreLine ? null : preview;
+  const boardCursor = effectivePreview
+    ? Math.min(
+        effectivePreview.kind === "moment" ? effectivePreview.moment.ply : effectivePreview.ref.ply,
+        lastCursor,
+      )
+    : cursor;
+  const gameFen = positionForCursor(replay.fens, boardCursor);
+  const displayedFen = explore.currentFen ?? gameFen;
+  const canExplore = game.data?.game.analysis_status === "done" && evals.length > 0;
+
+  const handlePlay = (from: string, to: string, promotion?: string): boolean => {
+    if (!canExplore) return false;
+    setPreview(null);
+    return explore.play({
+      basePly: boardCursor,
+      baseFen: gameFen,
+      baseEvalWhite: positionEvalWhite(evals, boardCursor) ?? 0,
+      from,
+      to,
+      promotion,
+    });
+  };
+
+  const boardInput = useBoardInput({
+    fen: displayedFen,
+    interactive: canExplore,
+    onPlay: handlePlay,
+    onSelect: () => setPreview(null),
+  });
 
   if (game.isLoading) return <LoadingBlock label="Loading game…" />;
 
@@ -149,14 +202,10 @@ export function GameReviewPage() {
   const playerLabel = `You${myName ? ` (${myName})` : ""}`;
 
   const busy = status === "pending" || status === "running";
-  const lastCursor = Math.max(0, replay.fens.length - 1);
 
   // Moment about to be played at this cursor (position BEFORE the move):
   const activeMoment = moments.find((m) => m.ply === cursor);
   const playedMoment = moments.find((m) => m.ply === cursor - 1);
-
-  // The board follows a hover/focus preview while the reader explores the text.
-  const boardCursor = preview ? Math.min(preview.kind === "moment" ? preview.moment.ply : preview.ref.ply, lastCursor) : cursor;
 
   const highlightSquares: Record<string, string> = {};
   const arrows: { from: string; to: string; color?: string }[] = [];
@@ -174,10 +223,18 @@ export function GameReviewPage() {
     }
   };
 
-  if (preview?.kind === "moment") {
-    showMomentVisual(preview.moment);
-  } else if (preview?.kind === "move") {
-    const mv = moveByPly.get(preview.ref.ply);
+  const exploredLast =
+    exploreLine && exploreLine.moves.length > 0
+      ? exploreLine.moves[exploreLine.moves.length - 1]
+      : null;
+
+  if (exploredLast) {
+    highlightSquares[exploredLast.from] = "rgba(167,139,250,0.35)";
+    highlightSquares[exploredLast.to] = "rgba(167,139,250,0.5)";
+  } else if (effectivePreview?.kind === "moment") {
+    showMomentVisual(effectivePreview.moment);
+  } else if (effectivePreview?.kind === "move") {
+    const mv = moveByPly.get(effectivePreview.ref.ply);
     if (mv) {
       arrows.push({ from: mv.from, to: mv.to, color: "#38bdf8" });
       highlightSquares[mv.from] = "rgba(56,189,248,0.35)";
@@ -192,6 +249,45 @@ export function GameReviewPage() {
       highlightSquares[played.to] = "rgba(239,68,68,0.45)";
     }
   }
+
+  // The move-quality badge rides on the piece that just moved (or the one a
+  // previewed moment is about to judge): ?? blunder, ? mistake, ?! inaccuracy,
+  // ★ best, ✓ good.
+  const badges: Record<string, BoardBadge> = {};
+  const addBadge = (ply: number, cpLoss: number | null | undefined) => {
+    const mv = moveByPly.get(ply);
+    const quality = classifyCpLoss(cpLoss);
+    if (mv && quality) badges[mv.to] = { glyph: quality.glyph, className: quality.className };
+  };
+  if (exploredLast) {
+    const quality = classifyCpLoss(lastMoveCpLoss(exploreLine));
+    if (quality) badges[exploredLast.to] = { glyph: quality.glyph, className: quality.className };
+  } else if (effectivePreview?.kind === "moment") {
+    addBadge(
+      effectivePreview.moment.ply,
+      evals[effectivePreview.moment.ply]?.cp_loss ?? effectivePreview.moment.cp_loss,
+    );
+  } else if (effectivePreview?.kind === "move") {
+    addBadge(effectivePreview.ref.ply, evals[effectivePreview.ref.ply]?.cp_loss);
+  } else if (activeMoment) {
+    addBadge(activeMoment.ply, activeMoment.cp_loss);
+  } else if (cursor > 0) {
+    addBadge(cursor - 1, evals[cursor - 1]?.cp_loss);
+  }
+
+  // The bar shows the stored mainline verdict, or the live engine's while the
+  // reader explores a line of their own.
+  const displayedEvalWhite = exploreLine
+    ? exploredLast
+      ? exploredLast.evalWhiteAfter
+      : exploreLine.baseEvalWhite
+    : positionEvalWhite(evals, boardCursor);
+
+  const goTo = (ply: number) => {
+    setPreview(null);
+    stopExplore();
+    setCursor(Math.max(0, Math.min(ply, lastCursor)));
+  };
 
   const displayMoments = [...moments]
     .sort((a, b) => b.cp_loss - a.cp_loss)
@@ -224,10 +320,9 @@ export function GameReviewPage() {
   const paragraphs = (detail.narrative?.text ?? "").split(/\n{2,}/).filter(Boolean);
 
   const jumpTo = (ref: MoveRef) => {
-    setPreview(null);
     // A decisive moment: land on the position before it so the arrows show.
     // A plain move: step past it, the natural "after this move" view.
-    setCursor(ref.moment ? ref.ply : Math.min(lastCursor, ref.ply + 1));
+    goTo(ref.moment ? ref.ply : ref.ply + 1);
   };
 
   const handleRegenerate = () => {
@@ -343,37 +438,77 @@ export function GameReviewPage() {
         {/* Board column — sticky while reading the report */}
         <div className="lg:sticky lg:top-16 lg:self-start">
           <div className="sticky top-12 z-20 -mx-4 bg-slate-950/95 px-4 pt-2 pb-2 lg:static lg:mx-0 lg:bg-transparent lg:p-0">
-            <div className="mx-auto w-full max-w-[620px]">
-              <BoardView
-                fen={positionForCursor(replay.fens, boardCursor)}
-                orientation={userColor ?? "white"}
-                interactive={false}
-                arrows={arrows}
-                highlightSquares={highlightSquares}
-                maxWidth={620}
-              />
-              {preview?.kind === "move" && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
-                  <span className="font-mono font-semibold">{preview.ref.san}</span>
-                  <span className="text-sky-200/80">
-                    move {preview.ref.moveNumber} — click the move in the text to jump here
+            <div className="mx-auto w-full max-w-[644px]">
+              <div className="flex items-stretch gap-2">
+                {evals.length > 0 && (
+                  <EvalBar
+                    evalWhite={displayedEvalWhite}
+                    orientation={userColor ?? "white"}
+                    className="w-4 shrink-0"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <BoardView
+                    fen={displayedFen}
+                    orientation={userColor ?? "white"}
+                    interactive={canExplore}
+                    arrows={arrows}
+                    highlightSquares={{ ...highlightSquares, ...boardInput.highlights }}
+                    badges={badges}
+                    onMove={handlePlay}
+                    onSquareClick={boardInput.onSquareClick}
+                    maxWidth={620}
+                  />
+                </div>
+              </div>
+              {exploreLine ? (
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100">
+                  <span className="font-semibold">Exploring a new line</span>
+                  <span className="min-w-0 truncate font-mono text-violet-200/90">
+                    {exploreLine.moves.map((m) => m.san).join(" ")}
                   </span>
+                  {exploredLast && exploredLast.evalWhiteAfter == null && !explore.evalFailed && (
+                    <span className="text-xs text-violet-300/80">evaluating…</span>
+                  )}
+                  {explore.evalFailed && (
+                    <span className="text-xs text-amber-300">
+                      engine unavailable — this position stays unscored
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"
+                    onClick={stopExplore}
+                  >
+                    ← Back to game (Esc)
+                  </button>
                 </div>
-              )}
-              {preview?.kind === "moment" && (
-                <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-                  Critical moment, move {preview.moment.move_number}: you played{" "}
-                  <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> — best was{" "}
-                  <span className="font-mono font-semibold">{preview.moment.best_move_san}</span> (green arrow).
-                </div>
-              )}
-              {!preview && activeMoment && (
-                <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
-                  Move {activeMoment.move_number}: you played{" "}
-                  <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
-                  was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
-                  (green arrow).
-                </div>
+              ) : (
+                <>
+                  {effectivePreview?.kind === "move" && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+                      <span className="font-mono font-semibold">{effectivePreview.ref.san}</span>
+                      <span className="text-sky-200/80">
+                        move {effectivePreview.ref.moveNumber} — click the move in the text to jump here
+                      </span>
+                    </div>
+                  )}
+                  {effectivePreview?.kind === "moment" && (
+                    <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                      Critical moment, move {effectivePreview.moment.move_number}: you played{" "}
+                      <span className="font-mono font-semibold">{effectivePreview.moment.played_move_san}</span> — best was{" "}
+                      <span className="font-mono font-semibold">{effectivePreview.moment.best_move_san}</span> (green arrow).
+                    </div>
+                  )}
+                  {!effectivePreview && activeMoment && (
+                    <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
+                      Move {activeMoment.move_number}: you played{" "}
+                      <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
+                      was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
+                      (green arrow).
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -384,11 +519,8 @@ export function GameReviewPage() {
               type="button"
               aria-label="First position"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => {
-                setPreview(null);
-                setCursor(0);
-              }}
-              disabled={cursor === 0}
+              onClick={() => goTo(0)}
+              disabled={cursor === 0 && !exploreLine}
             >
               ⏮
             </button>
@@ -396,28 +528,23 @@ export function GameReviewPage() {
               type="button"
               aria-label="Previous move"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => {
-                setPreview(null);
-                setCursor((c) => Math.max(0, c - 1));
-              }}
-              disabled={cursor === 0}
+              onClick={() => (exploreLine ? popExplore() : goTo(cursor - 1))}
+              disabled={cursor === 0 && !exploreLine}
             >
               ◀
             </button>
             <span className="min-w-24 text-center text-sm font-medium text-slate-300 tabular-nums">
-              {cursor === 0
-                ? "Start position"
-                : `After ${replay.moves[cursor - 1]?.san ?? ""}`}{" "}
-              · {cursor}/{lastCursor}
+              {exploreLine
+                ? `Exploring · ${exploreLine.moves.length} move${exploreLine.moves.length === 1 ? "" : "s"}`
+                : `${
+                    cursor === 0 ? "Start position" : `After ${replay.moves[cursor - 1]?.san ?? ""}`
+                  } · ${cursor}/${lastCursor}`}
             </span>
             <button
               type="button"
               aria-label="Next move"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => {
-                setPreview(null);
-                setCursor((c) => Math.min(lastCursor, c + 1));
-              }}
+              onClick={() => goTo(cursor + 1)}
               disabled={cursor >= lastCursor}
             >
               ▶
@@ -426,10 +553,7 @@ export function GameReviewPage() {
               type="button"
               aria-label="Final position"
               className="btn btn-secondary min-h-11 w-12"
-              onClick={() => {
-                setPreview(null);
-                setCursor(lastCursor);
-              }}
+              onClick={() => goTo(lastCursor)}
               disabled={cursor >= lastCursor}
             >
               ⏭
@@ -445,10 +569,7 @@ export function GameReviewPage() {
               value={cursor}
               aria-label="Scrub through the game"
               className="h-11 w-full accent-emerald-500"
-              onChange={(e) => {
-                setPreview(null);
-                setCursor(Number(e.target.value));
-              }}
+              onChange={(e) => goTo(Number(e.target.value))}
             />
           </div>
 
@@ -472,10 +593,7 @@ export function GameReviewPage() {
                         {!isWhiteMove && <span className="w-6 shrink-0" />}
                         <button
                           type="button"
-                          onClick={() => {
-                            setPreview(null);
-                            setCursor(mv.ply + 1);
-                          }}
+                          onClick={() => goTo(mv.ply + 1)}
                           className={`flex min-h-8 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-sm font-medium ${
                             active
                               ? "bg-slate-700/80 text-emerald-200"
@@ -497,6 +615,12 @@ export function GameReviewPage() {
                 </ol>
               </div>
             </div>
+          )}
+
+          {canExplore && !exploreLine && (
+            <p className="mx-auto mt-1 w-full max-w-[620px] text-xs text-slate-500 italic">
+              Drag or click any piece to explore a different line — the engine scores each move live.
+            </p>
           )}
         </div>
 
@@ -592,10 +716,7 @@ export function GameReviewPage() {
                       <button
                         type="button"
                         title="Show this position on the board"
-                        onClick={() => {
-                          setPreview(null);
-                          setCursor(group.worst.ply);
-                        }}
+                        onClick={() => goTo(group.worst.ply)}
                         className="mt-1 block w-full rounded-lg px-1 py-0.5 text-left text-sm leading-relaxed text-slate-300 hover:bg-slate-800/70"
                       >
                         Move {group.worst.move_number}: you played{" "}
@@ -619,8 +740,7 @@ export function GameReviewPage() {
             <div className="flex items-center justify-between">
               <CardTitle>Eval curve</CardTitle>
               <span className="text-sm font-semibold text-slate-300 tabular-nums">
-                {cursor > 0 ? scoreLabel(evals[cursor - 1]?.eval_white ?? 0, userColor) : "0.0"}{" "}
-                (your view)
+                {scoreLabel(positionEvalWhite(evals, boardCursor) ?? 0, userColor)} (your view)
               </span>
             </div>
             <div className="mt-2">
@@ -629,10 +749,7 @@ export function GameReviewPage() {
                 moments={moments}
                 currentPly={cursor}
                 userColor={userColor}
-                onSeek={(ply) => {
-                  setPreview(null);
-                  setCursor(Math.max(0, Math.min(ply, lastCursor)));
-                }}
+                onSeek={goTo}
               />
             </div>
           </Card>
@@ -661,10 +778,7 @@ export function GameReviewPage() {
                       )
                     }
                     onSelectMove={jumpTo}
-                    onShowOnBoard={(moment) => {
-                      setPreview(null);
-                      setCursor(moment.ply);
-                    }}
+                    onShowOnBoard={(moment) => goTo(moment.ply)}
                     onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
                   />
                 </div>

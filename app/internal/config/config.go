@@ -31,6 +31,11 @@ type Config struct {
 	StockfishDepth    int
 	AnalysisMaxPlies  int // 0 = analyze entire game (prod). Dev can shorten.
 
+	// Interactive evaluation (the board explorer): a separate, small, shallow
+	// pool so user-driven position evals never queue behind deep analysis.
+	StockfishEvalDepth    int
+	StockfishEvalPoolSize int
+
 	CriticalCPThreshold int
 	TimePressureSeconds int
 	WeaknessWindowDays  int
@@ -56,6 +61,9 @@ func Load() *Config {
 		StockfishPoolSize: getenvInt("STOCKFISH_POOL_SIZE", 2),
 		StockfishDepth:    getenvInt("STOCKFISH_DEPTH", 18),
 		AnalysisMaxPlies:  getenvInt("ANALYSIS_MAX_PLIES", 0),
+
+		StockfishEvalDepth:    getenvInt("STOCKFISH_EVAL_DEPTH", 14),
+		StockfishEvalPoolSize: getenvInt("STOCKFISH_EVAL_POOL_SIZE", 1),
 
 		CriticalCPThreshold: getenvInt("CRITICAL_CP_THRESHOLD", 100),
 		TimePressureSeconds: getenvInt("TIME_PRESSURE_SECONDS", 180),

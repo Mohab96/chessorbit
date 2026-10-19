@@ -22,16 +22,19 @@ import (
 type Handler struct {
 	Store *store.Store
 	Cfg   *config.Config
+	// EnginePool serves user-driven evaluations (board explorer, eval bar);
+	// nil when Stockfish is not installed.
+	EnginePool *engine.Pool
 }
 
 // NewRouter wires every route. Auth-required routes sit behind the session
 // middleware; public ones are rate limited per IP.
-func NewRouter(cfg *config.Config, st *store.Store) http.Handler {
+func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
 	r.Use(middleware.Timeout(90 * time.Second))
 
-	h := &Handler{Store: st, Cfg: cfg}
+	h := &Handler{Store: st, Cfg: cfg, EnginePool: evalPool}
 	am := &auth.Middleware{Store: st, Secret: cfg.JWTSecret}
 
 	r.Get("/healthz", h.health)
@@ -67,6 +70,8 @@ func NewRouter(cfg *config.Config, st *store.Store) http.Handler {
 			r.Get("/train/queue", h.trainQueue)
 			r.Post("/train/attempt", h.trainAttempt)
 			r.Get("/train/progress", h.trainProgress)
+
+			r.Get("/engine/eval", h.engineEval)
 		})
 	})
 	return r
@@ -147,6 +152,9 @@ func (l *ipLimiter) Allow(key string) bool {
 var (
 	authLimiter   = newIPLimiter(20, 10)
 	importLimiter = newIPLimiter(6, 3)
+	// One explored move = one eval; 120/min accommodates rapid clicking while
+	// keeping a single client from monopolizing the engine.
+	engineLimiter = newIPLimiter(120, 20)
 )
 
 // corsDev reflects allowed origins in dev so the Vite dev server can call the
