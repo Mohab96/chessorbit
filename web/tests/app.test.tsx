@@ -139,11 +139,11 @@ describe("pages render offline with mock data", () => {
       fireEvent.click(screen.getByRole("button", { name: /Read more/ }));
     });
     expect(screen.getByText(/The turning point came when you pushed/)).toBeTruthy();
-    expect(await screen.findByText("Critical moments")).toBeTruthy();
+    expect(await screen.findByText("Key moments in this game")).toBeTruthy();
     expect(await screen.findByText("Missed Qd7!")).toBeTruthy();
     expect(await screen.findByText("Eval curve")).toBeTruthy();
     expect(await screen.findByText(/Watch documentary/)).toBeTruthy();
-    // Critical moments is the single home for this game's mistakes now — the
+    // Key moments is the single home for this game's decisive mistakes now — the
     // old "Your mistakes in this game" block duplicated it and is gone.
     expect(screen.queryByText("Your mistakes in this game")).toBeNull();
     expect(screen.queryByText("Concepts in this game")).toBeNull();

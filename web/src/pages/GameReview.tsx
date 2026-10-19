@@ -679,9 +679,9 @@ export function GameReviewPage() {
           </Card>
 
           {displayMoments.length > 0 && (
-            <section className="flex flex-col gap-3" aria-label="Critical moments">
+            <section className="flex flex-col gap-3" aria-label="Key moments in this game">
               <div className="flex items-center justify-between">
-                <CardTitle>Critical moments</CardTitle>
+                <CardTitle>Key moments in this game</CardTitle>
                 <span className="text-xs text-slate-500 italic">top {displayMoments.length} by cost</span>
               </div>
               {displayMoments.map((m) => (
