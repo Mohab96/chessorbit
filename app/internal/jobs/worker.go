@@ -225,6 +225,10 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 	if p.GameID == "" {
 		return errors.New("narrative job without game_id")
 	}
+	if settings, err := w.Store.LoadSettings(ctx, model.DefaultSettings()); err == nil && !settings.LLMEnabled {
+		log.Printf("jobs: skipping narrative for game %s (LLM disabled by admin)", p.GameID)
+		return nil
+	}
 	g, err := w.Store.GetGameAnyUser(ctx, p.GameID)
 	if err != nil {
 		return err

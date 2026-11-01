@@ -26,9 +26,18 @@ type importReq struct {
 
 func (h *Handler) importGames(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
 	if !importLimiter.Allow(u.ID) {
 		writeErr(w, http.StatusTooManyRequests, "one import at a time, please")
 		return
+	}
+	if limit := h.settings(r.Context()).ImportDailyLimit; limit > 0 {
+		if n, err := h.Store.CountGamesCreatedSince(r.Context(), u.ID, time.Now().Add(-24*time.Hour)); err == nil && n >= limit {
+			writeErr(w, http.StatusTooManyRequests, "daily import limit reached; try again tomorrow")
+			return
+		}
 	}
 	var req importReq
 	if err := decodeJSON(r, &req); err != nil {
@@ -82,11 +91,15 @@ func (h *Handler) importGames(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "could not queue import")
 		return
 	}
+	h.track(r.Context(), &u.ID, "import_queued", "/games", map[string]any{"source": req.Source})
 	writeJSON(w, http.StatusAccepted, map[string]any{"queued": true})
 }
 
 func (h *Handler) uploadGames(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
 
 	var pgnText string
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -136,9 +149,27 @@ func (h *Handler) uploadGames(w http.ResponseWriter, r *http.Request) {
 		usernames = append(usernames, *u.ChessComUsername)
 	}
 
+	budget := -1
+	if limit := h.settings(r.Context()).ImportDailyLimit; limit > 0 {
+		n, err := h.Store.CountGamesCreatedSince(r.Context(), u.ID, time.Now().Add(-24*time.Hour))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		budget = limit - n
+		if budget <= 0 {
+			writeErr(w, http.StatusTooManyRequests, "daily import limit reached; try again tomorrow")
+			return
+		}
+	}
+
 	imported, skipped := 0, 0
 	var ids []string
 	for _, raw := range ingest.SplitPGN(pgnText) {
+		if budget == 0 {
+			skipped++
+			continue
+		}
 		g, err := ingest.ParseGame(ingest.RawGame{PGN: raw, Source: "manual"}, usernames)
 		if err != nil {
 			skipped++
@@ -155,6 +186,9 @@ func (h *Handler) uploadGames(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		imported++
+		if budget > 0 {
+			budget--
+		}
 		ids = append(ids, id)
 		_ = h.Store.EnqueueJob(r.Context(), "analyze_game",
 			map[string]string{"game_id": id}, time.Now())
@@ -163,6 +197,8 @@ func (h *Handler) uploadGames(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "no games found in PGN")
 		return
 	}
+	h.track(r.Context(), &u.ID, "games_uploaded", "/games",
+		map[string]any{"imported": imported, "skipped": skipped})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"imported": imported, "skipped": skipped, "game_ids": ids,
 	})
@@ -256,6 +292,9 @@ func (h *Handler) getGame(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) retryGame(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 
 	if err := h.Store.RequeueGameForAnalysis(r.Context(), u.ID, id); err != nil {
@@ -276,6 +315,9 @@ func (h *Handler) retryGame(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) regenerateNarrative(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 
 	g, err := h.Store.GetGame(r.Context(), u.ID, id)

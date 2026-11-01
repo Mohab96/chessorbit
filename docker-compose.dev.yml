@@ -27,6 +27,16 @@ x-backend-env: &backend-env
   LLM_MODEL: ${LLM_MODEL:-}
   LLM_API_KEY: ${LLM_API_KEY:-}
   LLM_BASE_URL: ${LLM_BASE_URL:-}
+  ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+  EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-no-reply@postmortem.local}
+  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Postmortem}
+  DEMO_EMAIL: ${DEMO_EMAIL:-demo@postmortem.local}
+  FIXTURES_DIR: /app/testdata/fixtures
+  TRUST_PROXY: ${TRUST_PROXY:-false}
+  REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
 
 services:
   db:

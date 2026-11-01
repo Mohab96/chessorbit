@@ -305,6 +305,7 @@ func (h *Handler) adminUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = h.Store.AddAudit(r.Context(), actor.ID, "settings_update", nil, patch)
+	h.invalidateSettings()
 	writeJSON(w, http.StatusOK, settings)
 }
 

@@ -333,3 +333,11 @@ func (s *Store) ResetGamesForReanalysis(ctx context.Context, userID string) ([]s
 	}
 	return ids, tx.Commit(ctx)
 }
+
+// CountGamesCreatedSince is used by the optional import quota and abuse flags.
+func (s *Store) CountGamesCreatedSince(ctx context.Context, userID string, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)::int FROM games WHERE user_id=$1 AND created_at >= $2`, userID, since).Scan(&n)
+	return n, err
+}

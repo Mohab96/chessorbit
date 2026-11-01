@@ -113,6 +113,11 @@ func (s *Store) TouchLastSeen(ctx context.Context, userID string) error {
 	return err
 }
 
+func (s *Store) SetLastLoginIP(ctx context.Context, userID, ip string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET last_login_ip=$2 WHERE id=$1`, userID, nilIfEmpty(ip))
+	return err
+}
+
 func (s *Store) MarkEmailVerified(ctx context.Context, userID string) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE users SET email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1`, userID)

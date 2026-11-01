@@ -92,9 +92,12 @@ type Collector struct {
 	Cfg    *config.Config
 	Mailer email.Sender
 	Stats  *Stats
+
+	started time.Time
 }
 
 func (c *Collector) Run(ctx context.Context) {
+	c.started = time.Now()
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	c.tick(ctx)
@@ -173,35 +176,59 @@ func (c *Collector) tick(ctx context.Context) {
 }
 
 func (c *Collector) checkAlerts(ctx context.Context, counts *store.SystemCounts, diskFree int64) {
+	workerOK := false
 	worker, _ := c.Store.WorkerHeartbeat(ctx, "worker")
 	if worker == nil {
-		c.raise(ctx, "worker_down", "critical", "The analysis worker has never reported a heartbeat.", nil)
+		if time.Since(c.started) > 2*time.Minute {
+			c.raise(ctx, "worker_down", "critical", "The analysis worker has never reported a heartbeat.", nil)
+		}
 	} else if age := time.Since(worker.LastSeenAt); age > 2*time.Minute {
 		c.raise(ctx, "worker_down", "critical",
 			fmt.Sprintf("The analysis worker has not reported for %d minutes.", int(age.Minutes())),
 			map[string]any{"last_seen_at": worker.LastSeenAt})
+	} else {
+		workerOK = true
 	}
-	if counts.QueuePending > 0 && counts.OldestPendingSecs > 1800 {
+	if workerOK {
+		_ = c.Store.ResolveAlertsByKind(ctx, "worker_down")
+	}
+
+	queueOK := counts.QueuePending == 0 || counts.OldestPendingSecs <= 1800
+	if !queueOK {
 		c.raise(ctx, "queue_stalled", "warning",
 			fmt.Sprintf("%d queued job(s); the oldest has waited %d minutes.",
 				counts.QueuePending, counts.OldestPendingSecs/60),
 			map[string]any{"pending": counts.QueuePending, "oldest_seconds": counts.OldestPendingSecs})
+	} else {
+		_ = c.Store.ResolveAlertsByKind(ctx, "queue_stalled")
 	}
-	if failed, err := c.Store.FailedJobsSince(ctx, time.Now().Add(-time.Hour)); err == nil && failed > 10 {
-		c.raise(ctx, "job_failures", "warning",
-			fmt.Sprintf("%d jobs failed in the last hour.", failed), map[string]any{"failed_1h": failed})
+
+	if failed, err := c.Store.FailedJobsSince(ctx, time.Now().Add(-time.Hour)); err == nil {
+		if failed > 10 {
+			c.raise(ctx, "job_failures", "warning",
+				fmt.Sprintf("%d jobs failed in the last hour.", failed), map[string]any{"failed_1h": failed})
+		} else {
+			_ = c.Store.ResolveAlertsByKind(ctx, "job_failures")
+		}
 	}
+
 	if diskFree > 0 && diskFree < 2<<30 {
 		c.raise(ctx, "disk_low", "warning",
 			fmt.Sprintf("Only %.1f GB of disk space remain.", float64(diskFree)/(1<<30)),
 			map[string]any{"disk_free_bytes": diskFree})
+	} else if diskFree > 0 {
+		_ = c.Store.ResolveAlertsByKind(ctx, "disk_low")
 	}
-	if requests, errors, err := c.Store.HTTPErrorTotals(ctx, time.Now().Add(-10*time.Minute)); err == nil &&
-		requests > 50 && errors*100/requests >= 5 {
-		c.raise(ctx, "http_errors", "warning",
-			fmt.Sprintf("%d of %d requests (%.0f%%) returned 5xx in the last 10 minutes.",
-				errors, requests, float64(errors)*100/float64(requests)),
-			map[string]any{"requests": requests, "errors": errors})
+
+	if requests, errors, err := c.Store.HTTPErrorTotals(ctx, time.Now().Add(-10*time.Minute)); err == nil {
+		if requests > 50 && errors*100/requests >= 5 {
+			c.raise(ctx, "http_errors", "warning",
+				fmt.Sprintf("%d of %d requests (%.0f%%) returned 5xx in the last 10 minutes.",
+					errors, requests, float64(errors)*100/float64(requests)),
+				map[string]any{"requests": requests, "errors": errors})
+		} else {
+			_ = c.Store.ResolveAlertsByKind(ctx, "http_errors")
+		}
 	}
 }
 

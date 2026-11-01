@@ -240,6 +240,14 @@ func (s *Store) ResolveAlert(ctx context.Context, id string) error {
 	return err
 }
 
+// ResolveAlertsByKind closes every open alert for a condition that has cleared.
+func (s *Store) ResolveAlertsByKind(ctx context.Context, kind string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE admin_alerts SET resolved_at=now()
+		WHERE kind=$1 AND resolved_at IS NULL`, kind)
+	return err
+}
+
 // LatestAlertAge is used by the alert loop to enforce a notification cooldown.
 func (s *Store) LatestAlertAge(ctx context.Context, kind string) (time.Duration, error) {
 	var seconds *float64

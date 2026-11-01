@@ -220,6 +220,8 @@ func (h *Handler) trainAttempt(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "could not record attempt")
 		return
 	}
+	h.track(r.Context(), &u.ID, "train_attempt", "/train",
+		map[string]any{"concept": req.Concept, "solved": req.Solved})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

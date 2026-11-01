@@ -25,13 +25,46 @@ type registerReq struct {
 // settings returns the effective operator settings, falling back to the
 // environment-derived defaults if the database read fails.
 func (h *Handler) settings(ctx context.Context) *model.AppSettings {
+	h.settingsMu.Lock()
+	if h.settingsCache != nil && time.Since(h.settingsCachedAt) < 10*time.Second {
+		s := *h.settingsCache
+		h.settingsMu.Unlock()
+		return &s
+	}
+	h.settingsMu.Unlock()
+
 	d := h.defaultSettings()
 	s, err := h.Store.LoadSettings(ctx, d)
 	if err != nil {
 		log.Printf("settings: %v", err)
 		return &d
 	}
-	return s
+	h.settingsMu.Lock()
+	h.settingsCache = s
+	h.settingsCachedAt = time.Now()
+	h.settingsMu.Unlock()
+	copy := *s
+	return &copy
+}
+
+func (h *Handler) invalidateSettings() {
+	h.settingsMu.Lock()
+	h.settingsCache = nil
+	h.settingsCachedAt = time.Time{}
+	h.settingsMu.Unlock()
+}
+
+func (h *Handler) requireVerified(w http.ResponseWriter, r *http.Request) bool {
+	u := auth.UserFrom(r.Context())
+	if u == nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return false
+	}
+	if h.settings(r.Context()).RequireEmailVerification && !u.EmailVerified {
+		writeErr(w, http.StatusForbidden, "email_not_verified: verify your email to use this feature")
+		return false
+	}
+	return true
 }
 
 func (h *Handler) defaultSettings() model.AppSettings {
@@ -102,6 +135,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 
 	h.sendVerificationEmail(r.Context(), u)
 	h.issueSession(w, u)
+	h.track(r.Context(), &u.ID, "signup", "/register", map[string]any{"email_provider": h.Cfg.EmailProvider})
 	writeJSON(w, http.StatusCreated, u)
 }
 
@@ -133,7 +167,9 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = h.Store.RecordAuthEvent(r.Context(), &u.ID, "login", ip, ua)
+	_ = h.Store.SetLastLoginIP(r.Context(), u.ID, ip)
 	h.issueSession(w, u)
+	h.track(r.Context(), &u.ID, "login", "/login", nil)
 	writeJSON(w, http.StatusOK, u)
 }
 
@@ -162,6 +198,7 @@ func (h *Handler) demoLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = h.Store.RecordAuthEvent(r.Context(), &u.ID, "demo_login", clientIP(r), requestUserAgent(r))
 	h.issueSession(w, u)
+	h.track(r.Context(), &u.ID, "demo_login", "/login", nil)
 	writeJSON(w, http.StatusOK, u)
 }
 
@@ -176,6 +213,7 @@ func (h *Handler) authConfig(w http.ResponseWriter, r *http.Request) {
 		"signup_enabled":             s.SignupEnabled,
 		"require_email_verification": s.RequireEmailVerification,
 		"demo_enabled":               s.DemoEnabled,
+		"maintenance_mode":           s.MaintenanceMode,
 		"email_provider":             h.Cfg.EmailProvider,
 	})
 }

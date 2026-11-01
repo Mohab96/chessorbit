@@ -18,6 +18,7 @@ import (
 	"postmortem/internal/config"
 	"postmortem/internal/email"
 	"postmortem/internal/engine"
+	"postmortem/internal/model"
 	"postmortem/internal/monitor"
 	"postmortem/internal/store"
 )
@@ -33,6 +34,10 @@ type Handler struct {
 	Mailer email.Sender
 	// Stats aggregates HTTP requests for the monitoring collector.
 	Stats *monitor.Stats
+
+	settingsMu       sync.Mutex
+	settingsCache    *model.AppSettings
+	settingsCachedAt time.Time
 }
 
 // NewRouter wires every route. Auth-required routes sit behind the session
@@ -71,6 +76,7 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 		})
 
 		r.Group(func(r chi.Router) {
+			r.Use(h.maintenanceMode)
 			r.Use(am.Require)
 			r.Use(demoReadOnly)
 
@@ -147,6 +153,18 @@ func demoReadOnly(next http.Handler) http.Handler {
 				writeErr(w, http.StatusForbidden, "demo_read_only: the demo is read-only — create a free account to make changes")
 				return
 			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// maintenanceMode lets an admin pause the product without stopping the
+// process; login, admin routes, health and metrics stay reachable.
+func (h *Handler) maintenanceMode(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.settings(r.Context()).MaintenanceMode {
+			writeErr(w, http.StatusServiceUnavailable, "maintenance: Postmortem is down for maintenance; please check back shortly")
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -30,7 +30,7 @@ func DefaultSettings() AppSettings {
 		AutoBanEnabled:           true,
 		AutoBanSameIPAccounts:    5,
 		AutoBanWindowHours:       24,
-		ImportDailyLimit:         100,
+		ImportDailyLimit:         0,
 		LLMEnabled:               true,
 		MaintenanceMode:          false,
 	}

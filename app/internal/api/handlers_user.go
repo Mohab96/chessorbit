@@ -23,6 +23,9 @@ type updateMeReq struct {
 
 func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
 	var req updateMeReq
 	if err := decodeJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid request body")

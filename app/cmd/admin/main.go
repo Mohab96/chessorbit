@@ -103,6 +103,22 @@ func main() {
 		}
 		fmt.Println("password updated")
 
+	case "promote":
+		fs := flag.NewFlagSet("promote", flag.ExitOnError)
+		email := fs.String("email", "", "user email")
+		_ = fs.Parse(args)
+		if *email == "" {
+			log.Fatal("usage: promote -email E")
+		}
+		u, err := st.GetUserByEmail(ctx, *email)
+		if err != nil || u == nil {
+			log.Fatalf("user not found: %s", *email)
+		}
+		if err := st.SetAdmin(ctx, u.ID, true); err != nil {
+			log.Fatalf("promote: %v", err)
+		}
+		fmt.Printf("promoted %s (%s) to admin\n", *email, u.ID)
+
 	case "seed":
 		fs := flag.NewFlagSet("seed", flag.ExitOnError)
 		dir := fs.String("dir", "testdata/fixtures", "fixture directory (JSON files)")
@@ -220,6 +236,7 @@ commands:
   migrate         [-dir migrations]                apply SQL migrations
   create-user     -email E -password P [-lichess U] [-chesscom U]
   set-password    -email E -password P             change a password
+  promote         -email E                         grant admin access
   seed            [-dir testdata/fixtures]         demo user + pre-analyzed games
   export-fixtures [-email E] [-dir D]              snapshot analyzed games as fixtures
   reanalyze-all   [-email E]                       requeue analysis for games
@@ -260,6 +277,12 @@ func seed(ctx context.Context, st *store.Store, fixturesDir string) {
 	} else {
 		fmt.Printf("demo user exists: %s / %s\n", email, password)
 	}
+	// The demo is always verified and read-only. The API's demo middleware
+	// rejects mutations for this account.
+	if err := st.SetDemo(ctx, u.ID, true); err != nil {
+		log.Fatalf("mark demo: %v", err)
+	}
+	_ = st.MarkEmailVerified(ctx, u.ID)
 
 	games, err := fixtures.LoadDir(fixturesDir)
 	if err != nil || len(games) == 0 {

@@ -134,6 +134,7 @@ func (h *Handler) finalizeLoadTest(ctx context.Context, d *model.LoadTestDetail)
 	}
 	done, failed := 0, 0
 	var runs, queues []int64
+	var latestFinished time.Time
 	for _, g := range d.Games {
 		switch g.JobStatus {
 		case "done":
@@ -149,6 +150,9 @@ func (h *Handler) finalizeLoadTest(ctx context.Context, d *model.LoadTestDetail)
 		if g.QueueMS != nil {
 			queues = append(queues, *g.QueueMS)
 		}
+		if g.FinishedAt != nil && g.FinishedAt.After(latestFinished) {
+			latestFinished = *g.FinishedAt
+		}
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i] < runs[j] })
 	sort.Slice(queues, func(i, j int) bool { return queues[i] < queues[j] })
@@ -156,11 +160,15 @@ func (h *Handler) finalizeLoadTest(ctx context.Context, d *model.LoadTestDetail)
 	if done == 0 {
 		status = "failed"
 	}
+	wall := time.Since(d.StartedAt)
+	if !latestFinished.IsZero() {
+		wall = latestFinished.Sub(d.StartedAt)
+	}
 	summary := map[string]any{
 		"total": len(d.Games), "done": done, "failed": failed,
 		"p50_ms": percentile(runs, 50), "p95_ms": percentile(runs, 95),
 		"avg_ms": average(runs), "avg_queue_ms": average(queues),
-		"wall_ms": time.Since(d.StartedAt).Milliseconds(),
+		"wall_ms": wall.Milliseconds(),
 	}
 	if err := h.Store.FinalizeLoadTest(ctx, d.ID, status, summary); err != nil {
 		return d
