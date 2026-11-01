@@ -24,13 +24,21 @@ func scanJob(row pgx.Row) (*model.Job, error) {
 }
 
 func (s *Store) EnqueueJob(ctx context.Context, jobType string, payload any, runAfter time.Time) error {
+	_, err := s.EnqueueJobID(ctx, jobType, payload, runAfter)
+	return err
+}
+
+// EnqueueJobID returns the inserted job id (load tests track it directly).
+func (s *Store) EnqueueJobID(ctx context.Context, jobType string, payload any, runAfter time.Time) (int64, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, err = s.pool.Exec(ctx,
-		`INSERT INTO jobs (type, payload, run_after) VALUES ($1,$2,$3)`, jobType, body, runAfter)
-	return err
+	var id int64
+	err = s.pool.QueryRow(ctx,
+		`INSERT INTO jobs (type, payload, run_after) VALUES ($1,$2,$3) RETURNING id`,
+		jobType, body, runAfter).Scan(&id)
+	return id, err
 }
 
 // ClaimJob atomically claims the next pending job. Returns nil, nil when the
