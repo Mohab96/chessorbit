@@ -2,28 +2,31 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"postmortem/internal/model"
 )
 
 // SystemCounts is the cheap aggregate used by the one-minute collector.
 type SystemCounts struct {
-	UsersTotal        int
-	ActiveUsers24h    int
-	Signups24h        int
-	Games24h          int
-	GamesTotal        int
-	PuzzlesTotal      int
-	AnalysesDone24h   int
-	TrainAttempts24h  int
-	DocViews24h       int
-	QueuePending      int
-	QueueRunning      int
-	QueueFailed       int
-	OldestPendingSecs int
-	LLMTokens24h      int64
-	DBBytes           int64
+	UsersTotal        int   `json:"users_total"`
+	ActiveUsers24h    int   `json:"active_users_24h"`
+	Signups24h        int   `json:"signups_24h"`
+	Games24h          int   `json:"games_24h"`
+	GamesTotal        int   `json:"games_total"`
+	PuzzlesTotal      int   `json:"puzzles_total"`
+	AnalysesDone24h   int   `json:"analyses_done_24h"`
+	TrainAttempts24h  int   `json:"train_attempts_24h"`
+	DocViews24h       int   `json:"doc_views_24h"`
+	QueuePending      int   `json:"queue_pending"`
+	QueueRunning      int   `json:"queue_running"`
+	QueueFailed       int   `json:"queue_failed"`
+	OldestPendingSecs int   `json:"oldest_pending_seconds"`
+	LLMTokens24h      int64 `json:"llm_tokens_24h"`
+	DBBytes           int64 `json:"db_bytes"`
 }
 
 func (s *Store) SystemCounts(ctx context.Context) (*SystemCounts, error) {
@@ -119,6 +122,9 @@ func (s *Store) MetricSeries(ctx context.Context, since time.Time, limit int) ([
 func (s *Store) LatestMetric(ctx context.Context) (*model.MetricSample, error) {
 	row := s.pool.QueryRow(ctx, `SELECT `+metricCols+` FROM metric_samples ORDER BY sampled_at DESC LIMIT 1`)
 	m, err := scanMetric(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -190,6 +196,9 @@ func (s *Store) WorkerHeartbeat(ctx context.Context, worker string) (*model.Work
 		SELECT worker, last_seen_at, jobs_done, jobs_failed
 		FROM worker_heartbeats WHERE worker=$1`, worker).
 		Scan(&h.Worker, &h.LastSeenAt, &h.JobsDone, &h.JobsFailed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -201,4 +210,21 @@ func (s *Store) FailedJobsSince(ctx context.Context, since time.Time) (int, erro
 	err := s.pool.QueryRow(ctx, `
 		SELECT COUNT(*)::int FROM jobs WHERE status='failed' AND finished_at >= $1`, since).Scan(&n)
 	return n, err
+}
+
+func (s *Store) JobCounts(ctx context.Context) (done, failed int64, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FILTER (WHERE status='done')::bigint,
+		       COUNT(*) FILTER (WHERE status='failed')::bigint
+		FROM jobs`).Scan(&done, &failed)
+	return
+}
+
+// HTTPErrorTotals sums stored request samples for a window.
+func (s *Store) HTTPErrorTotals(ctx context.Context, since time.Time) (requests, errors int64, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(count),0)::bigint,
+		       COALESCE(SUM(count) FILTER (WHERE status_class LIKE '5%'),0)::bigint
+		FROM http_metric_samples WHERE bucket >= $1`, since).Scan(&requests, &errors)
+	return
 }

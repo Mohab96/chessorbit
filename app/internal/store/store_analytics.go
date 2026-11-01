@@ -114,6 +114,30 @@ func (s *Store) TopPages(ctx context.Context, since time.Time, limit int) ([]Eve
 	return out, rows.Err()
 }
 
+// Funnel is the account-to-value path shown on the analytics page.
+type Funnel struct {
+	Users         int `json:"users"`
+	Verified      int `json:"verified"`
+	WithGames     int `json:"with_games"`
+	WithAnalyses  int `json:"with_analyses"`
+	WithNarrative int `json:"with_narrative"`
+	Trained       int `json:"trained"`
+}
+
+func (s *Store) AnalyticsFunnel(ctx context.Context) (*Funnel, error) {
+	var f Funnel
+	err := s.pool.QueryRow(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM users WHERE NOT is_system)::int,
+			(SELECT COUNT(*) FROM users WHERE NOT is_system AND email_verified_at IS NOT NULL)::int,
+			(SELECT COUNT(DISTINCT user_id) FROM games)::int,
+			(SELECT COUNT(DISTINCT user_id) FROM games WHERE analysis_status='done')::int,
+			(SELECT COUNT(DISTINCT g.user_id) FROM game_narratives n JOIN games g ON g.id=n.game_id)::int,
+			(SELECT COUNT(DISTINCT user_id) FROM puzzle_attempts)::int`).
+		Scan(&f.Users, &f.Verified, &f.WithGames, &f.WithAnalyses, &f.WithNarrative, &f.Trained)
+	return &f, err
+}
+
 // ---- feedback ----
 
 func (s *Store) CreateFeedback(ctx context.Context, userID *string, email, message, page string) (string, error) {

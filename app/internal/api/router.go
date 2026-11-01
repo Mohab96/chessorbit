@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,7 +16,9 @@ import (
 
 	"postmortem/internal/auth"
 	"postmortem/internal/config"
+	"postmortem/internal/email"
 	"postmortem/internal/engine"
+	"postmortem/internal/monitor"
 	"postmortem/internal/store"
 )
 
@@ -25,31 +28,53 @@ type Handler struct {
 	// EnginePool serves user-driven evaluations (board explorer, eval bar);
 	// nil when Stockfish is not installed.
 	EnginePool *engine.Pool
+	// Mailer sends verification, reset and operator alerts. Nil falls back to
+	// errors (dev typically uses the log provider, not nil).
+	Mailer email.Sender
+	// Stats aggregates HTTP requests for the monitoring collector.
+	Stats *monitor.Stats
 }
 
 // NewRouter wires every route. Auth-required routes sit behind the session
 // middleware; public ones are rate limited per IP.
-func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool) http.Handler {
+func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, mailer email.Sender, stats *monitor.Stats) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
+	r.Use(middleware.RequestID, realIP(cfg.TrustProxy), middleware.Logger, middleware.Recoverer)
 	r.Use(middleware.Timeout(90 * time.Second))
 
-	h := &Handler{Store: st, Cfg: cfg, EnginePool: evalPool}
+	h := &Handler{Store: st, Cfg: cfg, EnginePool: evalPool, Mailer: mailer, Stats: stats}
+	r.Use(h.observeHTTP)
 	am := &auth.Middleware{Store: st, Secret: cfg.JWTSecret}
 
 	r.Get("/healthz", h.health)
+	r.Get("/metrics", h.prometheusMetrics)
 
 	r.Route("/api", func(r chi.Router) {
 		if cfg.Env == "dev" {
 			r.Use(corsDev(cfg))
 		}
 
+		r.Get("/auth/config", h.authConfig)
 		r.Post("/auth/register", h.register)
 		r.Post("/auth/login", h.login)
+		r.Post("/auth/demo", h.demoLogin)
 		r.Post("/auth/logout", h.logout)
+		r.Post("/auth/verify-email", h.verifyEmail)
+		r.Post("/auth/forgot-password", h.forgotPassword)
+		r.Post("/auth/reset-password", h.resetPassword)
+
+		// Anonymous-friendly, first-party analytics and support inbox.
+		r.Group(func(r chi.Router) {
+			r.Use(am.Optional)
+			r.Post("/events", h.recordEvent)
+			r.Post("/feedback", h.submitFeedback)
+		})
 
 		r.Group(func(r chi.Router) {
 			r.Use(am.Require)
+			r.Use(demoReadOnly)
+
+			r.Post("/auth/resend-verification", h.resendVerification)
 
 			r.Get("/user/me", h.me)
 			r.Patch("/user/me", h.updateMe)
@@ -73,8 +98,102 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool) http.
 
 			r.Get("/engine/eval", h.engineEval)
 		})
+
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(am.Admin)
+
+			r.Get("/overview", h.adminOverview)
+			r.Get("/timeseries", h.adminTimeseries)
+			r.Get("/users", h.adminUsers)
+			r.Patch("/users/{id}", h.adminUpdateUser)
+			r.Delete("/users/{id}", h.adminDeleteUser)
+			r.Get("/audit", h.adminAudit)
+
+			r.Get("/settings", h.adminGetSettings)
+			r.Patch("/settings", h.adminUpdateSettings)
+
+			r.Get("/abuse", h.adminAbuse)
+			r.Patch("/abuse/{id}", h.adminResolveAbuse)
+
+			r.Get("/feedback", h.adminFeedback)
+			r.Patch("/feedback/{id}", h.adminUpdateFeedback)
+			r.Get("/emails", h.adminEmails)
+
+			r.Get("/alerts", h.adminAlerts)
+			r.Post("/alerts/{id}/resolve", h.adminResolveAlert)
+			r.Post("/test-email", h.adminTestEmail)
+
+			r.Get("/analytics", h.adminAnalytics)
+			r.Get("/monitoring", h.adminMonitoring)
+
+			r.Get("/loadtests", h.adminListLoadTests)
+			r.Post("/loadtests", h.adminStartLoadTest)
+			r.Get("/loadtests/{id}", h.adminGetLoadTest)
+			r.Delete("/loadtests/{id}", h.adminDeleteLoadTest)
+		})
 	})
 	return r
+}
+
+// demoReadOnly keeps the shared demo account from changing anything. Reads
+// remain available; mutations return a clear 403 the UI can explain.
+func demoReadOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := auth.UserFrom(r.Context())
+		if u != nil && u.IsDemo {
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+			default:
+				writeErr(w, http.StatusForbidden, "demo_read_only: the demo is read-only — create a free account to make changes")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *Handler) observeHTTP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.Stats == nil || r.URL.Path == "/metrics" || r.URL.Path == "/healthz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		start := time.Now()
+		next.ServeHTTP(ww, r)
+		status := ww.Status()
+		if status == 0 {
+			status = http.StatusOK
+		}
+		route := chi.RouteContext(r.Context()).RoutePattern()
+		if route == "" {
+			route = r.URL.Path
+		}
+		h.Stats.Observe(route, r.Method, status, time.Since(start))
+	})
+}
+
+// realIP rewrites RemoteAddr from proxy headers only when the deployment says
+// a trusted proxy is in front of the API. Otherwise a client could spoof
+// X-Forwarded-For and evade rate limits or abuse detection.
+func realIP(trust bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if trust {
+				ip := ""
+				if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+					ip = strings.TrimSpace(strings.Split(xff, ",")[0])
+				}
+				if ip == "" {
+					ip = strings.TrimSpace(r.Header.Get("X-Real-IP"))
+				}
+				if parsed := net.ParseIP(ip); parsed != nil {
+					r.RemoteAddr = net.JoinHostPort(parsed.String(), "0")
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +207,15 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
 		resp["db"] = "error"
 		writeJSON(w, http.StatusInternalServerError, resp)
 		return
+	}
+	if counts, err := h.Store.SystemCounts(r.Context()); err == nil {
+		resp["queue"] = map[string]int{
+			"pending": counts.QueuePending, "running": counts.QueueRunning,
+			"failed": counts.QueueFailed, "oldest_pending_seconds": counts.OldestPendingSecs,
+		}
+	}
+	if worker, _ := h.Store.WorkerHeartbeat(r.Context(), "worker"); worker != nil {
+		resp["worker_last_seen"] = worker.LastSeenAt
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -150,8 +278,12 @@ func (l *ipLimiter) Allow(key string) bool {
 }
 
 var (
-	authLimiter   = newIPLimiter(20, 10)
-	importLimiter = newIPLimiter(6, 3)
+	authLimiter     = newIPLimiter(20, 10)
+	emailLimiter    = newIPLimiter(6, 3)
+	demoLimiter     = newIPLimiter(10, 5)
+	eventLimiter    = newIPLimiter(120, 30)
+	feedbackLimiter = newIPLimiter(5, 3)
+	importLimiter   = newIPLimiter(6, 3)
 	// One explored move = one eval; 120/min accommodates rapid clicking while
 	// keeping a single client from monopolizing the engine.
 	engineLimiter = newIPLimiter(120, 20)

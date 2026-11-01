@@ -43,6 +43,7 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 	go w.requeueLoop(ctx)
 	go w.scheduleLoop(ctx)
+	go w.heartbeatLoop(ctx)
 
 	sem := make(chan struct{}, w.Concurrency)
 	for {
@@ -136,7 +137,8 @@ func (w *Worker) handleIngest(ctx context.Context, j *model.Job, source string) 
 
 func (w *Worker) handleAnalyze(ctx context.Context, j *model.Job) error {
 	var p struct {
-		GameID string `json:"game_id"`
+		GameID        string `json:"game_id"`
+		SkipNarrative bool   `json:"skip_narrative"`
 	}
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
 		return err
@@ -203,9 +205,12 @@ func (w *Worker) handleAnalyze(ctx context.Context, j *model.Job) error {
 	log.Printf("jobs: analyzed game %s: %d plies, %d moments", p.GameID, len(res.Evals), len(res.Moments))
 
 	// Narrative is best-effort; failures there never fail the analysis.
-	if err := w.Store.EnqueueJob(ctx, "narrative_game",
-		map[string]string{"game_id": p.GameID}, time.Now()); err != nil {
-		log.Printf("jobs: enqueue narrative: %v", err)
+	// Load tests skip it so they measure the analysis pipeline, not the LLM.
+	if !p.SkipNarrative {
+		if err := w.Store.EnqueueJob(ctx, "narrative_game",
+			map[string]string{"game_id": p.GameID}, time.Now()); err != nil {
+			log.Printf("jobs: enqueue narrative: %v", err)
+		}
 	}
 	return nil
 }
@@ -407,5 +412,30 @@ func (w *Worker) scheduleSyncs(ctx context.Context) {
 	}
 	if len(users) > 0 {
 		log.Printf("jobs: scheduler queued syncs for %d user(s)", len(users))
+	}
+}
+
+// heartbeatLoop reports worker liveness and cumulative job counts to the
+// monitoring collector.
+func (w *Worker) heartbeatLoop(ctx context.Context) {
+	report := func() {
+		done, failed, err := w.Store.JobCounts(ctx)
+		if err != nil {
+			return
+		}
+		if err := w.Store.RecordHeartbeat(ctx, "worker", done, failed); err != nil {
+			log.Printf("jobs: heartbeat: %v", err)
+		}
+	}
+	report()
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			report()
+		}
 	}
 }

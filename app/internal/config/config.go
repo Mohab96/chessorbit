@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -16,7 +17,24 @@ type Config struct {
 	JWTSecret    string
 	CookieSecure bool
 	BrandName    string
-	BaseURL      string // frontend origin, used in emails later and CORS in dev
+	BaseURL      string // frontend origin, used in emails and CORS in dev
+
+	// Admin bootstrap. ADMIN_EMAILS is a comma-separated list; matching
+	// accounts are promoted at startup so the panel is reachable without SQL.
+	AdminEmails []string
+
+	// Email delivery. EMAIL_PROVIDER=log (dev) | brevo | resend. With log the
+	// full message (including verification links) is written to the API log.
+	EmailProvider string
+	EmailAPIKey   string
+	EmailFrom     string
+	EmailFromName string
+
+	DemoEmail                string
+	FixturesDir              string
+	TrustProxy               bool
+	RequireEmailVerification bool
+	MetricsToken             string
 
 	// Narrative LLM. Any supported provider works: the provider is detected
 	// from whichever API-key env var is set, or chosen explicitly with
@@ -55,7 +73,19 @@ func Load() *Config {
 		JWTSecret:    getenv("JWT_SECRET", "dev-secret-change-me"),
 		CookieSecure: getenvBool("COOKIE_SECURE", false),
 		BrandName:    getenv("BRAND_NAME", "Postmortem"),
-		BaseURL:      getenv("BASE_URL", "http://localhost:5173"),
+		BaseURL:      strings.TrimRight(getenv("BASE_URL", "http://localhost:5173"), "/"),
+
+		AdminEmails:   getenvList("ADMIN_EMAILS", "ADMIN_EMAIL"),
+		EmailProvider: strings.ToLower(getenv("EMAIL_PROVIDER", "log")),
+		EmailAPIKey:   getenv("EMAIL_API_KEY", ""),
+		EmailFrom:     getenv("EMAIL_FROM", "no-reply@postmortem.local"),
+		EmailFromName: getenv("EMAIL_FROM_NAME", getenv("BRAND_NAME", "Postmortem")),
+
+		DemoEmail:                getenv("DEMO_EMAIL", "demo@postmortem.local"),
+		FixturesDir:              getenv("FIXTURES_DIR", "testdata/fixtures"),
+		TrustProxy:               getenvBool("TRUST_PROXY", false),
+		RequireEmailVerification: getenvBool("REQUIRE_EMAIL_VERIFICATION", false),
+		MetricsToken:             getenv("METRICS_TOKEN", ""),
 
 		StockfishPath:     getenv("STOCKFISH_PATH", "stockfish"),
 		StockfishPoolSize: getenvInt("STOCKFISH_POOL_SIZE", 2),
@@ -73,12 +103,36 @@ func Load() *Config {
 
 		AllowAllOrigins: getenvBool("ALLOW_ALL_ORIGINS", false),
 	}
+	if cfg.Env == "prod" {
+		cfg.RequireEmailVerification = getenvBool("REQUIRE_EMAIL_VERIFICATION", true)
+	} else {
+		cfg.RequireEmailVerification = getenvBool("REQUIRE_EMAIL_VERIFICATION", false)
+	}
 	cfg.LLMProvider, cfg.LLMAPIKey, cfg.LLMModel, cfg.LLMBaseURL = resolveLLM()
 	if cfg.Env == "prod" && cfg.JWTSecret == "dev-secret-change-me" {
 		log.Println("FATAL: JWT_SECRET must be set in production")
 		os.Exit(1)
 	}
+	if cfg.EmailProvider != "log" && (cfg.EmailAPIKey == "" || cfg.EmailFrom == "") {
+		log.Printf("WARN: EMAIL_PROVIDER=%s without EMAIL_API_KEY/EMAIL_FROM — falling back to log", cfg.EmailProvider)
+		cfg.EmailProvider = "log"
+	}
 	return cfg
+}
+
+func getenvList(keys ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, key := range keys {
+		for _, part := range strings.Split(os.Getenv(key), ",") {
+			v := strings.ToLower(strings.TrimSpace(part))
+			if v != "" && !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	return out
 }
 
 func getenv(key, def string) string {

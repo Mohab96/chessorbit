@@ -12,7 +12,9 @@ import (
 	"postmortem/internal/analysis"
 	"postmortem/internal/api"
 	"postmortem/internal/config"
+	"postmortem/internal/email"
 	"postmortem/internal/engine"
+	"postmortem/internal/monitor"
 	"postmortem/internal/store"
 )
 
@@ -26,6 +28,18 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 	defer st.Close()
+
+	if n, err := st.PromoteAdminsByEmail(ctx, cfg.AdminEmails); err != nil {
+		log.Printf("admin bootstrap: %v", err)
+	} else if n > 0 {
+		log.Printf("admin bootstrap: promoted %d account(s)", n)
+	}
+	mailer := email.New(cfg)
+	stats := monitor.NewStats()
+	monCtx, stopMonitor := context.WithCancel(context.Background())
+	defer stopMonitor()
+	collector := &monitor.Collector{Store: st, Cfg: cfg, Mailer: mailer, Stats: stats}
+	go collector.Run(monCtx)
 
 	// Interactive evaluation pool for the board explorer. Optional: without a
 	// Stockfish binary the endpoint reports "engine unavailable" and the web
@@ -47,7 +61,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewRouter(cfg, st, evalPool),
+		Handler:           api.NewRouter(cfg, st, evalPool, mailer, stats),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
