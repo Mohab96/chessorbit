@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -10,22 +11,42 @@ import (
 )
 
 const userCols = `id, email, password_hash, lichess_username, chess_com_username,
-	time_classes, last_lichess_sync, last_chesscom_sync, created_at`
+	time_classes, last_lichess_sync, last_chesscom_sync, created_at,
+	email_verified_at, banned_at, ban_reason, is_admin, is_demo, is_system,
+	session_version, signup_ip, signup_user_agent, last_login_ip, last_seen_at`
 
 func scanUser(row pgx.Row) (*model.User, error) {
 	var u model.User
 	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.LichessUsername, &u.ChessComUsername,
-		&u.TimeClasses, &u.LastLichessSync, &u.LastChessComSync, &u.CreatedAt)
+		&u.TimeClasses, &u.LastLichessSync, &u.LastChessComSync, &u.CreatedAt,
+		&u.EmailVerifiedAt, &u.BannedAt, &u.BanReason, &u.IsAdmin, &u.IsDemo, &u.IsSystem,
+		&u.SessionVersion, &u.SignupIP, &u.SignupUserAgent, &u.LastLoginIP, &u.LastSeenAt)
 	if err != nil {
 		return nil, err
 	}
+	u.EmailVerified = u.EmailVerifiedAt != nil
+	u.Banned = u.BannedAt != nil
 	return &u, nil
 }
 
+func nilIfEmpty(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 func (s *Store) CreateUser(ctx context.Context, email, passwordHash string) (*model.User, error) {
+	return s.CreateUserWithMeta(ctx, email, passwordHash, "", "")
+}
+
+// CreateUserWithMeta inserts a user and records the signup IP/user-agent used
+// by the abuse detector. Empty values are stored as NULL.
+func (s *Store) CreateUserWithMeta(ctx context.Context, email, passwordHash, ip, userAgent string) (*model.User, error) {
 	row := s.pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash) VALUES ($1, $2)
-		RETURNING `+userCols, email, passwordHash)
+		INSERT INTO users (email, password_hash, signup_ip, signup_user_agent)
+		VALUES ($1, $2, $3, $4)
+		RETURNING `+userCols, email, passwordHash, nilIfEmpty(ip), nilIfEmpty(userAgent))
 	return scanUser(row)
 }
 
@@ -59,6 +80,15 @@ func (s *Store) SetPassword(ctx context.Context, id, passwordHash string) error 
 	return err
 }
 
+// SetPasswordAndBumpSession updates the password and revokes every outstanding
+// session by incrementing the session version checked by the auth middleware.
+func (s *Store) SetPasswordAndBumpSession(ctx context.Context, id, passwordHash string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET password_hash=$2, session_version=session_version+1 WHERE id=$1`,
+		id, passwordHash)
+	return err
+}
+
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
 	return err
@@ -70,6 +100,165 @@ func (s *Store) TouchSync(ctx context.Context, userID, source string) error {
 		col = "last_chesscom_sync"
 	}
 	_, err := s.pool.Exec(ctx, `UPDATE users SET `+col+`=now() WHERE id=$1`, userID)
+	return err
+}
+
+// TouchLastSeen updates presence at most once every five minutes so every
+// request does not turn into a write.
+func (s *Store) TouchLastSeen(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET last_seen_at=now()
+		WHERE id=$1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')`,
+		userID)
+	return err
+}
+
+func (s *Store) MarkEmailVerified(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1`, userID)
+	return err
+}
+
+// SetBanned bans or unbans a user. Banning revokes existing sessions.
+func (s *Store) SetBanned(ctx context.Context, userID string, banned bool, reason string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET
+			banned_at = CASE WHEN $2 THEN COALESCE(banned_at, now()) ELSE NULL END,
+			ban_reason = CASE WHEN $2 THEN $3 ELSE NULL END,
+			session_version = CASE WHEN $2 THEN session_version + 1 ELSE session_version END
+		WHERE id=$1`, userID, banned, nilIfEmpty(reason))
+	return err
+}
+
+func (s *Store) SetAdmin(ctx context.Context, userID string, admin bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET is_admin=$2 WHERE id=$1`, userID, admin)
+	return err
+}
+
+func (s *Store) SetDemo(ctx context.Context, userID string, demo bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET is_demo=$2 WHERE id=$1`, userID, demo)
+	return err
+}
+
+// PromoteAdminsByEmail makes every matching account an administrator. Used at
+// startup so ADMIN_EMAILS bootstraps the first admin without a shell.
+func (s *Store) PromoteAdminsByEmail(ctx context.Context, emails []string) (int64, error) {
+	if len(emails) == 0 {
+		return 0, nil
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE users SET is_admin=true
+		WHERE lower(email) = ANY(SELECT lower(unnest($1::text[])))
+		  AND is_admin=false`, emails)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+// RecordAuthEvent writes the security/abuse trail. userID may be nil for a
+// failed login with an unknown email.
+func (s *Store) RecordAuthEvent(ctx context.Context, userID *string, kind, ip, userAgent string) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO auth_events (user_id, kind, ip, user_agent)
+		VALUES ($1, $2, $3, $4)`, userID, kind, nilIfEmpty(ip), nilIfEmpty(userAgent))
+	return err
+}
+
+// CountRecentSignupsByIP counts accounts created from an IP inside a window.
+func (s *Store) CountRecentSignupsByIP(ctx context.Context, ip string, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)::int FROM users
+		WHERE signup_ip=$1 AND created_at >= $2 AND NOT is_system`, ip, since).Scan(&n)
+	return n, err
+}
+
+// RecentAccountsByIP returns the addresses of accounts created from an IP,
+// for the admin abuse details (never exposed publicly).
+func (s *Store) RecentAccountsByIP(ctx context.Context, ip string, since time.Time) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT email FROM users
+		WHERE signup_ip=$1 AND created_at >= $2 AND NOT is_system
+		ORDER BY created_at DESC LIMIT 20`, ip, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		out = append(out, email)
+	}
+	return out, rows.Err()
+}
+
+// ---- email tokens ----
+
+// CreateEmailToken stores the hash of a new single-use token and expires any
+// older unused token of the same kind.
+func (s *Store) CreateEmailToken(ctx context.Context, userID, kind, tokenHash string, expires time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
+		UPDATE email_tokens SET used_at=now()
+		WHERE user_id=$1 AND kind=$2 AND used_at IS NULL`, userID, kind); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO email_tokens (user_id, kind, token_hash, expires_at)
+		VALUES ($1,$2,$3,$4)`, userID, kind, tokenHash, expires); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ConsumeEmailToken atomically marks a valid token used and returns it.
+// Returns nil when the token is unknown, expired, or already used.
+func (s *Store) ConsumeEmailToken(ctx context.Context, kind, tokenHash string) (*model.EmailToken, error) {
+	var t model.EmailToken
+	err := s.pool.QueryRow(ctx, `
+		UPDATE email_tokens SET used_at=now()
+		WHERE token_hash=$1 AND kind=$2 AND used_at IS NULL AND expires_at > now()
+		RETURNING id, user_id, kind, token_hash, expires_at, used_at, created_at`,
+		tokenHash, kind).
+		Scan(&t.ID, &t.UserID, &t.Kind, &t.TokenHash, &t.ExpiresAt, &t.UsedAt, &t.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// LastEmailTokenAge returns how long ago the newest token of a kind was
+// created, used to throttle resend requests.
+func (s *Store) LastEmailTokenAge(ctx context.Context, userID, kind string) (time.Duration, error) {
+	var ageSeconds *float64
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXTRACT(EPOCH FROM now() - MAX(created_at))::float8
+		FROM email_tokens WHERE user_id=$1 AND kind=$2`, userID, kind).Scan(&ageSeconds)
+	if err != nil {
+		return 0, err
+	}
+	if ageSeconds == nil {
+		return 24 * time.Hour, nil
+	}
+	return time.Duration(*ageSeconds * float64(time.Second)), nil
+}
+
+func (s *Store) LogEmail(ctx context.Context, userID *string, to, kind, provider, providerID, status, errMsg string) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO email_log (user_id, to_email, kind, provider, provider_id, status, error)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		userID, to, kind, provider, nilIfEmpty(providerID), status, nilIfEmpty(errMsg))
 	return err
 }
 

@@ -14,6 +14,34 @@ type User struct {
 	LastLichessSync  *time.Time `json:"last_lichess_sync"`
 	LastChessComSync *time.Time `json:"last_chesscom_sync"`
 	CreatedAt        time.Time  `json:"created_at"`
+
+	// Account lifecycle. The booleans are derived for the web API; the
+	// timestamps stay server-side except in admin responses.
+	EmailVerifiedAt *time.Time `json:"-"`
+	EmailVerified   bool       `json:"email_verified"`
+	BannedAt        *time.Time `json:"-"`
+	Banned          bool       `json:"banned"`
+	BanReason       *string    `json:"-"`
+	IsAdmin         bool       `json:"is_admin"`
+	IsDemo          bool       `json:"is_demo"`
+	IsSystem        bool       `json:"-"`
+	SessionVersion  int        `json:"-"`
+	SignupIP        *string    `json:"-"`
+	SignupUserAgent *string    `json:"-"`
+	LastLoginIP     *string    `json:"-"`
+	LastSeenAt      *time.Time `json:"-"`
+}
+
+// EmailToken is an opaque, single-use verification or password-reset token.
+// Only the SHA-256 hash is stored in the database.
+type EmailToken struct {
+	ID        string
+	UserID    string
+	Kind      string
+	TokenHash string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+	CreatedAt time.Time
 }
 
 type Game struct {
