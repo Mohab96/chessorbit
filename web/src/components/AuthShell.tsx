@@ -4,7 +4,9 @@
  * under a compact brand header.
  */
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { BRAND_NAME, BRAND_TAGLINE } from "../brand";
+import { ThemeToggle } from "./ThemeToggle";
 
 const PITCH = [
   {
@@ -23,7 +25,8 @@ const PITCH = [
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen bg-slate-950">
+    <div className="relative flex min-h-screen bg-slate-950">
+      <ThemeToggle className="absolute right-4 top-4 z-20 lg:right-8 lg:top-8" />
       {/* Pitch */}
       <aside className="relative hidden w-1/2 flex-col justify-center overflow-hidden border-r border-slate-800/80 px-12 lg:flex xl:px-20">
         <div
@@ -75,6 +78,12 @@ export function AuthShell({ children }: { children: ReactNode }) {
             <p className="mt-1 text-base text-slate-400">{BRAND_TAGLINE}</p>
           </div>
           {children}
+          <nav className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-slate-500" aria-label="Information">
+            <Link className="hover:text-slate-300" to="/">Home</Link>
+            <Link className="hover:text-slate-300" to="/privacy">Privacy</Link>
+            <Link className="hover:text-slate-300" to="/terms">Terms</Link>
+            <Link className="hover:text-slate-300" to="/feedback">Feedback</Link>
+          </nav>
         </div>
       </main>
     </div>

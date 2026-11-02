@@ -215,7 +215,7 @@ func (s *Store) ListAdminAlerts(ctx context.Context, includeResolved bool, limit
 		limit = 100
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, kind, severity, message, details, notified_at, resolved_at, created_at
+		SELECT id, kind, severity, message, details, notified_at, read_at, resolved_at, created_at
 		FROM admin_alerts
 		WHERE ($1 OR resolved_at IS NULL)
 		ORDER BY created_at DESC LIMIT $2`, includeResolved, limit)
@@ -227,12 +227,18 @@ func (s *Store) ListAdminAlerts(ctx context.Context, includeResolved bool, limit
 	for rows.Next() {
 		var a model.AdminAlert
 		if err := rows.Scan(&a.ID, &a.Kind, &a.Severity, &a.Message, &a.Details,
-			&a.NotifiedAt, &a.ResolvedAt, &a.CreatedAt); err != nil {
+			&a.NotifiedAt, &a.ReadAt, &a.ResolvedAt, &a.CreatedAt); err != nil {
 			return nil, err
 		}
+		a.IsRead = a.ReadAt != nil
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) MarkAlertRead(ctx context.Context, id string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE admin_alerts SET read_at=now() WHERE id=$1`, id)
+	return err
 }
 
 func (s *Store) ResolveAlert(ctx context.Context, id string) error {

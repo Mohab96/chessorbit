@@ -31,12 +31,19 @@ var lichessIDRe = regexp.MustCompile(`\[Site\s+"https?://lichess\.org/([A-Za-z0-
 // FetchGames returns the most recent games for a user as raw PGNs.
 // sinceMs/untilMs filter by game timestamp in milliseconds (0 = no bound).
 func (c *LichessClient) FetchGames(ctx context.Context, username string, sinceMs, untilMs int64) ([]RawGame, error) {
+	return c.FetchGamesLimit(ctx, username, sinceMs, untilMs, c.Max)
+}
+
+func (c *LichessClient) FetchGamesLimit(ctx context.Context, username string, sinceMs, untilMs int64, limit int) ([]RawGame, error) {
 	u, err := url.Parse(c.BaseURL + "/api/games/user/" + url.PathEscape(username))
 	if err != nil {
 		return nil, err
 	}
 	q := u.Query()
-	q.Set("max", strconv.Itoa(c.Max))
+	if limit < 1 || limit > 200 {
+		limit = c.Max
+	}
+	q.Set("max", strconv.Itoa(limit))
 	q.Set("clocks", "true")
 	q.Set("opening", "true")
 	q.Set("ongoing", "false")

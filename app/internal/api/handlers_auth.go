@@ -39,6 +39,7 @@ func (h *Handler) settings(ctx context.Context) *model.AppSettings {
 		log.Printf("settings: %v", err)
 		return &d
 	}
+	s.RequireEmailVerification = true
 	h.settingsMu.Lock()
 	h.settingsCache = s
 	h.settingsCachedAt = time.Now()
@@ -60,7 +61,7 @@ func (h *Handler) requireVerified(w http.ResponseWriter, r *http.Request) bool {
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
 		return false
 	}
-	if h.settings(r.Context()).RequireEmailVerification && !u.EmailVerified {
+	if !u.EmailVerified {
 		writeErr(w, http.StatusForbidden, "email_not_verified: verify your email to use this feature")
 		return false
 	}
@@ -69,7 +70,7 @@ func (h *Handler) requireVerified(w http.ResponseWriter, r *http.Request) bool {
 
 func (h *Handler) defaultSettings() model.AppSettings {
 	d := model.DefaultSettings()
-	d.RequireEmailVerification = h.Cfg.RequireEmailVerification
+	d.RequireEmailVerification = true
 	return d
 }
 
@@ -211,7 +212,7 @@ func (h *Handler) authConfig(w http.ResponseWriter, r *http.Request) {
 	s := h.settings(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"signup_enabled":             s.SignupEnabled,
-		"require_email_verification": s.RequireEmailVerification,
+		"require_email_verification": true,
 		"demo_enabled":               s.DemoEnabled,
 		"maintenance_mode":           s.MaintenanceMode,
 		"email_provider":             h.Cfg.EmailProvider,
@@ -243,8 +244,46 @@ func (h *Handler) verifyEmail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "could not verify email")
 		return
 	}
+	h.resumeVerifiedAccount(r.Context(), tok.UserID)
 	_ = h.Store.RecordAuthEvent(r.Context(), &tok.UserID, "email_verified", clientIP(r), requestUserAgent(r))
 	writeJSON(w, http.StatusOK, map[string]bool{"verified": true})
+}
+
+func (h *Handler) queueMissingNarratives(ctx context.Context, userID string) {
+	gameIDs, err := h.Store.GamesMissingNarrative(ctx, userID)
+	if err != nil {
+		log.Printf("email verification: list missing narratives for user %s: %v", userID, err)
+		return
+	}
+	if len(gameIDs) > 50 {
+		gameIDs = gameIDs[len(gameIDs)-50:]
+	}
+	for _, gameID := range gameIDs {
+		if err := h.Store.EnqueueJob(ctx, "narrative_game", map[string]string{"game_id": gameID}, time.Now()); err != nil {
+			log.Printf("email verification: queue narrative for game %s: %v", gameID, err)
+		}
+	}
+}
+
+func (h *Handler) resumeVerifiedAccount(ctx context.Context, userID string) {
+	u, err := h.Store.GetUserByID(ctx, userID)
+	if err != nil || u == nil {
+		if err != nil {
+			log.Printf("email verification: load user %s: %v", userID, err)
+		}
+		return
+	}
+	if u.LichessUsername != nil && *u.LichessUsername != "" {
+		if err := h.Store.EnqueueJob(ctx, "ingest_lichess", map[string]string{"user_id": u.ID}, time.Now()); err != nil {
+			log.Printf("email verification: queue lichess sync for user %s: %v", userID, err)
+		}
+	}
+	if u.ChessComUsername != nil && *u.ChessComUsername != "" {
+		if err := h.Store.EnqueueJob(ctx, "ingest_chesscom", map[string]string{"user_id": u.ID}, time.Now()); err != nil {
+			log.Printf("email verification: queue chess.com sync for user %s: %v", userID, err)
+		}
+	}
+	h.queueMissingNarratives(ctx, userID)
 }
 
 func (h *Handler) resendVerification(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +375,9 @@ func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "could not update password")
 		return
 	}
-	_ = h.Store.MarkEmailVerified(r.Context(), tok.UserID)
+	if err := h.Store.MarkEmailVerified(r.Context(), tok.UserID); err == nil {
+		h.resumeVerifiedAccount(r.Context(), tok.UserID)
+	}
 	_ = h.Store.RecordAuthEvent(r.Context(), &tok.UserID, "password_reset", clientIP(r), requestUserAgent(r))
 	if u, err := h.Store.GetUserByID(r.Context(), tok.UserID); err == nil && u != nil {
 		_ = h.sendMail(r.Context(), &u.ID, u.Email, "password_changed", email.PasswordChanged(u.Email, h.Cfg.BrandName))

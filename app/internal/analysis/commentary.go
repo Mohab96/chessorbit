@@ -14,7 +14,7 @@ import (
 var tagStories = map[string]string{
 	TagMissedMate:       "a forced mate was on the board, and the moment passed it by.",
 	TagHangingPiece:     "loose material was the whole story — a piece stood where it could simply be taken.",
-	TagFork:             "a fork was the point — one move hitting two valuable things at once.",
+	TagFork:             "a fork was the point — one piece attacked two valuable targets and could safely capture at least one on its next turn.",
 	TagPin:              "a pin was the whole story — a piece lined up against something more valuable behind it.",
 	TagSkewer:           "a skewer was the whole story — the attack forced a piece aside and exposed what stood behind it.",
 	TagDiscoveredAttack: "a discovered attack was available — moving one piece uncovered the attack of another.",

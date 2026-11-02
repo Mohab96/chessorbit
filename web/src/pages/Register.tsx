@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useRegister } from "../api/hooks";
+import { useAuthConfig, useRegister } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { AuthShell } from "../components/AuthShell";
 import { Spinner } from "../components/ui";
 
 export function RegisterPage() {
   const register = useRegister();
+  const authConfig = useAuthConfig();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,6 +32,8 @@ export function RegisterPage() {
     <AuthShell>
       <form onSubmit={onSubmit} className="rounded-xl border border-slate-700/60 bg-slate-900 p-5">
         <h2 className="text-xl font-bold tracking-tight text-slate-100">Create your account</h2>
+
+        {authConfig.data && !authConfig.data.signup_enabled && <div role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">New registrations are temporarily paused. Please try again later.</div>}
 
         {error && (
           <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
@@ -70,11 +73,9 @@ export function RegisterPage() {
           />
         </div>
 
-        <p className="mt-3 rounded-lg border border-slate-700 bg-slate-800/60 p-2.5 text-xs text-slate-400">
-          Use a real email — this MVP has no password reset yet.
-        </p>
+        <p className="mt-3 rounded-lg border border-slate-700 bg-slate-800/60 p-2.5 text-xs text-slate-400">Use an email address you can access. Verify it after signing up to unlock game imports and AI reviews.</p>
 
-        <button type="submit" className="btn btn-primary mt-4 w-full" disabled={register.isPending}>
+        <button type="submit" className="btn btn-primary mt-4 w-full" disabled={register.isPending || authConfig.data?.signup_enabled === false}>
           {register.isPending ? <Spinner className="border-slate-900 border-t-slate-900/40" /> : "Register"}
         </button>
 

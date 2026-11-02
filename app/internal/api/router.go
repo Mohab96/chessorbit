@@ -76,8 +76,8 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 		})
 
 		r.Group(func(r chi.Router) {
-			r.Use(h.maintenanceMode)
 			r.Use(am.Require)
+			r.Use(h.maintenanceMode)
 			r.Use(demoReadOnly)
 
 			r.Post("/auth/resend-verification", h.resendVerification)
@@ -87,6 +87,8 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 			r.Delete("/user/me", h.deleteMe)
 
 			r.Post("/games/import", h.importGames)
+			r.Post("/games/expansion-requests", h.requestGameExpansion)
+			r.Get("/games/expansion-requests", h.listGameExpansionRequests)
 			r.Post("/games/upload", h.uploadGames)
 			r.Get("/games", h.listGames)
 			r.Get("/games/{id}", h.getGame)
@@ -127,7 +129,13 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 
 			r.Get("/alerts", h.adminAlerts)
 			r.Post("/alerts/{id}/resolve", h.adminResolveAlert)
+			r.Post("/alerts/{id}/read", h.adminReadAlert)
+			r.Get("/jobs", h.adminJobs)
+			r.Get("/game-expansion-requests", h.adminGameExpansionRequests)
+			r.Post("/game-expansion-requests/{id}/review", h.adminReviewGameExpansionRequest)
+			r.Post("/jobs/{id}/restart", h.adminRestartJob)
 			r.Post("/test-email", h.adminTestEmail)
+			r.Post("/llm/check", h.adminCheckLLM)
 
 			r.Get("/analytics", h.adminAnalytics)
 			r.Get("/monitoring", h.adminMonitoring)
@@ -162,7 +170,8 @@ func demoReadOnly(next http.Handler) http.Handler {
 // process; login, admin routes, health and metrics stay reachable.
 func (h *Handler) maintenanceMode(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h.settings(r.Context()).MaintenanceMode {
+		user := auth.UserFrom(r.Context())
+		if h.settings(r.Context()).MaintenanceMode && (user == nil || !user.IsAdmin) {
 			writeErr(w, http.StatusServiceUnavailable, "maintenance: Postmortem is down for maintenance; please check back shortly")
 			return
 		}

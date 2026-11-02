@@ -23,12 +23,18 @@ type Config struct {
 	// accounts are promoted at startup so the panel is reachable without SQL.
 	AdminEmails []string
 
-	// Email delivery. EMAIL_PROVIDER=log (dev) | brevo | resend. With log the
+	// Email delivery. EMAIL_PROVIDER=log (dev) | brevo | resend | gmail. With log the
 	// full message (including verification links) is written to the API log.
 	EmailProvider string
 	EmailAPIKey   string
 	EmailFrom     string
 	EmailFromName string
+	SMTPHost      string
+	SMTPPort      string
+	SMTPUsername  string
+	SMTPPassword  string
+	SMTPFrom      string
+	SMTPFromName  string
 
 	DemoEmail                string
 	FixturesDir              string
@@ -80,6 +86,12 @@ func Load() *Config {
 		EmailAPIKey:   getenv("EMAIL_API_KEY", ""),
 		EmailFrom:     getenv("EMAIL_FROM", "no-reply@postmortem.local"),
 		EmailFromName: getenv("EMAIL_FROM_NAME", getenv("BRAND_NAME", "Postmortem")),
+		SMTPHost:      getenv("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPort:      getenv("SMTP_PORT", "587"),
+		SMTPUsername:  getenv("SMTP_USERNAME", ""),
+		SMTPPassword:  getenv("SMTP_PASSWORD", ""),
+		SMTPFrom:      getenv("SMTP_FROM", getenv("EMAIL_FROM", "")),
+		SMTPFromName:  getenv("SMTP_FROM_NAME", getenv("EMAIL_FROM_NAME", getenv("BRAND_NAME", "Postmortem"))),
 
 		DemoEmail:                getenv("DEMO_EMAIL", "demo@postmortem.local"),
 		FixturesDir:              getenv("FIXTURES_DIR", "testdata/fixtures"),
@@ -113,7 +125,10 @@ func Load() *Config {
 		log.Println("FATAL: JWT_SECRET must be set in production")
 		os.Exit(1)
 	}
-	if cfg.EmailProvider != "log" && (cfg.EmailAPIKey == "" || cfg.EmailFrom == "") {
+	if cfg.EmailProvider == "gmail" && (cfg.SMTPHost == "" || cfg.SMTPPort == "" || cfg.SMTPUsername == "" || cfg.SMTPPassword == "" || cfg.SMTPFrom == "") {
+		log.Printf("WARN: EMAIL_PROVIDER=gmail without SMTP settings — falling back to log")
+		cfg.EmailProvider = "log"
+	} else if cfg.EmailProvider != "log" && cfg.EmailProvider != "gmail" && (cfg.EmailAPIKey == "" || cfg.EmailFrom == "") {
 		log.Printf("WARN: EMAIL_PROVIDER=%s without EMAIL_API_KEY/EMAIL_FROM — falling back to log", cfg.EmailProvider)
 		cfg.EmailProvider = "log"
 	}

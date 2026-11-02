@@ -32,7 +32,7 @@ var tagLabels = map[string]string{
 var tagOneLiners = map[string]string{
 	TagMissedMate:       "a forced mate was available",
 	TagHangingPiece:     "a piece is left undefended and can simply be taken",
-	TagFork:             "one move attacks two valuable pieces at the same time",
+	TagFork:             "one piece attacks two valuable targets and can safely capture at least one on its next turn",
 	TagPin:              "a piece is pinned against something more valuable behind it",
 	TagSkewer:           "the attack forces a valuable piece to move, exposing one behind it",
 	TagDiscoveredAttack: "moving one piece uncovers an attack from another",

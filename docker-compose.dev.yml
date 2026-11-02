@@ -8,7 +8,7 @@ x-backend-env: &backend-env
   PORT: "8787"
   DATABASE_URL: postgres://postmortem:postmortem@db:5432/postmortem?sslmode=disable
   JWT_SECRET: dev-secret-change-me
-  BASE_URL: http://localhost:5173
+  BASE_URL: ${BASE_URL:-http://localhost:5173}
   ALLOW_ALL_ORIGINS: "true"
   STOCKFISH_PATH: /usr/games/stockfish
   STOCKFISH_POOL_SIZE: "2"
@@ -32,6 +32,12 @@ x-backend-env: &backend-env
   EMAIL_API_KEY: ${EMAIL_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-no-reply@postmortem.local}
   EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Postmortem}
+  SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Postmortem}
   DEMO_EMAIL: ${DEMO_EMAIL:-demo@postmortem.local}
   FIXTURES_DIR: /app/testdata/fixtures
   TRUST_PROXY: ${TRUST_PROXY:-false}
@@ -95,6 +101,7 @@ services:
       HOME: /tmp
       npm_config_cache: /tmp/npm-cache
       VITE_API_PROXY_TARGET: http://api:8787
+      VITE_ALLOWED_HOSTS: ${VITE_ALLOWED_HOSTS:-}
     volumes:
       - ./web:/app
     ports:

@@ -48,6 +48,10 @@ func (h *Handler) importGames(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, `source must be "lichess" or "chess_com"`)
 		return
 	}
+	if req.Older {
+		writeErr(w, http.StatusBadRequest, "older games require an admin-approved expansion request")
+		return
+	}
 	if req.Username != "" && !usernameRe.MatchString(req.Username) {
 		writeErr(w, http.StatusBadRequest, "invalid username")
 		return
@@ -93,6 +97,51 @@ func (h *Handler) importGames(w http.ResponseWriter, r *http.Request) {
 	}
 	h.track(r.Context(), &u.ID, "import_queued", "/games", map[string]any{"source": req.Source})
 	writeJSON(w, http.StatusAccepted, map[string]any{"queued": true})
+}
+
+func (h *Handler) requestGameExpansion(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
+	var req struct {
+		Source string `json:"source"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Source != "lichess" && req.Source != "chess_com" {
+		writeErr(w, http.StatusBadRequest, `source must be "lichess" or "chess_com"`)
+		return
+	}
+	usernameConfigured := req.Source == "lichess" && u.LichessUsername != nil && *u.LichessUsername != "" ||
+		req.Source == "chess_com" && u.ChessComUsername != nil && *u.ChessComUsername != ""
+	if !usernameConfigured {
+		writeErr(w, http.StatusBadRequest, "connect the selected platform in Settings before requesting more games")
+		return
+	}
+	request, err := h.Store.CreateGameExpansionRequest(r.Context(), u.ID, req.Source)
+	if errors.Is(err, store.ErrExpansionRequestPending) {
+		writeErr(w, http.StatusConflict, "you already have a pending request for this platform")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not submit expansion request")
+		return
+	}
+	h.track(r.Context(), &u.ID, "game_expansion_requested", "/games", map[string]any{"source": req.Source})
+	writeJSON(w, http.StatusAccepted, request)
+}
+
+func (h *Handler) listGameExpansionRequests(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	items, err := h.Store.ListUserGameExpansionRequests(r.Context(), u.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load expansion request status")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *Handler) uploadGames(w http.ResponseWriter, r *http.Request) {
@@ -263,10 +312,13 @@ func (h *Handler) getGame(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
 	}
-	nar, err := h.Store.GetNarrative(r.Context(), id)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "database error")
-		return
+	var nar *model.Narrative
+	if u.EmailVerified {
+		nar, err = h.Store.GetNarrative(r.Context(), id)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
 	}
 	if evals == nil {
 		evals = []model.MoveEval{}
@@ -278,7 +330,9 @@ func (h *Handler) getGame(w http.ResponseWriter, r *http.Request) {
 	// fact-checked, or written by an earlier job), or the deterministic
 	// builder over the engine data. The documentary reads the same field.
 	for i := range moments {
-		if moments[i].Commentary == "" {
+		if !u.EmailVerified {
+			moments[i].Commentary = analysis.MomentCommentary(g, evals, moments[i])
+		} else if moments[i].Commentary == "" {
 			moments[i].Commentary = analysis.MomentCommentary(g, evals, moments[i])
 		}
 	}

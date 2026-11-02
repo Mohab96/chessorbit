@@ -3,9 +3,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "./client";
 import type {
   Dashboard,
+  AuthConfig,
   EngineEval,
   Game,
   GameDetail,
+  GameExpansionRequest,
   GameSource,
   Paginated,
   ProgressRow,
@@ -60,6 +62,15 @@ export function useMe() {
   });
 }
 
+export function useAuthConfig() {
+  return useQuery({
+    queryKey: ["authConfig"],
+    queryFn: () => api.get<AuthConfig>("/api/auth/config"),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
@@ -76,6 +87,42 @@ export function useRegister() {
       api.post<{ user: User }>("/api/auth/register", creds),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
   });
+}
+
+export function useDemoLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<User>("/api/auth/demo"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
+  });
+}
+
+export function useVerifyEmail() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => api.post<{ verified: boolean }>("/api/auth/verify-email", { token }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
+  });
+}
+
+export function useResendVerification() {
+  return useMutation({ mutationFn: () => api.post<{ sent: boolean; already_verified?: boolean }>("/api/auth/resend-verification") });
+}
+
+export function useForgotPassword() {
+  return useMutation({ mutationFn: (email: string) => api.post<{ ok: boolean }>("/api/auth/forgot-password", { email }) });
+}
+
+export function useResetPassword() {
+  return useMutation({ mutationFn: (input: { token: string; password: string }) => api.post<{ reset: boolean }>("/api/auth/reset-password", input) });
+}
+
+export function useSubmitFeedback() {
+  return useMutation({ mutationFn: (input: { email?: string; message: string; page: string }) => api.post<{ ok: boolean }>("/api/feedback", input) });
+}
+
+export function trackEvent(name: string, path: string, props?: Record<string, unknown>) {
+  void api.post<void>("/api/events", { name, path, props }).catch(() => undefined);
 }
 
 export function useLogout() {
@@ -151,6 +198,22 @@ export function useImportGames() {
       qc.invalidateQueries({ queryKey: qk.me });
       qc.invalidateQueries({ queryKey: qk.dashboard });
     },
+  });
+}
+
+export function useGameExpansionRequests() {
+  return useQuery({
+    queryKey: ["gameExpansionRequests"],
+    queryFn: () => api.get<{ items: GameExpansionRequest[] }>("/api/games/expansion-requests"),
+  });
+}
+
+export function useRequestGameExpansion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (source: Exclude<GameSource, "manual">) =>
+      api.post<GameExpansionRequest>("/api/games/expansion-requests", { source }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["gameExpansionRequests"] }),
   });
 }
 

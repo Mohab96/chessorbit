@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
 	"postmortem/internal/analysis"
+	"postmortem/internal/email"
 	"postmortem/internal/engine"
 	"postmortem/internal/ingest"
 	"postmortem/internal/model"
@@ -24,6 +26,9 @@ type Worker struct {
 	Pool        *engine.Pool // nil when stockfish is unavailable
 	Ingest      *ingest.Service
 	Narrator    *narrative.Client
+	Mailer      email.Sender
+	AdminEmails []string
+	BrandName   string
 	MaxPlies    int // analysis truncation (0 = full game)
 	Concurrency int
 
@@ -38,6 +43,7 @@ type Worker struct {
 // Run starts the main loop plus the stale-job requeuer and the sync scheduler.
 // Blocks until ctx is cancelled.
 func (w *Worker) Run(ctx context.Context) {
+	w.alertExistingQuotaFailure(ctx)
 	if w.Concurrency < 1 {
 		w.Concurrency = 2
 	}
@@ -79,8 +85,28 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
+func (w *Worker) alertExistingQuotaFailure(ctx context.Context) {
+	job, err := w.Store.LatestQuotaBlockedJob(ctx)
+	if err != nil {
+		log.Printf("jobs: inspect existing quota failures: %v", err)
+		return
+	}
+	if job == nil || job.Error == nil {
+		return
+	}
+	log.Printf("jobs: found existing Gemini quota failure in job #%d; creating an admin incident", job.ID)
+	if err := w.Store.RecordJobEvent(ctx, job.ID, job.Type, "failed", *job.Error, job.Attempts); err != nil {
+		log.Printf("jobs: record existing quota failure #%d: %v", job.ID, err)
+	}
+	w.alertJobFailure(ctx, &model.Job{
+		ID: job.ID, Type: job.Type, Attempts: job.Attempts,
+		MaxAttempts: job.MaxAttempts,
+	}, errors.New(*job.Error))
+}
+
 func (w *Worker) handle(ctx context.Context, j *model.Job) {
 	log.Printf("jobs: %s #%d start (attempt %d/%d)", j.Type, j.ID, j.Attempts, j.MaxAttempts)
+	w.recordJobEvent(ctx, j, "started", "Job started")
 	var err error
 	switch j.Type {
 	case "ingest_lichess":
@@ -96,6 +122,8 @@ func (w *Worker) handle(ctx context.Context, j *model.Job) {
 	}
 	if err != nil {
 		log.Printf("jobs: %s #%d failed: %v", j.Type, j.ID, err)
+		w.recordJobEvent(ctx, j, "failed", err.Error())
+		w.alertJobFailure(ctx, j, err)
 		if ferr := w.Store.FailJob(ctx, j.ID, err.Error()); ferr != nil {
 			log.Printf("jobs: record failure: %v", ferr)
 		}
@@ -103,6 +131,72 @@ func (w *Worker) handle(ctx context.Context, j *model.Job) {
 	}
 	if err := w.Store.CompleteJob(ctx, j.ID); err != nil {
 		log.Printf("jobs: complete %d: %v", j.ID, err)
+		return
+	}
+	w.recordJobEvent(ctx, j, "completed", "Job completed successfully")
+}
+
+func (w *Worker) recordJobEvent(ctx context.Context, job *model.Job, event, message string) {
+	if err := w.Store.RecordJobEvent(ctx, job.ID, job.Type, event, message, job.Attempts); err != nil {
+		log.Printf("jobs: record event for #%d: %v", job.ID, err)
+	}
+}
+
+func (w *Worker) alertJobFailure(ctx context.Context, job *model.Job, failure error) {
+	message := failure.Error()
+	critical := strings.Contains(message, "429") || strings.Contains(strings.ToLower(message), "quota") || job.Attempts >= job.MaxAttempts
+	severity := "warning"
+	if critical {
+		severity = "critical"
+	}
+	kind := "job_failure_warning_" + job.Type
+	if critical {
+		kind = "job_failure_critical_" + job.Type
+	}
+	if exists, err := w.Store.RecentAlertExists(ctx, kind, time.Now().Add(-30*time.Minute)); err == nil && exists {
+		return
+	}
+	alertAge, err := w.Store.LatestAlertAge(ctx, kind)
+	if err != nil {
+		log.Printf("jobs: alert cooldown %s: %v", kind, err)
+	}
+	shortMessage := message
+	if len(shortMessage) > 3000 {
+		shortMessage = shortMessage[:3000]
+	}
+	alertMessage := fmt.Sprintf("%s job #%d failed on attempt %d/%d: %s", job.Type, job.ID, job.Attempts, job.MaxAttempts, shortMessage)
+	details := map[string]any{"job_id": job.ID, "job_type": job.Type, "attempts": job.Attempts, "max_attempts": job.MaxAttempts, "error": shortMessage}
+	alertID, err := w.Store.AddAdminAlert(ctx, kind, severity, alertMessage, details)
+	if err != nil {
+		log.Printf("jobs: create failure alert #%d: %v", job.ID, err)
+		return
+	}
+	if !critical || alertAge < 6*time.Hour {
+		return
+	}
+	sent := false
+	for _, to := range w.AdminEmails {
+		providerID := ""
+		status, errText := "failed", "email sender is not configured"
+		if w.Mailer != nil {
+			var sendErr error
+			providerID, sendErr = w.Mailer.Send(ctx, email.Alert(to,
+				"CRITICAL: "+w.BrandName+" job failure", alertMessage, w.BrandName))
+			if sendErr == nil {
+				status, errText = "sent", ""
+				sent = true
+			} else {
+				errText = sendErr.Error()
+			}
+		}
+		if err := w.Store.LogEmail(ctx, nil, to, "critical_job_failure", "worker", providerID, status, errText); err != nil {
+			log.Printf("jobs: log alert email: %v", err)
+		}
+	}
+	if sent {
+		_ = w.Store.MarkAlertNotified(ctx, alertID)
+	} else if len(w.AdminEmails) == 0 {
+		log.Printf("jobs: critical failure alert (no ADMIN_EMAILS configured): %s", alertMessage)
 	}
 }
 
@@ -110,6 +204,7 @@ func (w *Worker) handleIngest(ctx context.Context, j *model.Job, source string) 
 	var p struct {
 		UserID string `json:"user_id"`
 		Older  bool   `json:"older"`
+		Limit  int    `json:"limit"`
 	}
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
 		return err
@@ -117,15 +212,28 @@ func (w *Worker) handleIngest(ctx context.Context, j *model.Job, source string) 
 	if p.UserID == "" {
 		return errors.New("ingest job without user_id")
 	}
-	var (
-		res *ingest.Result
-		err error
-	)
+	user, err := w.Store.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	if user == nil || !user.EmailVerified {
+		log.Printf("jobs: skipping %s import for unverified user %s", source, p.UserID)
+		return nil
+	}
+	var res *ingest.Result
 	switch source {
 	case "lichess":
-		res, err = w.Ingest.IngestLichess(ctx, p.UserID, p.Older)
+		if p.Older {
+			res, err = w.Ingest.IngestLichessOlder(ctx, p.UserID, p.Limit)
+		} else {
+			res, err = w.Ingest.IngestLichess(ctx, p.UserID, false)
+		}
 	case "chess_com":
-		res, err = w.Ingest.IngestChessCom(ctx, p.UserID)
+		if p.Older {
+			res, err = w.Ingest.IngestChessComOlder(ctx, p.UserID, p.Limit)
+		} else {
+			res, err = w.Ingest.IngestChessCom(ctx, p.UserID)
+		}
 	}
 	if err != nil {
 		return err
@@ -235,6 +343,14 @@ func (w *Worker) handleNarrative(ctx context.Context, j *model.Job) error {
 	}
 	if g == nil {
 		return fmt.Errorf("game %s not found", p.GameID)
+	}
+	user, err := w.Store.GetUserByID(ctx, g.UserID)
+	if err != nil {
+		return err
+	}
+	if user == nil || !user.EmailVerified {
+		log.Printf("jobs: skipping narrative for game %s (account email is unverified)", p.GameID)
+		return nil
 	}
 	evals, err := w.Store.GetMoveEvals(ctx, p.GameID)
 	if err != nil {

@@ -56,6 +56,9 @@ Web on `:5173`, API on `:8787`, Postgres on `:5433`. Set any LLM provider key
 (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, …)
 in the environment to enable narratives.
 
+To open the dev app through Tailscale Serve, allow your device's exact MagicDNS hostname:
+`VITE_ALLOWED_HOSTS=apollo.tail0cd5ad.ts.net make dev`.
+
 ## Make targets
 
 | Target | What it does |
@@ -88,6 +91,25 @@ Everything is environment-driven (see `app/internal/config/config.go` and `.env.
 | `NARRATIVE_MIN_INTERVAL_MS` | 6000 | pacing between LLM narrative calls (free-tier rate limits) |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `XAI_API_KEY` / `DEEPSEEK_API_KEY` / `OPENROUTER_API_KEY` / `GROQ_API_KEY` | — | narrative LLM; first key found wins |
 | `LLM_PROVIDER` / `LLM_MODEL` / `LLM_API_KEY` / `LLM_BASE_URL` | provider defaults | pin a provider/model, or any OpenAI-compatible endpoint |
+| `ADMIN_EMAILS` | — | comma-separated emails promoted to admin when the API starts |
+| `EMAIL_PROVIDER` / `EMAIL_API_KEY` / `EMAIL_FROM` | `log` / — / local sender | `log` prints links in dev; `brevo` and `resend` use APIs, `gmail` uses Gmail SMTP |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` | `smtp.gmail.com` / `587` / — / — / `EMAIL_FROM` | Gmail SMTP credentials; use a Google app password |
+| `BASE_URL` | `http://localhost:5173` | frontend origin used in verification and reset links |
+| `REQUIRE_EMAIL_VERIFICATION` | false in dev, true in prod | require verification before imports and analysis |
+| `TRUST_PROXY` | false | trust forwarded client IP headers only behind a proxy that overwrites them |
+| `METRICS_TOKEN` | — | optional bearer token protecting `/metrics` |
+
+### Public app and admin tools
+
+The public site is at `/`, with `/privacy`, `/terms`, and `/feedback`. Users can try the seeded
+read-only demo from `/login`, request password resets, and verify email from links sent by the
+configured email provider. In development, `EMAIL_PROVIDER=log` writes verification and reset links
+to the API log.
+
+Set `ADMIN_EMAILS=you@example.com` before starting the API to promote that account to admin. The
+admin workspace at `/admin` includes account management, first-party product analytics, service
+health and alerts, load-test reports, feedback and abuse queues, runtime switches, and an audit log.
+The `/metrics` endpoint exposes Prometheus text metrics; an optional `METRICS_TOKEN` protects it.
 
 ### Narrative providers
 

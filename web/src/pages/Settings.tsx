@@ -1,6 +1,6 @@
 /** Settings (spec §5.1): usernames, time-class filters, logout, delete account. */
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   useDeleteAccount,
   useImportGames,
@@ -230,7 +230,7 @@ export function SettingsPage() {
       </Card>
 
       <footer className="pt-2 text-center text-xs text-slate-600">
-        {BRAND_NAME} · {BRAND_FOOTER_NOTE}
+        {BRAND_NAME} · {BRAND_FOOTER_NOTE} · <Link className="text-emerald-400 hover:underline" to="/feedback">Send feedback</Link>
       </footer>
     </div>
   );

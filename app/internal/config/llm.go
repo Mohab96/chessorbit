@@ -11,6 +11,13 @@ type llmPreset struct {
 	model string
 }
 
+type LLMOption struct {
+	Provider string
+	APIKey   string
+	Model    string
+	BaseURL  string
+}
+
 // llmPresets are the providers with built-in defaults. Anthropic uses its
 // Messages API and Gemini its native generateContent API; every other
 // provider is reached through its OpenAI chat-completions compatible
@@ -123,4 +130,39 @@ func resolveLLM() (provider, apiKey, model, baseURL string) {
 		baseURL = preset.base
 	}
 	return provider, apiKey, model, baseURL
+}
+
+func ConfiguredLLMOptions() []LLMOption {
+	provider, apiKey, model, baseURL := resolveLLM()
+	options := make([]LLMOption, 0, len(llmCandidates))
+	seen := map[string]bool{}
+	add := func(option LLMOption) {
+		if option.Provider == "" || option.APIKey == "" || seen[option.Provider] {
+			return
+		}
+		seen[option.Provider] = true
+		options = append(options, option)
+	}
+	add(LLMOption{Provider: provider, APIKey: apiKey, Model: model, BaseURL: baseURL})
+	for _, candidate := range llmCandidates {
+		key := ""
+		for _, envName := range candidate.keyEnvs {
+			if value := strings.TrimSpace(os.Getenv(envName)); value != "" {
+				key = value
+				break
+			}
+		}
+		preset := llmPresets[candidate.provider]
+		candidateModel := strings.TrimSpace(os.Getenv(candidate.modelEnv))
+		if candidateModel == "" {
+			candidateModel = preset.model
+		}
+		add(LLMOption{
+			Provider: candidate.provider,
+			APIKey:   key,
+			Model:    candidateModel,
+			BaseURL:  preset.base,
+		})
+	}
+	return options
 }

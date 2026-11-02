@@ -25,7 +25,7 @@ type AppSettings struct {
 func DefaultSettings() AppSettings {
 	return AppSettings{
 		SignupEnabled:            true,
-		RequireEmailVerification: false,
+		RequireEmailVerification: true,
 		DemoEnabled:              true,
 		AutoBanEnabled:           true,
 		AutoBanSameIPAccounts:    5,
@@ -55,8 +55,44 @@ type AdminAlert struct {
 	Message    string          `json:"message"`
 	Details    json.RawMessage `json:"details"`
 	NotifiedAt *time.Time      `json:"notified_at,omitempty"`
+	ReadAt     *time.Time      `json:"read_at,omitempty"`
+	IsRead     bool            `json:"is_read"`
 	ResolvedAt *time.Time      `json:"resolved_at,omitempty"`
 	CreatedAt  time.Time       `json:"created_at"`
+}
+
+type AdminJob struct {
+	ID          int64           `json:"id"`
+	Type        string          `json:"type"`
+	Payload     json.RawMessage `json:"payload"`
+	Status      string          `json:"status"`
+	Attempts    int             `json:"attempts"`
+	MaxAttempts int             `json:"max_attempts"`
+	Error       *string         `json:"error,omitempty"`
+	RunAfter    time.Time       `json:"run_after"`
+	CreatedAt   time.Time       `json:"created_at"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	Stalled     bool            `json:"stalled"`
+}
+
+type AdminJobEvent struct {
+	ID        int64     `json:"id"`
+	JobID     int64     `json:"job_id"`
+	JobType   string    `json:"job_type"`
+	Event     string    `json:"event"`
+	Message   string    `json:"message"`
+	Attempts  int       `json:"attempts"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type GameExpansionRequest struct {
+	ID        string    `json:"id"`
+	UserID    string    `json:"user_id"`
+	Email     string    `json:"email"`
+	Source    string    `json:"source"`
+	GameLimit int       `json:"game_limit"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type AdminAuditEntry struct {

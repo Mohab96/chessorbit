@@ -10,6 +10,198 @@ export interface User {
   chess_com_username: string | null;
   time_classes: string[];
   created_at?: string;
+  email_verified?: boolean;
+  is_admin?: boolean;
+  is_demo?: boolean;
+}
+
+export interface AuthConfig {
+  signup_enabled: boolean;
+  require_email_verification: boolean;
+  demo_enabled: boolean;
+  maintenance_mode: boolean;
+  email_provider: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  created_at: string;
+  email_verified: boolean;
+  banned: boolean;
+  ban_reason?: string | null;
+  is_admin: boolean;
+  is_demo: boolean;
+  signup_ip?: string | null;
+  last_login_ip?: string | null;
+  last_seen_at?: string | null;
+  games: number;
+  last_game_at?: string | null;
+  lichess_username?: string | null;
+  chess_com_username?: string | null;
+}
+
+export interface AdminSettings {
+  signup_enabled: boolean;
+  require_email_verification: boolean;
+  demo_enabled: boolean;
+  auto_ban_enabled: boolean;
+  auto_ban_same_ip_accounts: number;
+  auto_ban_window_hours: number;
+  import_daily_limit: number;
+  llm_enabled: boolean;
+  maintenance_mode: boolean;
+}
+
+export interface AdminOverview {
+  counts: Record<string, number>;
+  open: { abuse_flags: number; alerts: number; feedback: number };
+  health: Record<string, unknown>;
+  recent_users: AdminUser[];
+  alerts: AdminAlert[];
+  failed_jobs_1h: number;
+  settings: AdminSettings;
+}
+
+export interface AdminAlert {
+  id: string;
+  kind: string;
+  severity: string;
+  message: string;
+  details: unknown;
+  is_read: boolean;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface AdminJob {
+  id: number;
+  type: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "running" | "failed";
+  attempts: number;
+  max_attempts: number;
+  error?: string | null;
+  run_after: string;
+  created_at: string;
+  started_at?: string | null;
+  stalled: boolean;
+}
+
+export interface AdminJobEvent {
+  id: number;
+  job_id: number;
+  job_type: string;
+  event: "started" | "failed" | "completed";
+  message: string;
+  attempts: number;
+  created_at: string;
+}
+
+export interface GameExpansionRequest {
+  id: string;
+  user_id: string;
+  email?: string;
+  source: Exclude<GameSource, "manual">;
+  game_limit: number;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+}
+
+export interface AdminLLMCheck {
+  configured: boolean;
+  working: boolean;
+  working_provider: string;
+  active_provider: string;
+  providers: Array<{
+    provider: string;
+    model: string;
+    status: "working" | "billing_required" | "quota_exhausted" | "invalid_key" | "unavailable";
+    message?: string;
+  }>;
+}
+
+export interface AdminSeriesPoint {
+  date: string;
+  signups: number;
+  active_users: number;
+  games: number;
+  analyses: number;
+  train_attempts: number;
+  doc_views: number;
+  page_views: number;
+}
+
+export interface AdminFeedback {
+  id: string;
+  user_id?: string | null;
+  email?: string | null;
+  message: string;
+  page?: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminAbuseFlag {
+  id: string;
+  user_id?: string | null;
+  email?: string | null;
+  kind: string;
+  severity: string;
+  details: unknown;
+  status: string;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface AdminEmail {
+  id: string;
+  to_email: string;
+  kind: string;
+  provider: string;
+  status: string;
+  error?: string | null;
+  created_at: string;
+}
+
+export interface AdminAuditEntry {
+  id: number;
+  admin_email?: string | null;
+  action: string;
+  target_email?: string | null;
+  metadata: unknown;
+  created_at: string;
+}
+
+export interface MetricSample {
+  sampled_at: string;
+  active_users_24h: number;
+  queue_pending: number;
+  queue_running: number;
+  queue_failed: number;
+  oldest_pending_seconds: number;
+  users_total: number;
+  games_total: number;
+  db_bytes: number;
+  heap_bytes: number;
+  disk_free_bytes: number;
+  goroutines: number;
+  http_requests: number;
+  http_5xx: number;
+  http_avg_ms: number;
+  llm_tokens_24h: number;
+}
+
+export interface AdminLoadTest {
+  id: string;
+  status: string;
+  requested_games: number;
+  fixture_count: number;
+  started_at: string;
+  finished_at?: string | null;
+  summary?: Record<string, number> | null;
+  games?: Array<{ game_id: string; job_status: string; run_ms?: number; queue_ms?: number; error?: string }>;
 }
 
 /** Time class filter values (settings checkboxes + import filters). */

@@ -1,9 +1,10 @@
 /** App shell: sticky top bar (desktop nav) + thumb-reachable bottom tabs (mobile). */
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BRAND_NAME, BRAND_TAGLINE, NAV_ITEMS } from "../brand";
-import { useMe, useLogout } from "../api/hooks";
+import { useMe, useLogout, useAuthConfig, useResendVerification } from "../api/hooks";
 import { isMockMode } from "../api/dataSource";
 import { useToast } from "./Toast";
+import { ThemeToggle } from "./ThemeToggle";
 
 function NavItem({ to, label, compact = false }: { to: string; label: string; compact?: boolean }) {
   return (
@@ -26,6 +27,8 @@ function NavItem({ to, label, compact = false }: { to: string; label: string; co
 
 export function Layout() {
   const me = useMe();
+  const authConfig = useAuthConfig();
+  const resend = useResendVerification();
   const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
@@ -63,6 +66,8 @@ export function Layout() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            {me.data?.is_admin && <NavLink className="btn btn-ghost min-h-9 px-2.5 py-1.5 text-xs" to="/admin">Admin</NavLink>}
             <span className="hidden max-w-48 truncate text-xs text-slate-500 md:block">
               {me.data?.email}
             </span>
@@ -81,6 +86,15 @@ export function Layout() {
             Demo mode — backend offline, showing built-in sample data
           </div>
         )}
+        {authConfig.data?.maintenance_mode && (
+          <div role="status" className="border-t border-amber-500/20 bg-amber-500/10 px-4 py-1 text-center text-xs text-amber-100">Maintenance mode is active. Some features may be unavailable.</div>
+        )}
+        {me.data?.is_demo && (
+          <div role="status" className="flex flex-wrap items-center justify-center gap-2 border-t border-sky-500/20 bg-sky-500/10 px-4 py-2 text-center text-xs text-sky-100">You’re exploring the read-only demo.<Link className="font-semibold underline underline-offset-2" to="/register">Create an account to import your own games</Link></div>
+        )}
+        {authConfig.data?.require_email_verification && me.data && !me.data.email_verified && !me.data.is_demo && (
+          <div role="status" className="flex flex-wrap items-center justify-center gap-2 border-t border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-100">Verify your email to unlock game imports and AI reviews.<button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" onClick={() => resend.mutate()} disabled={resend.isPending}>{resend.isPending ? "Sending…" : "Resend verification email"}</button>{resend.isError && <span>{resend.error instanceof Error ? resend.error.message : "Could not send email."}</span>}{resend.isSuccess && <span>{resend.data?.already_verified ? "Already verified." : "Email sent."}</span>}</div>
+        )}
       </header>
 
       <main
@@ -91,7 +105,7 @@ export function Layout() {
       </main>
 
       <footer className="hidden border-t border-slate-800 px-4 py-4 text-center text-xs text-slate-600 sm:block">
-        {BRAND_NAME} · {BRAND_TAGLINE}
+        {BRAND_NAME} · {BRAND_TAGLINE} · <Link className="hover:text-slate-300" to="/privacy">Privacy</Link> · <Link className="hover:text-slate-300" to="/terms">Terms</Link> · <Link className="hover:text-slate-300" to="/feedback">Feedback</Link>
       </footer>
 
       {/* Mobile bottom tabs */}

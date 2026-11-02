@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,10 +11,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/jackc/pgx/v5"
 	"postmortem/internal/auth"
+	"postmortem/internal/config"
 	"postmortem/internal/email"
 	"postmortem/internal/engine"
 	"postmortem/internal/model"
+	"postmortem/internal/narrative"
 )
 
 // ---- overview / health ----
@@ -217,11 +222,10 @@ func (h *Handler) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Store.DeleteUser(r.Context(), target.ID); err != nil {
+		log.Printf("admin delete user %s: %v", target.ID, err)
 		writeErr(w, http.StatusInternalServerError, "could not delete user")
 		return
 	}
-	_ = h.Store.AddAudit(r.Context(), actor.ID, "user_delete", nil,
-		map[string]any{"email": target.Email, "user_id": target.ID})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -256,6 +260,10 @@ func (h *Handler) adminUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var req adminSettingsPatch
 	if err := decodeJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.RequireEmailVerification != nil && !*req.RequireEmailVerification {
+		writeErr(w, http.StatusBadRequest, "email verification is required before users can access imports and AI reviews")
 		return
 	}
 	patch := map[string]any{}
@@ -409,6 +417,86 @@ func (h *Handler) adminResolveAlert(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func (h *Handler) adminReadAlert(w http.ResponseWriter, r *http.Request) {
+	id := chiURLParam(r, "id")
+	if err := h.Store.MarkAlertRead(r.Context(), id); err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not mark alert as read")
+		return
+	}
+	actor := auth.UserFrom(r.Context())
+	_ = h.Store.AddAudit(r.Context(), actor.ID, "alert_read", nil, map[string]any{"alert_id": id})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) adminJobs(w http.ResponseWriter, r *http.Request) {
+	items, err := h.Store.AdminListJobs(r.Context(), queryInt(r, "limit", 100, 1, 200))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load jobs")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) adminRestartJob(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chiURLParam(r, "id"), 10, 64)
+	if err != nil || id < 1 {
+		writeErr(w, http.StatusBadRequest, "invalid job id")
+		return
+	}
+	if err := h.Store.AdminRestartJob(r.Context(), id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusConflict, "job is not failed or stalled")
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "could not restart job")
+		return
+	}
+	actor := auth.UserFrom(r.Context())
+	_ = h.Store.AddAudit(r.Context(), actor.ID, "job_restart", nil, map[string]any{"job_id": id})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) adminGameExpansionRequests(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+	if status != "" && status != "pending" && status != "approved" && status != "rejected" {
+		writeErr(w, http.StatusBadRequest, "invalid request status")
+		return
+	}
+	items, err := h.Store.ListGameExpansionRequests(r.Context(), status)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load game expansion requests")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) adminReviewGameExpansionRequest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Decision string `json:"decision"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Decision != "approved" && req.Decision != "rejected" {
+		writeErr(w, http.StatusBadRequest, "decision must be approved or rejected")
+		return
+	}
+	admin := auth.UserFrom(r.Context())
+	request, err := h.Store.ReviewGameExpansionRequest(r.Context(), chiURLParam(r, "id"), admin.ID, req.Decision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusNotFound, "request not found")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	_ = h.Store.AddAudit(r.Context(), admin.ID, "game_expansion_"+req.Decision, &request.UserID,
+		map[string]any{"request_id": request.ID, "source": request.Source, "game_limit": request.GameLimit})
+	writeJSON(w, http.StatusOK, request)
+}
+
 func (h *Handler) adminTestEmail(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		To string `json:"to"`
@@ -427,6 +515,55 @@ func (h *Handler) adminTestEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "provider": h.Cfg.EmailProvider})
+}
+
+func (h *Handler) adminCheckLLM(w http.ResponseWriter, r *http.Request) {
+	type providerCheck struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Status   string `json:"status"`
+		Message  string `json:"message,omitempty"`
+	}
+	options := config.ConfiguredLLMOptions()
+	checks := make([]providerCheck, 0, len(options))
+	workingProvider := ""
+	for _, option := range options {
+		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		client := narrative.NewClient(option.Provider, option.APIKey, option.Model, option.BaseURL)
+		client.HTTP.Timeout = 12 * time.Second
+		_, _, err := client.GenerateText(ctx, "Reply with only OK.", "Reply with only OK.", 8)
+		cancel()
+		check := providerCheck{Provider: option.Provider, Model: option.Model, Status: "working"}
+		if err != nil {
+			message := err.Error()
+			message = strings.ReplaceAll(message, option.APIKey, "[redacted]")
+			if len(message) > 400 {
+				message = message[:400]
+			}
+			check.Message = message
+			lower := strings.ToLower(message)
+			switch {
+			case strings.Contains(lower, "credit_balance_exhausted"), strings.Contains(lower, "insufficient_quota"):
+				check.Status = "billing_required"
+			case strings.Contains(lower, "429"), strings.Contains(lower, "quota"):
+				check.Status = "quota_exhausted"
+			case strings.Contains(lower, "401"), strings.Contains(lower, "invalid_api_key"):
+				check.Status = "invalid_key"
+			default:
+				check.Status = "unavailable"
+			}
+		}
+		checks = append(checks, check)
+		if check.Status == "working" {
+			workingProvider = option.Provider
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"configured": len(options) > 0, "working": workingProvider != "",
+		"working_provider": workingProvider, "active_provider": h.Cfg.LLMProvider,
+		"providers": checks,
+	})
 }
 
 // ---- analytics / monitoring ----
@@ -524,6 +661,16 @@ func (h *Handler) adminMonitoring(w http.ResponseWriter, r *http.Request) {
 		totalAvg = total.sum / total.count
 	}
 	alerts, _ := h.Store.ListAdminAlerts(ctx, false, 20)
+	jobs, jobsErr := h.Store.AdminListJobs(ctx, 100)
+	if jobsErr != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load jobs")
+		return
+	}
+	jobEvents, eventsErr := h.Store.RecentJobEvents(ctx, 100)
+	if eventsErr != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load job logs")
+		return
+	}
 	emails, _ := h.Store.RecentEmails(ctx, 25)
 	failed, _ := h.Store.FailedJobsSince(ctx, since)
 	settings := h.settings(ctx)
@@ -533,7 +680,7 @@ func (h *Handler) adminMonitoring(w http.ResponseWriter, r *http.Request) {
 			"total_requests": total.count, "total_errors": total.errors,
 			"avg_ms": totalAvg, "max_ms": total.max, "routes": routes,
 		},
-		"alerts": alerts, "emails": emails, "failed_jobs": failed, "settings": settings,
+		"alerts": alerts, "jobs": jobs, "job_events": jobEvents, "emails": emails, "failed_jobs": failed, "settings": settings,
 	})
 }
 

@@ -40,6 +40,21 @@
   color-scheme: dark;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-slate-50: #020617;
+  --color-slate-100: #0f172a;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #475569;
+  --color-slate-500: #64748b;
+  --color-slate-600: #94a3b8;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #f1f5f9;
+  --color-slate-950: #f8fafc;
+}
+
 html {
   /* Read on phones and big monitors alike — 17px keeps body copy comfortable
      without the user ever needing browser zoom. */
@@ -165,52 +180,6 @@ body {
   }
 }
 
-/* Move-quality annotation badges — chess.com-style chips with a soft bevel,
-   inner highlight and a springy pop-in when the move lands. */
-.move-badge {
-  position: absolute;
-  color: #fff;
-  border-radius: 9999px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  box-shadow:
-    0 1px 2px rgb(2 6 23 / 0.65),
-    0 4px 10px rgb(2 6 23 / 0.45),
-    inset 0 1px 0 rgb(255 255 255 / 0.35);
-  outline: 2px solid rgb(2 6 23 / 0.6);
-  animation: badge-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-.move-badge-blunder {
-  background: linear-gradient(180deg, #ef5350 0%, #b71c1c 100%);
-}
-.move-badge-mistake {
-  background: linear-gradient(180deg, #ffa726 0%, #e65100 100%);
-}
-.move-badge-inaccuracy {
-  background: linear-gradient(180deg, #ffd54f 0%, #f9a825 100%);
-  color: #3e2c00;
-}
-.move-badge-best {
-  background: linear-gradient(180deg, #9ccc65 0%, #689f38 100%);
-}
-.move-badge-good {
-  background: linear-gradient(180deg, #84a06f 0%, #5c7a4c 100%);
-}
-
-@keyframes badge-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
 /* Flash overlays for puzzle feedback */
 @keyframes flash-green {
   0% {
@@ -233,6 +202,61 @@ body {
 }
 .animate-flash-red {
   animation: flash-red 700ms ease-out forwards;
+}
+
+:root[data-theme="light"] .text-white,
+:root[data-theme="light"] .text-slate-950 {
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .text-emerald-100,
+:root[data-theme="light"] .text-emerald-200,
+:root[data-theme="light"] .text-emerald-300,
+:root[data-theme="light"] .text-emerald-400 {
+  color: #047857;
+}
+
+:root[data-theme="light"] .text-amber-50,
+:root[data-theme="light"] .text-amber-100,
+:root[data-theme="light"] .text-amber-200,
+:root[data-theme="light"] .text-amber-300 {
+  color: #92400e;
+}
+
+:root[data-theme="light"] .text-red-100,
+:root[data-theme="light"] .text-red-200,
+:root[data-theme="light"] .text-red-300,
+:root[data-theme="light"] .text-red-400 {
+  color: #b91c1c;
+}
+
+:root[data-theme="light"] .text-sky-100,
+:root[data-theme="light"] .text-sky-200,
+:root[data-theme="light"] .text-sky-300 {
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .text-violet-100,
+:root[data-theme="light"] .text-violet-200,
+:root[data-theme="light"] .text-violet-300 {
+  color: #6d28d9;
+}
+
+:root[data-theme="light"] .text-blue-300 {
+  color: #1d4ed8;
+}
+
+:root[data-theme="light"] .text-orange-300 {
+  color: #c2410c;
+}
+
+:root[data-theme="light"] .text-purple-300 {
+  color: #7e22ce;
+}
+
+:root[data-theme="light"] [class*="bg-red-950"].text-red-100,
+:root[data-theme="light"] [class*="bg-emerald-950"].text-emerald-100 {
+  color: #f1f5f9;
 }
 
 /* Documentary / story cards sliding in one after another. */

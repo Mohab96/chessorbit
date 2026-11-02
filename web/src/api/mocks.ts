@@ -38,6 +38,14 @@ let games: Game[] = mockGames.map((g) => ({ ...g }));
 let progress: ProgressRow[] = mockProgress.map((p) => ({ ...p }));
 const runningSince: Record<string, number> = {};
 let uploadedCount = 0;
+let mockFeedback: Array<Record<string, unknown>> = [];
+let mockExpansionRequests: Array<Record<string, unknown>> = [];
+const mockUsers = [
+  { id: "u1", email: "you@example.com", created_at: "2026-08-01T12:00:00Z", email_verified: true, banned: false, is_admin: true, is_demo: false, games: 6 },
+  { id: "u2", email: "new-player@example.com", created_at: "2026-10-20T12:00:00Z", email_verified: false, banned: false, is_admin: false, is_demo: false, games: 0 },
+  { id: "u3", email: "demo@postmortem.local", created_at: "2026-08-01T12:00:00Z", email_verified: true, banned: false, is_admin: false, is_demo: true, games: 3 },
+];
+const mockSettings = { signup_enabled: true, require_email_verification: false, demo_enabled: true, auto_ban_enabled: true, auto_ban_same_ip_accounts: 5, auto_ban_window_hours: 24, import_daily_limit: 0, llm_enabled: true, maintenance_mode: false };
 
 if (import.meta.env.DEV) {
   // Expose a reset hook for manual testing in the console.
@@ -46,6 +54,8 @@ if (import.meta.env.DEV) {
     games = mockGames.map((g) => ({ ...g }));
     progress = mockProgress.map((p) => ({ ...p }));
     uploadedCount = 0;
+    mockFeedback = [];
+    mockExpansionRequests = [];
     Object.keys(runningSince).forEach((k) => delete runningSince[k]);
   };
 }
@@ -149,7 +159,24 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
   const p = url.pathname;
   const body = jsonBody(init);
 
-  const isAuthRoute = p === "/api/auth/login" || p === "/api/auth/register";
+  const isAuthRoute = p === "/api/auth/login" || p === "/api/auth/register" || p === "/api/auth/demo";
+
+  if (method === "GET" && p === "/api/auth/config") return { signup_enabled: true, require_email_verification: true, demo_enabled: true, maintenance_mode: false, email_provider: "mock" } as T;
+  if (method === "POST" && p === "/api/events") return undefined as T;
+  if (method === "POST" && p === "/api/feedback") {
+    mockFeedback.unshift({ id: `feedback-${Date.now()}`, email: body.email ?? currentUser?.email ?? null, message: body.message, page: body.page, status: "open", created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    return { ok: true } as T;
+  }
+  if (method === "POST" && p === "/api/auth/demo") {
+    currentUser = { ...MOCK_USER, id: "u-demo", email: "demo@postmortem.local", is_demo: true, is_admin: false };
+    return currentUser as unknown as T;
+  }
+  if (method === "POST" && p === "/api/auth/verify-email") {
+    if (currentUser) currentUser.email_verified = true;
+    return { verified: true } as T;
+  }
+  if (method === "POST" && p === "/api/auth/forgot-password") return { ok: true } as T;
+  if (method === "POST" && p === "/api/auth/reset-password") return { reset: true } as T;
 
   // ---- auth -------------------------------------------------------------
   if (method === "POST" && p === "/api/auth/login") {
@@ -157,7 +184,9 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     if (!email || !String(body.password ?? "")) {
       throw new ApiError(400, "email and password are required");
     }
-    currentUser = { ...MOCK_USER, email };
+    currentUser = email.toLowerCase() === "admin@postmortem.local"
+      ? { ...MOCK_USER, email, is_admin: true, email_verified: true }
+      : { ...MOCK_USER, email, is_admin: false, is_demo: false };
     return { user: currentUser } as T;
   }
   if (method === "POST" && p === "/api/auth/register") {
@@ -165,7 +194,7 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     const password = String(body.password ?? "");
     if (!email.includes("@")) throw new ApiError(400, "enter a valid email address");
     if (password.length < 8) throw new ApiError(400, "password must be at least 8 characters");
-    currentUser = { ...MOCK_USER, id: "u-new", email, lichess_username: null };
+    currentUser = { ...MOCK_USER, id: "u-new", email, lichess_username: null, is_admin: false, is_demo: false, email_verified: false };
     return { user: currentUser } as T;
   }
   if (method === "POST" && p === "/api/auth/logout") {
@@ -178,6 +207,68 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
   }
 
   if (!currentUser && !isAuthRoute) throw new ApiError(401, "unauthorized");
+
+  if (currentUser && !currentUser.email_verified && !currentUser.is_admin && !currentUser.is_demo &&
+      (p === "/api/dashboard" || p === "/api/games" || p.startsWith("/api/games/"))) {
+    throw new ApiError(403, "email_not_verified: verify your email to use imports and AI reviews");
+  }
+
+  if (currentUser?.is_demo && method !== "GET" && p !== "/api/auth/logout") {
+    throw new ApiError(403, "demo_read_only: the demo is read-only — create a free account to make changes");
+  }
+  if (method === "POST" && p === "/api/auth/resend-verification") return { sent: true } as T;
+
+  if (p.startsWith("/api/admin/")) {
+    if (!currentUser?.is_admin) throw new ApiError(403, "admin access required");
+    if (p === "/api/admin/overview" && method === "GET") return {
+      counts: { users_total: mockUsers.length, active_users_24h: 2, signups_24h: 1, games_24h: 2, games_total: 6, queue_pending: 1, queue_running: 1, queue_failed: 0 },
+      open: { abuse_flags: 1, alerts: 0, feedback: mockFeedback.filter((f) => f.status === "open").length },
+      health: { db: "ok", stockfish: true, llm_configured: true, llm_provider: "mock", email_provider: "mock", worker: { status: "ok" }, version: "mock" },
+      recent_users: mockUsers.slice(0, 3), alerts: [], failed_jobs_1h: 0, settings: mockSettings,
+    } as T;
+    if (p === "/api/admin/users" && method === "GET") {
+      const q = (url.searchParams.get("q") ?? "").toLowerCase(); const status = url.searchParams.get("status") ?? "";
+      let filtered = mockUsers.filter((u) => u.email.includes(q));
+      if (status === "banned") filtered = filtered.filter((u) => u.banned);
+      if (status === "unverified") filtered = filtered.filter((u) => !u.email_verified);
+      if (status === "admin") filtered = filtered.filter((u) => u.is_admin);
+      if (status === "demo") filtered = filtered.filter((u) => u.is_demo);
+      if (status === "active") filtered = filtered.filter((u) => !u.banned);
+      return { items: filtered, total: filtered.length, page: 1, per_page: 25 } as T;
+    }
+    if (p === "/api/admin/game-expansion-requests" && method === "GET") return { items: mockExpansionRequests.map((request) => ({ ...request })) } as T;
+    const expansionReview = p.match(/^\/api\/admin\/game-expansion-requests\/([^/]+)\/review$/);
+    if (expansionReview && method === "POST") {
+      const request = mockExpansionRequests.find((item) => item.id === expansionReview[1]);
+      if (request) request.status = body.decision;
+      return { ...(request ?? {}), status: body.decision } as T;
+    }
+    if (p === "/api/admin/settings" && method === "GET") return { ...mockSettings, email_provider: "mock" } as T;
+    if (p === "/api/admin/settings" && method === "PATCH") { Object.assign(mockSettings, body); return { ...mockSettings, email_provider: "mock" } as T; }
+    if (p === "/api/admin/timeseries" || p === "/api/admin/analytics") {
+      const points = Array.from({ length: 14 }, (_, i) => ({ date: new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(0, 10), signups: i % 4 === 0 ? 1 : 0, active_users: 2 + i % 3, games: i % 3, analyses: i % 3, train_attempts: i % 2, doc_views: i % 2, page_views: 7 + i }));
+      if (p.endsWith("timeseries")) return { days: 14, points } as T;
+      return { days: 14, points, totals: points.reduce((a, x) => ({ signups: a.signups + x.signups, active_users: Math.max(a.active_users, x.active_users), games: a.games + x.games, analyses: a.analyses + x.analyses, train_attempts: a.train_attempts + x.train_attempts, doc_views: a.doc_views + x.doc_views, page_views: a.page_views + x.page_views, date: x.date }), { signups: 0, active_users: 0, games: 0, analyses: 0, train_attempts: 0, doc_views: 0, page_views: 0, date: "" }), funnel: { users: 3, verified: 2, with_games: 2, with_analyses: 2, with_narrative: 1, trained: 1 }, top_events: [{ name: "page_view", count: 96 }, { name: "documentary_open", count: 7 }], top_pages: [{ name: "/dashboard", count: 30 }, { name: "/games", count: 18 }], open_feedback: mockFeedback.filter((f) => f.status === "open").length } as T;
+    }
+    if (p === "/api/admin/monitoring") return { hours: 24, health: { db: "ok", stockfish: true, llm_configured: true, llm_provider: "mock", email_provider: "mock", worker: { status: "ok" } }, latest: { sampled_at: new Date().toISOString(), active_users_24h: 2, queue_pending: 1, queue_running: 1, queue_failed: 0, oldest_pending_seconds: 12, users_total: 3, games_total: 6, db_bytes: 1048576, heap_bytes: 2097152, disk_free_bytes: 8589934592, goroutines: 18, http_requests: 43, http_5xx: 0, http_avg_ms: 38, llm_tokens_24h: 2200 }, series: [], http: { total_requests: 430, total_errors: 0, avg_ms: 38, max_ms: 181, routes: [] }, alerts: [], emails: [], failed_jobs: 0 } as T;
+    if (p === "/api/admin/feedback" && method === "GET") return { items: mockFeedback.filter((f) => !url.searchParams.get("status") || f.status === url.searchParams.get("status")) } as T;
+    if (p.startsWith("/api/admin/feedback/") && method === "PATCH") { const f = mockFeedback.find((x) => x.id === p.split("/").pop()); if (f) Object.assign(f, { status: body.status }); return { ok: true } as T; }
+    if (p === "/api/admin/abuse" && method === "GET") return { items: [{ id: "abuse-1", email: "new-player@example.com", kind: "same_ip_accounts", severity: "warning", details: { accounts: 2, window_hours: 24 }, status: "open", created_at: new Date().toISOString() }].filter((x) => !url.searchParams.get("status") || x.status === url.searchParams.get("status")), settings: mockSettings } as T;
+    if (p.startsWith("/api/admin/abuse/") && method === "PATCH") return { ok: true } as T;
+    if (p === "/api/admin/audit" && method === "GET") return { items: [] } as T;
+    if (p === "/api/admin/emails" && method === "GET") return { provider: "mock", items: [] } as T;
+    if (p === "/api/admin/alerts" && method === "GET") return { items: [] } as T;
+    if (p === "/api/admin/test-email" && method === "POST") return { ok: true } as T;
+    if (p === "/api/admin/loadtests" && method === "GET") return { items: [] } as T;
+    if (p === "/api/admin/loadtests" && method === "POST") return { id: `load-${Date.now()}`, status: "running", requested_games: body.games, fixture_count: 3, started_at: new Date().toISOString(), games: [] } as T;
+    const loadTestMatch = p.match(/^\/api\/admin\/loadtests\/([^/]+)$/);
+    if (loadTestMatch && method === "GET") return { id: loadTestMatch[1], status: "done", requested_games: 5, fixture_count: 3, started_at: new Date().toISOString(), finished_at: new Date().toISOString(), summary: { total: 5, done: 5, failed: 0, p50_ms: 1400, p95_ms: 2800, avg_ms: 1600, avg_queue_ms: 120, wall_ms: 3400 }, games: [] } as T;
+    if (loadTestMatch && method === "DELETE") return { ok: true } as T;
+    const userAction = p.match(/^\/api\/admin\/users\/([^/]+)$/);
+    if (userAction && method === "PATCH") { const u = mockUsers.find((x) => x.id === userAction[1]); if (u && body.action === "ban") u.banned = true; if (u && body.action === "unban") u.banned = false; if (u && body.action === "verify") u.email_verified = true; if (u && body.action === "promote") u.is_admin = true; if (u && body.action === "demote") u.is_admin = false; return { ok: true } as T; }
+    if (userAction && method === "DELETE") { const i = mockUsers.findIndex((x) => x.id === userAction[1]); if (i >= 0) mockUsers.splice(i, 1); return { ok: true } as T; }
+    throw new ApiError(404, `mock: no handler for ${method} ${p}`);
+  }
 
   // ---- user -------------------------------------------------------------
   if (p === "/api/user/me" && method === "GET") {
@@ -265,6 +356,21 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
       user.chess_com_username = body.username.trim();
     }
     return { queued: true, source } as T;
+  }
+
+  if (p === "/api/games/expansion-requests" && method === "GET") {
+    requireUser();
+    return { items: mockExpansionRequests.map((request) => ({ ...request })) } as T;
+  }
+  if (p === "/api/games/expansion-requests" && method === "POST") {
+    const user = requireUser();
+    const source = String(body.source ?? "");
+    if (source !== "lichess" && source !== "chess_com") throw new ApiError(400, "source must be lichess or chess_com");
+    const existing = mockExpansionRequests.find((request) => request.source === source && request.status === "pending");
+    if (existing) throw new ApiError(409, "you already have a pending request for this platform");
+    const request = { id: `expansion-${Date.now()}`, user_id: user.id, email: user.email, source, game_limit: 200, status: "pending", created_at: new Date().toISOString() };
+    mockExpansionRequests.unshift(request);
+    return { ...request } as T;
   }
 
   if (p === "/api/games/upload" && method === "POST") {

@@ -12,13 +12,25 @@ export interface BoardArrow {
   color?: string;
 }
 
-/** A small annotation chip anchored to the top-right of a square (e.g. the
- *  move-quality glyph on the piece that just moved). */
+/** A small feedback icon anchored to the piece that just moved. */
 export interface BoardBadge {
+  icon: "blunder" | "mistake" | "inaccuracy" | "good" | "best";
   glyph: string;
-  /** tailwind classes for the chip */
-  className?: string;
   title?: string;
+}
+
+function QualityIcon({ kind, size }: { kind: BoardBadge["icon"]; size: number }) {
+  return (
+    <img
+      src={`/chesscom-move-icons/${kind}.png`}
+      alt=""
+      draggable={false}
+      width={size}
+      height={size}
+      className="block select-none"
+      style={{ width: size, height: size }}
+    />
+  );
 }
 
 export interface BoardViewProps {
@@ -96,7 +108,7 @@ export function BoardView({
   ]) as [Square, Square, string][];
 
   const cell = width / 8;
-  const badgeSize = Math.max(16, Math.round(cell * 0.37));
+  const badgeSize = 20;
   const badgeEntries = Object.entries(badges).filter(([sq]) => /^[a-h][1-8]$/.test(sq));
 
   return (
@@ -135,9 +147,8 @@ export function BoardView({
                   key={square}
                   data-testid={`badge-${square}`}
                   title={badge.title}
-                  className={`move-badge flex items-center justify-center ${
-                    badge.className ?? "move-badge-good"
-                  }`}
+                  aria-label={badge.title}
+                  className="move-badge pointer-events-none absolute z-20 block"
                   style={{
                     left: col * cell + cell - badgeSize - 2,
                     top: row * cell + 2,
@@ -147,7 +158,8 @@ export function BoardView({
                     lineHeight: 1,
                   }}
                 >
-                  {badge.glyph}
+                  <QualityIcon kind={badge.icon} size={badgeSize} />
+                  <span className="sr-only">{badge.glyph}</span>
                 </span>
               );
             })}

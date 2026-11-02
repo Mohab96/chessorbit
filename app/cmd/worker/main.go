@@ -10,6 +10,7 @@ import (
 
 	"postmortem/internal/analysis"
 	"postmortem/internal/config"
+	"postmortem/internal/email"
 	"postmortem/internal/engine"
 	"postmortem/internal/ingest"
 	"postmortem/internal/jobs"
@@ -61,6 +62,9 @@ func main() {
 		Pool:                 pool,
 		Ingest:               ing,
 		Narrator:             nar,
+		Mailer:               email.New(cfg),
+		AdminEmails:          cfg.AdminEmails,
+		BrandName:            cfg.BrandName,
 		MaxPlies:             cfg.AnalysisMaxPlies,
 		Concurrency:          cfg.StockfishPoolSize,
 		NarrativeMinInterval: cfg.NarrativeMinInterval,

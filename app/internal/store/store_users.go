@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -90,8 +91,63 @@ func (s *Store) SetPasswordAndBumpSession(ctx context.Context, id, passwordHash 
 }
 
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
-	return err
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin account deletion: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var email string
+	if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id=$1 FOR UPDATE`, id).Scan(&email); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return tx.Commit(ctx)
+		}
+		return fmt.Errorf("load account for deletion: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM jobs
+		WHERE owner_user_id=$1
+		   OR id IN (
+			SELECT ltg.job_id FROM load_test_games ltg
+			JOIN load_tests lt ON lt.id=ltg.test_id
+			WHERE lt.created_by=$1 AND ltg.job_id IS NOT NULL
+		   )`, id); err != nil {
+		return fmt.Errorf("delete account jobs: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM games
+		WHERE id IN (
+			SELECT ltg.game_id FROM load_test_games ltg
+			JOIN load_tests lt ON lt.id=ltg.test_id
+			WHERE lt.created_by=$1
+		)`, id); err != nil {
+		return fmt.Errorf("delete load-test games: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM load_tests WHERE created_by=$1`, id); err != nil {
+		return fmt.Errorf("delete account load tests: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_events WHERE user_id=$1`, id); err != nil {
+		return fmt.Errorf("delete account auth events: %w", err)
+	}
+	for _, item := range []struct{ label, query string }{
+		{"email log", `DELETE FROM email_log WHERE user_id=$1 OR lower(to_email)=lower($2)`},
+		{"analytics events", `DELETE FROM analytics_events WHERE user_id=$1 OR lower(props->>'email')=lower($2)`},
+		{"feedback", `DELETE FROM feedback WHERE user_id=$1 OR lower(email)=lower($2)`},
+		{"admin audit", `DELETE FROM admin_audit WHERE admin_id=$1 OR target_user_id=$1 OR metadata->>'user_id'=$1::text OR lower(metadata->>'email')=lower($2) OR lower(metadata->>'actor')=lower($2)`},
+		{"admin alerts", `DELETE FROM admin_alerts WHERE details->>'user_id'=$1::text OR lower(details->>'email')=lower($2) OR message ILIKE '%' || $2 || '%'`},
+		{"abuse flags", `DELETE FROM abuse_flags WHERE user_id=$1 OR details->>'user_id'=$1::text OR lower(details->>'email')=lower($2)`},
+	} {
+		if _, err := tx.Exec(ctx, item.query, id, email); err != nil {
+			return fmt.Errorf("delete account %s: %w", item.label, err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, id); err != nil {
+		return fmt.Errorf("delete account row: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit account deletion: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) TouchSync(ctx context.Context, userID, source string) error {
@@ -272,8 +328,10 @@ func (s *Store) LogEmail(ctx context.Context, userID *string, to, kind, provider
 func (s *Store) UsersDueForSync(ctx context.Context) ([]model.User, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+userCols+` FROM users
-		WHERE (lichess_username IS NOT NULL AND (last_lichess_sync IS NULL OR last_lichess_sync < now() - interval '24 hours'))
-		   OR (chess_com_username IS NOT NULL AND (last_chesscom_sync IS NULL OR last_chesscom_sync < now() - interval '24 hours'))
+		WHERE email_verified_at IS NOT NULL AND (
+			(lichess_username IS NOT NULL AND (last_lichess_sync IS NULL OR last_lichess_sync < now() - interval '24 hours'))
+			OR (chess_com_username IS NOT NULL AND (last_chesscom_sync IS NULL OR last_chesscom_sync < now() - interval '24 hours'))
+		)
 		LIMIT 200`)
 	if err != nil {
 		return nil, err

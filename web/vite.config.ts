@@ -7,11 +7,16 @@ import tailwindcss from "@tailwindcss/vite";
 // (globalThis cast keeps tsc happy without pulling in @types/node.)
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const apiTarget = env?.VITE_API_PROXY_TARGET ?? "http://localhost:8787";
+const allowedHosts = (env?.VITE_ALLOWED_HOSTS ?? "")
+  .split(",")
+  .map((host) => host.trim())
+  .filter(Boolean);
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    allowedHosts,
     proxy: {
       "/api": {
         target: apiTarget,

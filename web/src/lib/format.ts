@@ -35,6 +35,16 @@ export function moveNumberForPly(ply: number): number {
   return Math.floor(ply / 2) + 1;
 }
 
+/** Completed full moves at a replay cursor (one full move = White + Black). */
+export function completedMovesForPly(ply: number): number {
+  return Math.floor(Math.max(0, ply) / 2);
+}
+
+/** Full-move count represented by a replay containing `plyCount` plies. */
+export function totalMovesForPlyCount(plyCount: number): number {
+  return Math.ceil(Math.max(0, plyCount) / 2);
+}
+
 export function resultLabel(result: GameResult | null): string {
   switch (result) {
     case "win":

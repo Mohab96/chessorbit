@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { useGames, useImportGames, useUploadPgn, type GamesParams } from "../api/hooks";
+import { useGames, useImportGames, useMe, useGameExpansionRequests, useRequestGameExpansion, useUploadPgn, type GamesParams } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { GameTable } from "../components/GameTable";
 import { ImportProgress } from "../components/ImportProgress";
@@ -23,6 +23,9 @@ export function GamesPage() {
   const [result, setResult] = useState("");
 
   const games = useGames({ page, per_page: 20, sort, result: result || undefined });
+  const me = useMe();
+  const expansionRequests = useGameExpansionRequests();
+  const requestExpansion = useRequestGameExpansion();
 
   const importGames = useImportGames();
   const uploadPgn = useUploadPgn();
@@ -175,6 +178,25 @@ export function GamesPage() {
           </div>
         </Card>
       </div>
+
+      <Card>
+        <CardTitle>Request analysis of 200 older games</CardTitle>
+        <p className="mt-2 text-sm text-slate-400">New imports analyze only the latest 50 games per platform. Older-game imports use additional analysis capacity, so your request needs admin approval.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {(["lichess", "chess_com"] as const).map((platform) => {
+            const username = platform === "lichess" ? me.data?.lichess_username : me.data?.chess_com_username;
+            const latest = expansionRequests.data?.items.find((item) => item.source === platform);
+            return <div key={platform} className="flex items-center gap-2 rounded-lg border border-slate-800 px-3 py-2">
+              <span className="text-sm text-slate-200">{platform === "lichess" ? "Lichess" : "chess.com"}</span>
+              {latest?.status === "pending" ? <span className="text-xs text-amber-300">Request pending</span> : latest?.status === "approved" ? <span className="text-xs text-emerald-300">Approved · {latest.game_limit} queued</span> : latest?.status === "rejected" ? <span className="text-xs text-slate-400">Last request declined</span> : null}
+              <button className="btn btn-secondary min-h-8 px-2 py-1 text-xs" disabled={!username || requestExpansion.isPending || latest?.status === "pending"} onClick={() => requestExpansion.mutate(platform, { onSuccess: () => push(`Request submitted for ${platform === "lichess" ? "Lichess" : "chess.com"}.`, "success"), onError: (err) => push(`Request failed: ${errorMessage(err)}`, "error") })}>
+                {latest?.status === "pending" ? "Request pending" : !username ? "Connect account first" : latest?.status === "approved" ? "Request another 200" : "Request 200 games"}
+              </button>
+            </div>;
+          })}
+          {expansionRequests.isError && <span className="text-xs text-red-300">Could not load request status.</span>}
+        </div>
+      </Card>
 
       <ImportProgress games={games.data?.items ?? []} />
 

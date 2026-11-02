@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -71,6 +72,17 @@ var archiveRe = regexp.MustCompile(`/(\d{4})/(\d{2})$`)
 // FetchGames walks monthly archives newest-first and returns up to 50 games
 // (standard chess only), newest first.
 func (c *ChessComClient) FetchGames(ctx context.Context, username string, sinceMs int64) ([]RawGame, error) {
+	return c.fetchGames(ctx, username, sinceMs, 0, 50)
+}
+
+func (c *ChessComClient) FetchGamesOlder(ctx context.Context, username string, beforeMs int64, limit int) ([]RawGame, error) {
+	if limit < 1 || limit > 200 {
+		limit = 200
+	}
+	return c.fetchGames(ctx, username, 0, beforeMs, limit)
+}
+
+func (c *ChessComClient) fetchGames(ctx context.Context, username string, sinceMs, beforeMs int64, maxGames int) ([]RawGame, error) {
 	var arch struct {
 		Archives []string `json:"archives"`
 	}
@@ -81,8 +93,10 @@ func (c *ChessComClient) FetchGames(ctx context.Context, username string, sinceM
 	if sinceMs > 0 {
 		since = time.UnixMilli(sinceMs)
 	}
-
-	const maxGames = 50
+	var before time.Time
+	if beforeMs > 0 {
+		before = time.UnixMilli(beforeMs)
+	}
 	var out []RawGame
 	for i := len(arch.Archives) - 1; i >= 0 && len(out) < maxGames; i-- {
 		archiveURL := arch.Archives[i]
@@ -113,6 +127,9 @@ func (c *ChessComClient) FetchGames(ctx context.Context, username string, sinceM
 			if !since.IsZero() && end.Before(since) {
 				continue
 			}
+			if !before.IsZero() && !end.Before(before) {
+				continue
+			}
 			out = append(out, RawGame{
 				PGN:        g.PGN,
 				Source:     "chess_com",
@@ -122,6 +139,12 @@ func (c *ChessComClient) FetchGames(ctx context.Context, username string, sinceM
 			})
 		}
 		time.Sleep(time.Second) // be polite to the API
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].EndTime.After(out[j].EndTime)
+	})
+	if len(out) > maxGames {
+		out = out[:maxGames]
 	}
 	return out, nil
 }

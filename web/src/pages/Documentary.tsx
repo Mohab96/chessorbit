@@ -15,12 +15,13 @@ import { EvalBar } from "../components/EvalBar";
 import { ConceptPillRow } from "../components/ConceptPill";
 import { MoveProse, MoveText } from "../components/MoveText";
 import { EmptyState, ErrorNotice, LoadingBlock, Spinner } from "../components/ui";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { parseUci, positionEvalWhite, positionForCursor, replayGame } from "../lib/chess";
 import { useBoardInput } from "../lib/boardInput";
 import { lastMoveCpLoss, useExploration } from "../lib/exploration";
 import { classifyCpLoss } from "../lib/moveQuality";
 import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
-import { formatClock, resultLabel } from "../lib/format";
+import { completedMovesForPly, formatClock, resultLabel, totalMovesForPlyCount } from "../lib/format";
 import type { MoveRef } from "../lib/moveRefs";
 import { buildStoryBeats, type StoryBeat } from "../lib/story";
 
@@ -359,15 +360,15 @@ export function DocumentaryPage() {
     const mv = moveByPly.get(ply);
     const quality = classifyCpLoss(cpLoss);
     if (mv && quality) {
-      badges[mv.to] = { glyph: quality.glyph, className: quality.className, title: quality.label };
+      badges[mv.to] = { icon: quality.icon, glyph: quality.glyph, title: quality.label };
     }
   };
   if (exploredLast) {
     const quality = classifyCpLoss(lastMoveCpLoss(exploreLine));
     if (quality) {
       badges[exploredLast.to] = {
+        icon: quality.icon,
         glyph: quality.glyph,
-        className: quality.className,
         title: quality.label,
       };
     }
@@ -552,11 +553,12 @@ export function DocumentaryPage() {
             {g.eco_code ?? "—"})
           </p>
           <p className="text-xs italic text-slate-500">
-            Move {Math.min(cursor, lastCursor)} / {lastCursor} ·{" "}
+            {completedMovesForPly(Math.min(cursor, lastCursor))} / {totalMovesForPlyCount(lastCursor)} full moves completed ·{" "}
             {pausedAtMoment ? "paused at a critical moment" : playing ? "playing" : "paused"}
           </p>
         </div>
         <span className="ml-auto hidden text-xs text-slate-500 sm:block">Documentary mode</span>
+        <ThemeToggle />
       </header>
 
       {/* Body */}

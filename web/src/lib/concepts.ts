@@ -149,7 +149,7 @@ export function accuracyTextClass(value: number): string {
 
 /** One-line concept explanations (used on the puzzle success panel). */
 const ONE_LINERS: Record<string, string> = {
-  fork: "A fork attacks two pieces at once — the opponent can only save one.",
+  fork: "A fork attacks two pieces at once, and the forking piece can safely capture at least one on its next turn.",
   pin: "A pinned piece can't move without exposing something more valuable behind it.",
   skewer: "A skewer attacks a valuable piece so it must move, exposing a lesser one behind it.",
   "discovered attack": "Move one piece to unleash the attack of another hiding behind it.",

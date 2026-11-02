@@ -45,7 +45,7 @@ export function MomentCard({
   const actor = isUser ? "You played" : "Opponent played";
 
   return (
-    <article className="relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 p-4 pl-5">
+    <article className="relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 p-4 pb-16 pl-5">
       <span
         aria-hidden
         className={`absolute inset-y-0 left-0 w-1.5 ${MOMENT_BAR[moment.moment_type] ?? "bg-orange-500"}`}
@@ -120,18 +120,18 @@ export function MomentCard({
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center gap-3 pr-36">
         <ConceptPillRow tags={moment.concept_tags} onTagClick={onTrainConcept} />
-        {onShowOnBoard && (
-          <button
-            type="button"
-            className="btn btn-secondary min-h-9 px-3 py-1.5"
-            onClick={() => onShowOnBoard(moment)}
-          >
-            Show on board
-          </button>
-        )}
       </div>
+      {onShowOnBoard && (
+        <button
+          type="button"
+          className="btn btn-secondary absolute right-4 bottom-4 z-10 min-h-9 px-3 py-1.5"
+          onClick={() => onShowOnBoard(moment)}
+        >
+          Show on board
+        </button>
+      )}
     </article>
   );
 }

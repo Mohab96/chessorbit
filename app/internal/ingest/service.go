@@ -25,6 +25,14 @@ type Result struct {
 
 // IngestLichess imports new games (or older games when older=true).
 func (s *Service) IngestLichess(ctx context.Context, userID string, older bool) (*Result, error) {
+	return s.ingestLichess(ctx, userID, older, 50)
+}
+
+func (s *Service) IngestLichessOlder(ctx context.Context, userID string, limit int) (*Result, error) {
+	return s.ingestLichess(ctx, userID, true, limit)
+}
+
+func (s *Service) ingestLichess(ctx context.Context, userID string, older bool, limit int) (*Result, error) {
 	u, err := s.Store.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -43,10 +51,11 @@ func (s *Service) IngestLichess(ctx context.Context, userID string, older bool) 
 		sinceMs = u.LastLichessSync.Add(-10 * time.Minute).UnixMilli()
 	}
 
-	raw, err := s.Lichess.FetchGames(ctx, username, sinceMs, untilMs)
+	raw, err := s.Lichess.FetchGamesLimit(ctx, username, sinceMs, untilMs, limit)
 	if err != nil {
 		return nil, fmt.Errorf("fetch lichess: %w", err)
 	}
+	raw = limitRawGames(raw, limit)
 	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
 	if err != nil {
 		return res, err
@@ -75,12 +84,44 @@ func (s *Service) IngestChessCom(ctx context.Context, userID string) (*Result, e
 	if err != nil {
 		return nil, fmt.Errorf("fetch chess.com: %w", err)
 	}
+	raw = limitRawGames(raw, 50)
 	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
 	if err != nil {
 		return res, err
 	}
 	_ = s.Store.TouchSync(ctx, userID, "chess_com")
 	return res, nil
+}
+
+func (s *Service) IngestChessComOlder(ctx context.Context, userID string, limit int) (*Result, error) {
+	u, err := s.Store.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil || u.ChessComUsername == nil || *u.ChessComUsername == "" {
+		return nil, errors.New("no chess.com username configured")
+	}
+	var beforeMs int64
+	if t, err := s.Store.OldestGameTime(ctx, userID, "chess_com"); err == nil && t != nil {
+		beforeMs = t.UnixMilli()
+	}
+	raw, err := s.ChessCom.FetchGamesOlder(ctx, *u.ChessComUsername, beforeMs, limit)
+	if err != nil {
+		return nil, fmt.Errorf("fetch older chess.com games: %w", err)
+	}
+	raw = limitRawGames(raw, limit)
+	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
+	if err != nil {
+		return res, err
+	}
+	return res, nil
+}
+
+func limitRawGames(raw []RawGame, limit int) []RawGame {
+	if limit > 0 && len(raw) > limit {
+		return raw[:limit]
+	}
+	return raw
 }
 
 // usernames returns the user's known account names (for header matching).

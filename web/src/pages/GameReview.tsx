@@ -23,7 +23,7 @@ import { useBoardInput } from "../lib/boardInput";
 import { lastMoveCpLoss, useExploration } from "../lib/exploration";
 import { classifyCpLoss } from "../lib/moveQuality";
 import type { MoveRef } from "../lib/moveRefs";
-import { formatClock, formatDate, resultBadgeClass, resultLabel, timeClassLabel } from "../lib/format";
+import { completedMovesForPly, formatClock, formatDate, resultBadgeClass, resultLabel, timeClassLabel, totalMovesForPlyCount } from "../lib/format";
 
 const MOMENT_COLORS = {
   tactical: "bg-red-500",
@@ -237,15 +237,15 @@ export function GameReviewPage() {
     const mv = moveByPly.get(ply);
     const quality = classifyCpLoss(cpLoss);
     if (mv && quality) {
-      badges[mv.to] = { glyph: quality.glyph, className: quality.className, title: quality.label };
+      badges[mv.to] = { icon: quality.icon, glyph: quality.glyph, title: quality.label };
     }
   };
   if (exploredLast) {
     const quality = classifyCpLoss(lastMoveCpLoss(exploreLine));
     if (quality) {
       badges[exploredLast.to] = {
+        icon: quality.icon,
         glyph: quality.glyph,
-        className: quality.className,
         title: quality.label,
       };
     }
@@ -499,7 +499,7 @@ export function GameReviewPage() {
                 ? `Exploring · ${exploreLine.moves.length} move${exploreLine.moves.length === 1 ? "" : "s"}`
                 : `${
                     cursor === 0 ? "Start position" : `After ${replay.moves[cursor - 1]?.san ?? ""}`
-                  } · ${cursor}/${lastCursor}`}
+                  } · ${completedMovesForPly(cursor)} / ${totalMovesForPlyCount(lastCursor)} full moves completed`}
             </span>
             <button
               type="button"

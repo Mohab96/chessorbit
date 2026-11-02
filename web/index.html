@@ -1,15 +1,32 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#020617" />
     <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        const theme = localStorage.getItem("postmortem-theme") === "light" ? "light" : "dark";
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      } catch {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
+    <meta name="description" content="Understand why your chess game was won or lost. Postmortem turns your games into clear reviews, recurring weaknesses, and focused training." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Postmortem — understand every game" />
+    <meta property="og:description" content="See what shifted, why it mattered, and what to practice next." />
+    <meta property="og:image" content="/og-image.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Postmortem — understand every game" />
+    <meta name="twitter:description" content="See what shifted, why it mattered, and what to practice next." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <title>Postmortem — chess game analysis</title>
+    <title>Postmortem — understand every chess game</title>
   </head>
   <body>
     <div id="root"></div>

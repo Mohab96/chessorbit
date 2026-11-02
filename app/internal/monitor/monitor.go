@@ -236,12 +236,16 @@ func (c *Collector) raise(ctx context.Context, kind, severity, message string, d
 	if exists, err := c.Store.RecentAlertExists(ctx, kind, time.Now().Add(-30*time.Minute)); err == nil && exists {
 		return
 	}
+	alertAge, ageErr := c.Store.LatestAlertAge(ctx, kind)
+	if ageErr != nil {
+		log.Printf("monitor: alert cooldown %s: %v", kind, ageErr)
+	}
 	id, err := c.Store.AddAdminAlert(ctx, kind, severity, message, details)
 	if err != nil {
 		log.Printf("monitor: alert %s: %v", kind, err)
 		return
 	}
-	if age, _ := c.Store.LatestAlertAge(ctx, kind); age < 6*time.Hour {
+	if alertAge < 6*time.Hour {
 		return
 	}
 	sent := false

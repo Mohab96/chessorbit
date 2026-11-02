@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/notnil/chess"
 )
@@ -246,15 +247,17 @@ func structuralTags(tc *TagContext) []string {
 
 // ---- individual tactic detectors ----
 
-// detectFork checks whether the piece on `from` (after a move by its side)
-// forks >= 2 valuable enemy pieces, or the king + at least one valuable piece.
+// detectFork checks whether the piece on `from` attacks >= 2 valuable enemy
+// pieces, or the king + at least one valuable piece, and can capture at least
+// one non-king target without an immediate legal recapture.
 func detectFork(pos *chess.Position, from chess.Square, victim chess.Color) bool {
 	b := pos.Board()
 	p := b.Piece(from)
 	if p == chess.NoPiece {
 		return false
 	}
-	valuable, attacksKing := 0, false
+	valuableTargets := make([]chess.Square, 0, 2)
+	attacksKing := false
 	for _, t := range attacksFrom(b, from) {
 		v := b.Piece(t)
 		if v == chess.NoPiece || v.Color() != victim {
@@ -264,13 +267,69 @@ func detectFork(pos *chess.Position, from chess.Square, victim chess.Color) bool
 		case v.Type() == chess.King:
 			attacksKing = true
 		case pieceValue(v.Type()) >= 3:
-			valuable++
+			valuableTargets = append(valuableTargets, t)
 		}
 	}
-	if attacksKing && valuable >= 1 {
-		return true
+	if !(len(valuableTargets) >= 2 || (attacksKing && len(valuableTargets) >= 1)) {
+		return false
 	}
-	return valuable >= 2
+	for _, target := range valuableTargets {
+		if safeForkCapture(pos, from, target, p.Color()) {
+			return true
+		}
+	}
+	return false
+}
+
+// safeForkCapture checks the hypothetical next capture by the forking piece.
+// The position is replayed with the attacker to move, then the defender's
+// legal replies are checked for an immediate capture of that piece.
+func safeForkCapture(pos *chess.Position, from, target chess.Square, attacker chess.Color) bool {
+	fields := strings.Fields(pos.String())
+	if len(fields) < 2 {
+		return false
+	}
+	if attacker == chess.White {
+		fields[1] = "w"
+	} else {
+		fields[1] = "b"
+	}
+	fenOpt, err := chess.FEN(strings.Join(fields, " "))
+	if err != nil {
+		return false
+	}
+	attackerPos := chess.NewGame(fenOpt).Position()
+	var capture *chess.Position
+	for _, move := range attackerPos.ValidMoves() {
+		if move.S1() == from && move.S2() == target && move.HasTag(chess.Capture) {
+			capture = attackerPos.Update(move)
+			break
+		}
+	}
+	if capture == nil {
+		return false
+	}
+
+	fields = strings.Fields(capture.String())
+	if len(fields) < 2 {
+		return false
+	}
+	if attacker == chess.White {
+		fields[1] = "b"
+	} else {
+		fields[1] = "w"
+	}
+	fenOpt, err = chess.FEN(strings.Join(fields, " "))
+	if err != nil {
+		return false
+	}
+	defenderPos := chess.NewGame(fenOpt).Position()
+	for _, reply := range defenderPos.ValidMoves() {
+		if reply.S2() == target && reply.HasTag(chess.Capture) {
+			return false
+		}
+	}
+	return true
 }
 
 // detectPinSkewer scans the rays of the slider on `from` for an enemy piece

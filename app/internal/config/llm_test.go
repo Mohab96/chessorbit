@@ -100,3 +100,20 @@ func TestResolveLLM(t *testing.T) {
 		})
 	}
 }
+
+func TestConfiguredLLMOptionsPrioritizesSelectedProvider(t *testing.T) {
+	for _, name := range llmEnvVars {
+		t.Setenv(name, "")
+	}
+	t.Setenv("LLM_PROVIDER", "openai")
+	t.Setenv("OPENAI_API_KEY", "openai-test-key")
+	t.Setenv("GEMINI_API_KEY", "gemini-test-key")
+
+	options := ConfiguredLLMOptions()
+	if len(options) != 2 {
+		t.Fatalf("ConfiguredLLMOptions() returned %d options, want 2", len(options))
+	}
+	if options[0].Provider != "openai" || options[1].Provider != "gemini" {
+		t.Fatalf("provider order = %q, %q, want openai then gemini", options[0].Provider, options[1].Provider)
+	}
+}

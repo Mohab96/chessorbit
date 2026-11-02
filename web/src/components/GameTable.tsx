@@ -1,6 +1,6 @@
 /**
  * Game history table (spec §5.2 E) — sortable by date/accuracy, "Review" links.
- * Mobile (< md): stacked cards, no horizontal scroll.
+ * Tablet/mobile (< xl): stacked cards; wide screens use the sortable table.
  */
 import { Link } from "react-router-dom";
 import type { Game } from "../api/types";
@@ -82,7 +82,7 @@ export function GameTable({
   return (
     <div className="rounded-xl border border-slate-700/60 bg-slate-900">
       {/* Mobile sort controls */}
-      <div className="flex items-center gap-2 border-b border-slate-800 p-3 md:hidden">
+      <div className="flex items-center gap-2 border-b border-slate-800 p-3 xl:hidden">
         <span className="text-xs text-slate-500">Sort:</span>
         <button
           type="button"
@@ -101,7 +101,8 @@ export function GameTable({
       </div>
 
       {/* Desktop table */}
-      <table className="hidden w-full text-left text-sm md:table">
+      <div className="hidden overflow-x-auto xl:block">
+      <table className="w-full min-w-[840px] table-fixed text-left text-sm">
         <thead className="border-b border-slate-800 text-xs font-semibold tracking-wide text-slate-400 uppercase">
           <tr>
             <th className="px-3 py-2">
@@ -183,9 +184,10 @@ export function GameTable({
           )}
         </tbody>
       </table>
+      </div>
 
       {/* Mobile cards */}
-      <ul className="divide-y divide-slate-800 md:hidden">
+      <ul className="divide-y divide-slate-800 xl:hidden">
         {items.map((game) => (
           <li key={game.id} className="p-3">
             <div className="flex items-center justify-between gap-2">
