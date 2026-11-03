@@ -79,6 +79,31 @@ type ListGamesParams struct {
 	Sort      string // date_desc | date_asc | accuracy_desc
 }
 
+func (s *Store) ListGameOpenings(ctx context.Context, userID string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT opening
+		FROM (
+			SELECT btrim(opening_name) AS opening
+			FROM games
+			WHERE user_id = $1 AND NULLIF(btrim(opening_name), '') IS NOT NULL
+			GROUP BY btrim(opening_name)
+		) AS distinct_openings
+		ORDER BY lower(opening)`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var openings []string
+	for rows.Next() {
+		var opening string
+		if err := rows.Scan(&opening); err != nil {
+			return nil, err
+		}
+		openings = append(openings, opening)
+	}
+	return openings, rows.Err()
+}
+
 func (s *Store) ListGames(ctx context.Context, p ListGamesParams) ([]model.Game, int, error) {
 	if p.Page < 1 {
 		p.Page = 1

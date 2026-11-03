@@ -540,4 +540,5 @@ export interface Paginated<T> {
   total: number;
   page: number;
   per_page: number;
+  openings?: string[];
 }

@@ -6,6 +6,7 @@ import { GameTable } from "../components/GameTable";
 import { Card, CardTitle, ErrorNotice, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { Spinner } from "../components/ui";
+import { formatOpeningName } from "../lib/format";
 
 const RESULT_FILTERS = [
   { value: "", label: "All" },
@@ -24,17 +25,15 @@ export function GamesPage() {
   const [opening, setOpening] = useState("");
   const [color, setColor] = useState<"" | "white" | "black">("");
   const [searchOpponent, setSearchOpponent] = useState("");
-  const [searchOpening, setSearchOpening] = useState("");
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setSearchOpponent(opponent.trim());
-      setSearchOpening(opening.trim());
       setPage(1);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [opponent, opening]);
+  }, [opponent]);
 
-  const games = useGames({ page, per_page: 20, sort, result: result || undefined, opponent: searchOpponent || undefined, opening: searchOpening || undefined, color: color || undefined });
+  const games = useGames({ page, per_page: 20, sort, result: result || undefined, opponent: searchOpponent || undefined, opening: opening || undefined, color: color || undefined });
   const uploadPgn = useUploadPgn();
 
   const [pgnText, setPgnText] = useState("");
@@ -118,17 +117,31 @@ export function GamesPage() {
           <span className="label">Opponent</span>
           <input className="input" value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder="Search opponents" />
         </label>
-        <label>
+        <div>
           <span className="label">Your color</span>
-          <select className="input" value={color} onChange={(e) => { setColor(e.target.value as "" | "white" | "black"); setPage(1); }}>
-            <option value="">All colors</option>
-            <option value="white">White</option>
-            <option value="black">Black</option>
-          </select>
-        </label>
+          <div className="flex gap-2" role="group" aria-label="Filter by your color">
+            {(["white", "black"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={color === value}
+                onClick={() => { setColor((current) => current === value ? "" : value); setPage(1); }}
+                className={`btn min-h-11 flex-1 capitalize ${color === value ? "border-emerald-400/60 bg-emerald-400/10 text-emerald-200" : "btn-secondary"}`}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+          <span className="mt-1 block text-xs text-slate-500">Neither selected shows both colors.</span>
+        </div>
         <label className="min-w-0">
           <span className="label">Opening</span>
-          <input className="input" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="Search opening name" />
+          <select className="input" value={opening} onChange={(e) => { setOpening(e.target.value); setPage(1); }}>
+            <option value="">All openings</option>
+            {(games.data?.openings ?? []).map((name) => (
+              <option key={name} value={name}>{formatOpeningName(name)}</option>
+            ))}
+          </select>
         </label>
       </section>
 

@@ -301,11 +301,17 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 			games[i].PrimaryInsight = &insight
 		}
 	}
+	openings, err := h.Store.ListGameOpenings(r.Context(), u.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load opening filters")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":    games,
 		"total":    total,
 		"page":     page,
 		"per_page": perPage,
+		"openings": openings,
 	})
 }
 
