@@ -6,6 +6,7 @@ import { MomentBoard } from "../components/MomentBoard";
 import { Chip, Pill, WindowSegment } from "../components/weaknesses/Controls";
 import { Card } from "../components/ui";
 import { breakdownPercentages, formatDate, formatOpponent, formatSwing } from "../lib/weaknessFormat";
+import { eventTypeLabel, prettyTag } from "../lib/concepts";
 
 const WINDOWS: WeaknessWindowKey[] = ["30d", "90d", "all"];
 const PHASES: Array<{ value: Exclude<MomentPhaseFilter, "all">; label: string }> = [
@@ -151,7 +152,7 @@ export function WeaknessMomentsPage() {
         </EmptyPanel>
       ) : (
         <>
-          <div className={`grid min-w-0 grid-cols-1 items-start gap-4 transition-opacity xl:grid-cols-2 2xl:grid-cols-3 ${query.isFetching ? "opacity-70" : "opacity-100"}`}>
+          <div className={`grid min-w-0 auto-rows-fr grid-cols-1 items-stretch gap-4 transition-opacity xl:grid-cols-2 2xl:grid-cols-3 ${query.isFetching ? "opacity-70" : "opacity-100"}`}>
             {moments.map((moment) => <ConceptMomentCard key={moment.id} moment={moment} conceptLabel={concept.label} />)}
             {query.isFetchingNextPage && Array.from({ length: 3 }, (_, i) => <MomentCardSkeleton key={`next-${i}`} />)}
           </div>
@@ -220,9 +221,8 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
     : moment.result === "win" ? <Pill tone="win">Won</Pill>
       : <Pill tone="draw">Draw</Pill>;
   const alt = `Position before move ${moment.moveNumber}: you played ${moment.playedSan}, best was ${moment.bestSan}`;
-  const secondaryTags = moment.tags.filter((tag) => tag !== moment.primaryTag);
   return (
-    <article className="grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#2a3b52] sm:grid-cols-[190px_minmax(0,1fr)]">
+    <article className="grid h-full min-h-[680px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#2a3b52] sm:min-h-[430px] sm:grid-cols-[190px_minmax(0,1fr)]">
       <div className="flex flex-col gap-2.5 border-b border-[#162132] bg-[#080e1a] p-3.5 sm:border-b-0 sm:border-r">
         <MomentBoard fen={moment.fenBefore} playedUci={moment.playedUci} bestUci={moment.bestUci} userColor={moment.userColor} size={190} alt={alt} responsive />
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -233,6 +233,7 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
       </div>
 
       <div className="flex min-w-0 flex-col p-4">
+        <h2 className="line-clamp-2 text-lg font-semibold leading-snug text-[#e6edf3]">{moment.headline}</h2>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <p className="min-w-0 text-sm leading-relaxed text-[#8b949e]">
             vs <span className="font-medium text-[#e6edf3]">{formatOpponent(moment.opponent)}</span>
@@ -251,9 +252,9 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
           <dd className="truncate text-right font-mono font-semibold text-[#3fb950]">{moment.bestSan}</dd>
         </dl>
 
-        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Moment concepts">
-          <Pill tone="primary">{conceptLabel}</Pill>
-          {secondaryTags.map((tag) => <Pill key={tag} tone="muted">{prettyTag(tag)}</Pill>)}
+        <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Moment event">
+          <Pill tone="primary">{prettyTag(moment.tag || conceptLabel)}</Pill>
+          <Pill tone={moment.eventType === "missed_opportunity" ? "draw" : "loss"}>{eventTypeLabel(moment.eventType)}</Pill>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#162132] pt-3">
@@ -267,10 +268,6 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
 
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function prettyTag(value: string): string {
-  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function EmptyPanel({ children }: { children: ReactNode }) {

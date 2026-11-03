@@ -281,6 +281,12 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 	if games == nil {
 		games = []model.Game{}
 	}
+	for i := range games {
+		if games[i].PrimaryTag != nil && games[i].PrimaryEventType != nil {
+			insight := analysis.EventHeadline(*games[i].PrimaryTag, *games[i].PrimaryEventType)
+			games[i].PrimaryInsight = &insight
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":    games,
 		"total":    total,

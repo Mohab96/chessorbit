@@ -29,6 +29,14 @@ var tagStories = map[string]string{
 	TagTempoLoss:        "the same piece had already moved once in the opening — this was time paid for twice.",
 	TagDevelopmentLag:   "too many of your pieces were still at home while the opponent's were already out.",
 	TagTimePressure:     "the clock was low — the kind of moment where the first move that looks safe wins by default.",
+	TagCalculation:      "the decisive line was there to calculate, and the move missed it.",
+}
+
+var successStories = map[string]string{
+	TagKingSafety:     "you castled and moved your king to safety.",
+	TagRookActivation: "your rook reached an open or semi-open file.",
+	TagDevelopmentLag: "you developed a minor piece during the opening.",
+	TagBackRank:       "you created a back-rank threat against the opponent's king.",
 }
 
 // MomentCommentary builds the verified story of one critical moment: what was
@@ -67,12 +75,23 @@ func MomentCommentary(g *model.Game, evals []model.MoveEval, m model.Moment) str
 			m.MoveNumber, m.PlayedMoveSAN, float64(m.CpLoss)/100.0)
 	}
 
-	// ---- sentence 2: the theme of the moment
+	// ---- sentence 2: the theme of the moment, in the direction that matters
 	var s2 string
 	if tag := storyTag(m); tag != "" {
-		s2 = tagStories[tag]
+		story := tagStories[tag]
+		switch m.EventType {
+		case EventSuccess:
+			if positiveStory := successStories[tag]; positiveStory != "" {
+				story = positiveStory
+			}
+			s2 = "This was a success: " + lowerFirst(story)
+		case EventMissedOpportunity:
+			s2 = "The chance you missed was this: " + lowerFirst(story)
+		default:
+			s2 = "The move allowed this: " + lowerFirst(story)
+		}
 		if tag != TagTimePressure && m.UnderTimePressure && m.ClockSeconds != nil {
-			s2 = fmt.Sprintf("The clock was down to %s, and %s", clockLabel(*m.ClockSeconds), lowerFirst(s2))
+			s2 = fmt.Sprintf("The clock was down to %s. %s", clockLabel(*m.ClockSeconds), capitalizeFirst(s2))
 		} else {
 			s2 = capitalizeFirst(s2)
 		}
@@ -131,23 +150,10 @@ func MomentCommentary(g *model.Game, evals []model.MoveEval, m model.Moment) str
 	return strings.Join(parts, " ")
 }
 
-// storyTag picks the tag that best names the moment's theme: the primary tag
-// when it has a story, else the highest-priority tag that does.
+// storyTag returns the single concept's story when one exists.
 func storyTag(m model.Moment) string {
-	if m.PrimaryTag != nil {
-		if _, ok := tagStories[*m.PrimaryTag]; ok {
-			return *m.PrimaryTag
-		}
-	}
-	for _, t := range TagPriority {
-		if tagStories[t] == "" {
-			continue
-		}
-		for _, mt := range m.ConceptTags {
-			if mt == t {
-				return t
-			}
-		}
+	if _, ok := tagStories[m.Tag]; ok {
+		return m.Tag
 	}
 	return ""
 }

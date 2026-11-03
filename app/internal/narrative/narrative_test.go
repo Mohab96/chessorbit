@@ -35,8 +35,8 @@ func TestBuildSummaryWhiteWin(t *testing.T) {
 	moments := []model.Moment{{
 		Ply: 1, MoveNumber: 1, Side: "white",
 		PlayedMoveSAN: "Bxd1", BestMoveSAN: strp("dxe5"),
-		PrimaryTag: strp("hanging piece"), ConceptTags: []string{"hanging piece", "fork"},
-		CpLoss: 650, Phase: "opening",
+		Tag: "hanging piece", EventType: analysis.EventMistake, ResponsiblePlayer: analysis.ResponsibleUser,
+		EvalImpact: 650, Severity: analysis.SeverityBlunder, CpLoss: 650, Phase: "opening",
 	}}
 	s := BuildSummary(g, evals, moments)
 
@@ -46,7 +46,7 @@ func TestBuildSummaryWhiteWin(t *testing.T) {
 		"Player: you (White, 1240) vs. DukeKarl (1265)",
 		"Result: you WON. Final evaluation: a forced mate for you.",
 		"OPENING (moves 1-1): 1 critical moment(s).",
-		"- Move 1 (player): played Bxd1. Best was dxe5. Main issue: hanging piece. Tags: hanging piece, fork. Eval before: -0.5 for the player; after: -7.0 for the player. Loss: 6.5 pawns.",
+		"- Move 1 (player): played Bxd1. Best was dxe5. Event: Left a piece hanging (mistake). Concept: hanging piece. Eval before: -0.5 for the player; after: -7.0 for the player. Loss: 6.5 pawns.",
 		"ENDGAME (moves 17-17): 0 critical moment(s).",
 		"Concept definitions for the tags above:",
 		"hanging piece — ",

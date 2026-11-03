@@ -113,15 +113,25 @@ func (s *Store) ListGames(ctx context.Context, p ListGamesParams) ([]model.Game,
 	}
 
 	args = append(args, p.PerPage, (p.Page-1)*p.PerPage)
-	// The game list shows the concept of the game's most costly moment so the
-	// weakness column is never empty for an analyzed game.
-	listCols := gameCols + `,
-		(SELECT cm.primary_tag FROM critical_moments cm
-		 WHERE cm.game_id = games.id AND cm.primary_tag IS NOT NULL
-		 ORDER BY cm.cp_loss DESC LIMIT 1) AS primary_tag`
-	rows, err := s.pool.Query(ctx, fmt.Sprintf(
-		`SELECT %s FROM games WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
-		listCols, whereSQL, sort, len(args)-1, len(args)), args...)
+	// The game list shows the game's most significant event so the insight
+	// column reflects both tactical successes and mistakes. A costly mistake
+	// outranks a smaller success; ties prefer the weakness.
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+		SELECT %s, pe.tag AS primary_tag, pe.event_type AS primary_event_type
+		FROM games
+		LEFT JOIN LATERAL (
+			SELECT cm.tag, cm.event_type
+			FROM critical_moments cm
+			WHERE cm.game_id = games.id
+			ORDER BY cm.eval_impact DESC,
+			         CASE WHEN cm.event_type = 'success' THEN 1 ELSE 0 END,
+			         cm.ply
+			LIMIT 1
+		) pe ON true
+		WHERE %s
+		ORDER BY %s
+		LIMIT $%d OFFSET $%d`,
+		gameCols, whereSQL, sort, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -129,7 +139,7 @@ func (s *Store) ListGames(ctx context.Context, p ListGamesParams) ([]model.Game,
 	var games []model.Game
 	for rows.Next() {
 		var g model.Game
-		if err := rows.Scan(append(gameScanDests(&g), &g.PrimaryTag)...); err != nil {
+		if err := rows.Scan(append(gameScanDests(&g), &g.PrimaryTag, &g.PrimaryEventType)...); err != nil {
 			return nil, 0, err
 		}
 		games = append(games, g)

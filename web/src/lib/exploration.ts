@@ -8,7 +8,7 @@
  * game's own moves.
  */
 import { Chess } from "chess.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEngineEval } from "../api/hooks";
 import { cpLossBetween, moverOfPly } from "./chess";
 
@@ -30,6 +30,13 @@ export interface ExploreLine {
   moves: ExploreMove[];
 }
 
+export interface ExploreBestMove {
+  san: string;
+  from: string;
+  to: string;
+  promotion?: string;
+}
+
 export interface PlayArgs {
   basePly: number;
   baseFen: string;
@@ -45,6 +52,10 @@ export interface Exploration {
   currentFen: string | null;
   /** White-POV eval of the explored position; null while the engine thinks */
   currentEvalWhite: number | null;
+  /** Engine's best move from the current explored position, when available. */
+  bestMove: ExploreBestMove | null;
+  /** True while the current explored position is waiting for an engine result. */
+  evalPending: boolean;
   /** true when the last engine lookup failed (stockfish down, rate limit…) */
   evalFailed: boolean;
   lastMove: { san: string; from: string; to: string } | null;
@@ -75,6 +86,25 @@ export function useExploration(): Exploration {
 
   const lastFen = line && line.moves.length > 0 ? line.moves[line.moves.length - 1].fenAfter : null;
   const engine = useEngineEval(lastFen);
+  const currentEngineEval = engine.data?.fen === lastFen ? engine.data : undefined;
+  const bestMove = useMemo<ExploreBestMove | null>(() => {
+    if (!lastFen || !currentEngineEval?.best_uci) return null;
+    const uci = currentEngineEval.best_uci.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    if (uci.length < 4) return null;
+    try {
+      const chess = new Chess(lastFen);
+      const move = chess.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci.slice(4, 5) || "q",
+      });
+      return move
+        ? { san: move.san, from: move.from, to: move.to, promotion: uci.slice(4, 5) || undefined }
+        : null;
+    } catch {
+      return null;
+    }
+  }, [currentEngineEval, lastFen]);
 
   // Latch the engine's verdict into the move it belongs to.
   useEffect(() => {
@@ -148,7 +178,9 @@ export function useExploration(): Exploration {
   return {
     line,
     currentFen: last?.fenAfter ?? null,
-    currentEvalWhite: last ? last.evalWhiteAfter : null,
+    currentEvalWhite: last ? currentEngineEval?.eval_white ?? last.evalWhiteAfter : null,
+    bestMove,
+    evalPending: Boolean(last && !currentEngineEval && !engine.isError),
     evalFailed: engine.isError,
     lastMove: last ? { san: last.san, from: last.from, to: last.to } : null,
     play,

@@ -67,18 +67,36 @@ func (s *Store) InsertMoments(ctx context.Context, gameID string, moments []mode
 	var sb strings.Builder
 	sb.WriteString(`INSERT INTO critical_moments
 		(game_id, ply, move_number, side, played_move_uci, played_move_san, best_move_uci, best_move_san,
-		 cp_loss, moment_type, primary_tag, concept_tags, under_time_pressure, clock_seconds, phase, title, explanation)
+		 cp_loss, moment_type, tag, event_type, responsible_player, eval_impact, severity,
+		 under_time_pressure, clock_seconds, phase, title, explanation)
 		VALUES `)
-	args := make([]any, 0, len(moments)*17)
+	args := make([]any, 0, len(moments)*20)
 	for i, m := range moments {
+		if m.Tag == "" {
+			return fmt.Errorf("moment at ply %d has no tag", m.Ply)
+		}
+		if m.EventType == "" {
+			return fmt.Errorf("moment at ply %d has no event type", m.Ply)
+		}
+		if m.ResponsiblePlayer == "" {
+			m.ResponsiblePlayer = "user"
+		}
+		if m.Severity == "" {
+			m.Severity = "mistake"
+		}
+		if m.EvalImpact < 0 {
+			m.EvalImpact = 0
+		}
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		n := i * 17
-		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
-			n+1, n+2, n+3, n+4, n+5, n+6, n+7, n+8, n+9, n+10, n+11, n+12, n+13, n+14, n+15, n+16, n+17)
+		n := i * 20
+		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
+			n+1, n+2, n+3, n+4, n+5, n+6, n+7, n+8, n+9, n+10, n+11, n+12, n+13, n+14, n+15,
+			n+16, n+17, n+18, n+19, n+20)
 		args = append(args, gameID, m.Ply, m.MoveNumber, m.Side, m.PlayedMoveUCI, m.PlayedMoveSAN,
-			m.BestMoveUCI, m.BestMoveSAN, m.CpLoss, m.MomentType, m.PrimaryTag, m.ConceptTags,
+			m.BestMoveUCI, m.BestMoveSAN, m.CpLoss, m.MomentType, m.Tag, m.EventType,
+			m.ResponsiblePlayer, m.EvalImpact, m.Severity,
 			m.UnderTimePressure, m.ClockSeconds, m.Phase, m.Title, m.Explanation)
 	}
 	_, err := s.pool.Exec(ctx, sb.String(), args...)
@@ -88,8 +106,8 @@ func (s *Store) InsertMoments(ctx context.Context, gameID string, moments []mode
 func (s *Store) GetMoments(ctx context.Context, gameID string) ([]model.Moment, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT ply, move_number, side, played_move_uci, played_move_san, best_move_uci, best_move_san,
-		       cp_loss, moment_type, primary_tag, concept_tags, under_time_pressure, clock_seconds, phase,
-		       title, explanation, COALESCE(commentary, '')
+		       cp_loss, moment_type, tag, event_type, responsible_player, eval_impact, severity,
+		       under_time_pressure, clock_seconds, phase, title, explanation, COALESCE(commentary, '')
 		FROM critical_moments WHERE game_id=$1 ORDER BY ply`, gameID)
 	if err != nil {
 		return nil, err
@@ -99,7 +117,8 @@ func (s *Store) GetMoments(ctx context.Context, gameID string) ([]model.Moment, 
 	for rows.Next() {
 		var m model.Moment
 		if err := rows.Scan(&m.Ply, &m.MoveNumber, &m.Side, &m.PlayedMoveUCI, &m.PlayedMoveSAN,
-			&m.BestMoveUCI, &m.BestMoveSAN, &m.CpLoss, &m.MomentType, &m.PrimaryTag, &m.ConceptTags,
+			&m.BestMoveUCI, &m.BestMoveSAN, &m.CpLoss, &m.MomentType,
+			&m.Tag, &m.EventType, &m.ResponsiblePlayer, &m.EvalImpact, &m.Severity,
 			&m.UnderTimePressure, &m.ClockSeconds, &m.Phase, &m.Title, &m.Explanation, &m.Commentary); err != nil {
 			return nil, err
 		}
@@ -125,19 +144,19 @@ func (s *Store) UpdateMomentCommentaries(ctx context.Context, gameID string, byP
 	return nil
 }
 
-// WeaknessAggregate ranks concept tags by weighted centipawn loss across the
-// user's games in the window. Primary tags count double (weight 2).
+// WeaknessAggregate ranks concept tags by centipawn loss across the user's
+// games in the window. Successful events are excluded: an executed fork is a
+// strength, not a weakness.
 func (s *Store) WeaknessAggregate(ctx context.Context, userID string, windowDays int) ([]model.WeaknessRow, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT tag,
+		SELECT cm.tag,
 		       COUNT(*)::int AS occurrences,
-		       SUM(CASE WHEN cm.primary_tag = tag THEN cm.cp_loss * 2 ELSE cm.cp_loss END)::int AS weighted_loss
+		       SUM(cm.eval_impact)::int AS weighted_loss
 		FROM critical_moments cm
-		JOIN games g ON g.id = cm.game_id,
-		LATERAL unnest(cm.concept_tags) AS tag
-		WHERE g.user_id = $1
+		JOIN games g ON g.id = cm.game_id
+		WHERE g.user_id = $1 AND cm.event_type <> 'success'
 		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
-		GROUP BY tag
+		GROUP BY cm.tag
 		HAVING COUNT(*) >= 3
 		ORDER BY weighted_loss DESC
 		LIMIT 20`, userID, windowDays)
@@ -162,12 +181,13 @@ func (s *Store) TopEndgameLossTag(ctx context.Context, userID string, windowDays
 	var tag *string
 	var losses int
 	err := s.pool.QueryRow(ctx, `
-		SELECT cm.primary_tag, COUNT(DISTINCT cm.game_id)::int
+		SELECT cm.tag, COUNT(DISTINCT cm.game_id)::int
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
-		WHERE g.user_id = $1 AND g.result = 'loss' AND cm.phase = 'endgame' AND cm.primary_tag IS NOT NULL
+		WHERE g.user_id = $1 AND g.result = 'loss' AND cm.phase = 'endgame'
+		  AND cm.event_type <> 'success'
 		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
-		GROUP BY cm.primary_tag
+		GROUP BY cm.tag
 		HAVING COUNT(DISTINCT cm.game_id) >= 3
 		ORDER BY COUNT(DISTINCT cm.game_id) DESC
 		LIMIT 1`, userID, windowDays).Scan(&tag, &losses)

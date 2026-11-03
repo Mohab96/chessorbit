@@ -140,8 +140,11 @@ export const featuredMoments: Moment[] = [
     best_move_uci: "f8e7",
     cp_loss: 160,
     moment_type: "strategic",
-    primary_tag: "development lag",
-    concept_tags: ["development lag"],
+    tag: "development lag",
+    event_type: "mistake",
+    responsible_player: "user",
+    eval_impact: 160,
+    severity: "mistake",
     under_time_pressure: false,
     clock_seconds: 480,
     title: "Development lag: b5",
@@ -159,8 +162,11 @@ export const featuredMoments: Moment[] = [
     best_move_uci: "e7d7",
     cp_loss: 380,
     moment_type: "tactical",
-    primary_tag: "pin",
-    concept_tags: ["pin", "fork"],
+    tag: "pin",
+    event_type: "mistake",
+    responsible_player: "user",
+    eval_impact: 380,
+    severity: "blunder",
     under_time_pressure: false,
     clock_seconds: 300,
     title: "Missed Qd7!",
@@ -178,8 +184,11 @@ export const featuredMoments: Moment[] = [
     best_move_uci: "e7d6",
     cp_loss: 650,
     moment_type: "time_pressure",
-    primary_tag: "time pressure",
-    concept_tags: ["time pressure", "hanging piece"],
+    tag: "time pressure",
+    event_type: "mistake",
+    responsible_player: "user",
+    eval_impact: 650,
+    severity: "blunder",
     under_time_pressure: true,
     clock_seconds: 112,
     title: "Blunder under time pressure",
@@ -221,6 +230,8 @@ export const featuredGame: Game = {
   acc_middlegame: phaseAccuracy(g1Evals, "black", "middlegame"),
   acc_endgame: phaseAccuracy(g1Evals, "black", "endgame"),
   primary_tag: "pin",
+  primary_event_type: "mistake",
+  primary_insight: "Fell into a pin",
 };
 
 // ---------------------------------------------------------------------------
@@ -235,25 +246,8 @@ const g2Evals = buildEvals(G2_SAN, G2_W, {
   finalEval: 10000,
 });
 
-const g2Moments: Moment[] = [
-  {
-    ply: 5,
-    move_number: 3,
-    side: "black",
-    played_move_san: "Nf6",
-    best_move_san: "g6",
-    best_move_uci: "g7g6",
-    cp_loss: 860,
-    moment_type: "tactical",
-    primary_tag: "hanging piece",
-    concept_tags: ["hanging piece", "missed mate"],
-    under_time_pressure: false,
-    clock_seconds: 288,
-    title: "Missed g6!",
-    explanation:
-      "Your opponent played Nf6. g6 was necessary — it chased the queen before the f7 square was attacked twice, because Qxf7# is mate. Estimated cost: 8.6 pawns.",
-  },
-];
+// Do not turn an opponent's mistake into a weakness attributed to the user.
+const g2Moments: Moment[] = [];
 
 export const scholarsGame: Game = {
   id: "g2",
@@ -274,7 +268,7 @@ export const scholarsGame: Game = {
   acc_opening: phaseAccuracy(g2Evals, "white", "opening"),
   acc_middlegame: phaseAccuracy(g2Evals, "white", "middlegame"),
   acc_endgame: phaseAccuracy(g2Evals, "white", "endgame"),
-  primary_tag: "hanging piece",
+  primary_tag: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -294,25 +288,7 @@ const g5Evals = buildEvals(G3_SAN, G3_W, {
   finalEval: 0,
 });
 
-const g5Moments: Moment[] = [
-  {
-    ply: 11,
-    move_number: 6,
-    side: "black",
-    played_move_san: "h6",
-    best_move_san: "Be6",
-    best_move_uci: "c5e6",
-    cp_loss: 120,
-    moment_type: "strategic",
-    primary_tag: "rook activation",
-    concept_tags: ["rook activation"],
-    under_time_pressure: false,
-    clock_seconds: 512,
-    title: "Rook activation: h6",
-    explanation:
-      "Your opponent played h6. Be6 was stronger — trading the light-squared bishop and connecting the rooks keeps the initiative, while h6 only loosens the kingside. Estimated cost: 1.2 pawns.",
-  },
-];
+const g5Moments: Moment[] = [];
 
 export const italianGame: Game = {
   id: "g3",
@@ -333,7 +309,7 @@ export const italianGame: Game = {
   acc_opening: phaseAccuracy(g5Evals, "white", "opening"),
   acc_middlegame: phaseAccuracy(g5Evals, "white", "middlegame"),
   acc_endgame: phaseAccuracy(g5Evals, "white", "endgame"),
-  primary_tag: "rook activation",
+  primary_tag: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -597,7 +573,11 @@ const MOMENT_PIN_RD8: MomentItem = {
   title: "Pin: Rd8",
   explanation:
     "You played Rd8. a6 was stronger — it kicks the bishop off b5 and keeps the pieces coordinated, because after Rxd7 the pin along the d-file wins material. Estimated cost: 3.8 pawns.",
-  primary_tag: "pin",
+  tag: "pin",
+  event_type: "mistake",
+  responsible_player: "user",
+  severity: "blunder",
+  eval_impact: 380,
 };
 
 const MOMENT_QE6: MomentItem = {
@@ -613,10 +593,14 @@ const MOMENT_QE6: MomentItem = {
   best_move_san: "Qd6",
   cp_loss: 650,
   phase: "middlegame",
-  title: "Blunder under time pressure",
+  title: "Left a piece hanging",
   explanation:
     "You played Qe6 with under two minutes on the clock. Qd6 was stronger — Bxd7+ hits king and queen at the same time and wins the queen. Estimated cost: 6.5 pawns.",
-  primary_tag: "time pressure",
+  tag: "hanging piece",
+  event_type: "mistake",
+  responsible_player: "user",
+  severity: "blunder",
+  eval_impact: 650,
 };
 
 const MOMENT_B5: MomentItem = {
@@ -632,29 +616,69 @@ const MOMENT_B5: MomentItem = {
   best_move_san: "c5",
   cp_loss: 160,
   phase: "opening",
-  title: "Opening leak: b5",
+  title: "Fell behind in development",
   explanation:
     "You played b5. c5 was stronger — it questions the bishop on c4 and keeps your structure solid, while the b-pawn push left the knight on f6 exposed to Nxb5 ideas. Estimated cost: 1.6 pawns.",
-  primary_tag: "development lag",
+  tag: "development lag",
+  event_type: "mistake",
+  responsible_player: "user",
+  severity: "mistake",
+  eval_impact: 160,
 };
 
-const MOMENT_H6: MomentItem = {
-  game_id: "g3",
-  opponent: "quietstorm",
-  result: "draw",
-  player_color: "white",
-  played_at: italianGame.played_at,
-  ply: 11,
-  move_number: 6,
-  side: "black",
-  played_move_san: "h6",
-  best_move_san: "Be6",
-  cp_loss: 120,
-  phase: "opening",
-  title: "Rook activation: h6",
-  explanation:
-    "Your opponent played h6. Be6 was stronger — trading the light-squared bishop and connecting the rooks keeps the initiative, while h6 only loosens the kingside. Estimated cost: 1.2 pawns.",
-  primary_tag: "rook activation",
+const MOMENT_FORK: MomentItem = {
+  ...MOMENT_PIN_RD8,
+  ply: 19,
+  move_number: 10,
+  played_move_san: "Qe6",
+  best_move_san: "Qd6",
+  cp_loss: 260,
+  title: "Fell into a fork",
+  explanation: "You left two valuable pieces vulnerable to a safe fork.",
+  tag: "fork",
+  eval_impact: 260,
+  severity: "mistake",
+};
+
+const MOMENT_TIME_PRESSURE: MomentItem = {
+  ...MOMENT_PIN_RD8,
+  ply: 27,
+  move_number: 14,
+  played_move_san: "Qe6",
+  best_move_san: "Qd6",
+  cp_loss: 650,
+  title: "Blundered under time pressure",
+  explanation: "With little time left, you missed the move that kept your queen safe.",
+  tag: "time pressure",
+  eval_impact: 650,
+};
+
+const MOMENT_ROOK: MomentItem = {
+  ...MOMENT_PIN_RD8,
+  ply: 31,
+  move_number: 16,
+  played_move_san: "Rh8",
+  best_move_san: "Re8",
+  cp_loss: 180,
+  title: "Left your rook passive",
+  explanation: "You left the rook on a closed file instead of activating it.",
+  tag: "rook activation",
+  eval_impact: 180,
+  severity: "mistake",
+};
+
+const MOMENT_OUTPOST: MomentItem = {
+  ...MOMENT_PIN_RD8,
+  ply: 35,
+  move_number: 18,
+  played_move_san: "a6",
+  best_move_san: "Nd5",
+  cp_loss: 130,
+  title: "Gave the opponent an outpost",
+  explanation: "You allowed a protected enemy knight to settle on a strong square.",
+  tag: "outpost",
+  eval_impact: 130,
+  severity: "inaccuracy",
 };
 
 /** One worst-moment example per weakness (the profile page). */
@@ -664,12 +688,16 @@ export const mockWeaknesses: WeaknessItem[] = mockDashboard.weaknesses.map((w) =
     w.tag === "pin"
       ? MOMENT_PIN_RD8
       : w.tag === "fork"
-        ? MOMENT_PIN_RD8
+        ? MOMENT_FORK
         : w.tag === "hanging piece"
           ? MOMENT_QE6
           : w.tag === "time pressure"
-            ? MOMENT_QE6
-            : MOMENT_H6,
+            ? MOMENT_TIME_PRESSURE
+            : w.tag === "rook activation"
+              ? MOMENT_ROOK
+              : w.tag === "outpost"
+                ? MOMENT_OUTPOST
+                : MOMENT_B5,
 }));
 
 /** Profile-page payload mirrors the camelCase primary-tag API contract. */
@@ -692,12 +720,15 @@ export const mockWeaknessProfile: WeaknessProfile = {
       estEloCost: weakness.elo_cost,
       impactRelative: weakness.elo_cost / Math.max(...mockWeaknesses.map((item) => item.elo_cost)),
       momentCount: weakness.occurrences,
+      mistakeCount: weakness.occurrences,
+      missedCount: 0,
       gamesAffected: Math.max(1, Math.ceil(weakness.occurrences * 0.65)),
       trend: index % 3 === 0 ? { direction: "worse", deltaPct: 12 } : null,
       solve: index % 2 === 0 ? { rate: 0.83, attempts: 12 } : null,
       worstMoment: example
         ? {
             id: `mock-moment-${concept}`,
+            headline: example.title,
             gameId: example.game_id,
             ply: example.ply,
             moveNumber: example.move_number,
@@ -712,8 +743,11 @@ export const mockWeaknessProfile: WeaknessProfile = {
             bestSan: example.best_move_san ?? "Nc3",
             bestUci: "b1c3",
             swing: { kind: "cp", pawns: -Math.round(example.cp_loss / 10) / 10 },
-            primaryTag: concept,
-            tags: [concept],
+            tag: example.tag,
+            eventType: example.event_type,
+            responsiblePlayer: example.responsible_player,
+            severity: example.severity,
+            evalImpact: example.eval_impact,
           }
         : null,
     };
@@ -726,21 +760,27 @@ export const mockWeaknessProfile: WeaknessProfile = {
     estEloCost: 9,
     impactRelative: 9 / Math.max(...mockWeaknesses.map((item) => item.elo_cost)),
     momentCount: 3,
+    mistakeCount: 3,
+    missedCount: 0,
     gamesAffected: 2,
     trend: null,
     solve: null,
     worstMoment: null,
   }],
+  strengths: [
+    { tag: "fork", label: "Fork", description: "One piece attacks two valuable targets.", count: 6, gamesAffected: 5, trend: { direction: "better", deltaPct: 18 } },
+    { tag: "outpost", label: "Outpost", description: "A protected square anchors a piece safely.", count: 4, gamesAffected: 4, trend: null },
+  ],
 };
 
 /** Every moment behind each weakness (the drill-down list). */
 export const mockWeaknessMoments: Record<string, MomentItem[]> = {
-  pin: [MOMENT_PIN_RD8, MOMENT_B5],
-  fork: [MOMENT_PIN_RD8],
-  "hanging piece": [MOMENT_QE6, MOMENT_B5],
-  "time pressure": [MOMENT_QE6],
-  "rook activation": [MOMENT_H6],
-  outpost: [MOMENT_H6],
+  pin: [MOMENT_PIN_RD8],
+  fork: [MOMENT_FORK],
+  "hanging piece": [MOMENT_QE6],
+  "time pressure": [MOMENT_TIME_PRESSURE],
+  "rook activation": [MOMENT_ROOK],
+  outpost: [MOMENT_OUTPOST],
 };
 
 /** How many moments each concept has (drives the train toggle + copy). */

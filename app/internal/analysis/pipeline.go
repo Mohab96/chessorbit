@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -164,7 +165,9 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 		}
 	}
 	var moments []model.Moment
+	negativePlies := make(map[int]bool)
 	for _, ply := range SelectMomentPlies(userPlies) {
+		negativePlies[ply] = true
 		cp := computed[ply]
 		mover := chess.White
 		if !cp.MoverIsWhite {
@@ -192,9 +195,9 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 			Phase: cp.Phase, Clock: cp.ClockSeconds, MissedMate: cp.MissedMate, MateInN: cp.MateInN,
 			PieceTypeMovedBefore: ptMovedBefore,
 		}
-		tags := orderTags(DetectTags(tc))
+		decision := ClassifyEvent(tc, cp.CpLoss)
 		underTP := cp.ClockSeconds != nil && *cp.ClockSeconds < TimePressureSeconds
-		mtype := ClassifyMoment(tags, cp.Phase, underTP)
+		mtype := ClassifyMoment([]string{decision.Tag}, cp.Phase, underTP)
 
 		playedSAN := sanOf(positions[ply], moves[ply])
 		bestSAN := ""
@@ -204,20 +207,66 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 		m := model.Moment{
 			Ply: ply, MoveNumber: ply/2 + 1, Side: sideOf(cp.MoverIsWhite),
 			PlayedMoveUCI: uciOf(moves[ply]), PlayedMoveSAN: playedSAN,
-			CpLoss: cp.CpLoss, MomentType: mtype, ConceptTags: tags,
+			CpLoss: cp.CpLoss, MomentType: mtype,
+			Tag: decision.Tag, EventType: decision.EventType, ResponsiblePlayer: ResponsibleUser,
+			EvalImpact: decision.EvalImpact, Severity: decision.Severity,
 			UnderTimePressure: underTP, ClockSeconds: cp.ClockSeconds, Phase: cp.Phase,
-			Title:       MomentTitle(mtype, tags, playedSAN, bestSAN, ply/2+1, cp.MateInN),
-			Explanation: MomentExplanation(playedSAN, bestSAN, tags, cp.CpLoss),
+			Title:       MomentTitle(mtype, decision.Tag, decision.EventType, playedSAN, bestSAN, ply/2+1, cp.MateInN),
+			Explanation: MomentExplanation(playedSAN, bestSAN, decision.Tag, decision.EventType, cp.CpLoss),
 		}
 		if bestMove != nil {
 			u := uciOf(bestMove)
 			m.BestMoveUCI, m.BestMoveSAN = &u, &bestSAN
 		}
-		if p := PrimaryTag(tags); p != nil {
-			m.PrimaryTag = p
-		}
 		moments = append(moments, m)
 	}
+
+	// Positive events are stored separately from mistakes so executed
+	// tactics feed the strengths profile without ever inflating weaknesses.
+	// A clean move can only be a strength; a move already selected as a
+	// critical mistake is never counted as a success too.
+	var successes []model.Moment
+	for _, cp := range userPlies {
+		if negativePlies[cp.Ply] || cp.MissedMate || cp.CpLoss >= CriticalCPThreshold {
+			continue
+		}
+		mover := chess.White
+		if !cp.MoverIsWhite {
+			mover = chess.Black
+		}
+		tc := &TagContext{
+			Before: positions[cp.Ply], After: positions[cp.Ply+1], PlayedMove: moves[cp.Ply],
+			Mover: mover, Phase: cp.Phase, Clock: cp.ClockSeconds,
+		}
+		tag := SuccessTag(tc)
+		if tag == "" {
+			continue
+		}
+		underTP := cp.ClockSeconds != nil && *cp.ClockSeconds < TimePressureSeconds
+		mtype := ClassifyMoment([]string{tag}, cp.Phase, underTP)
+		playedSAN := sanOf(positions[cp.Ply], moves[cp.Ply])
+		gain := maxInt(cp.EvalAfterMover-cp.EvalBeforeMover, 0)
+		decision := SuccessDecision(tag, gain)
+		successes = append(successes, model.Moment{
+			Ply: cp.Ply, MoveNumber: cp.Ply/2 + 1, Side: sideOf(cp.MoverIsWhite),
+			PlayedMoveUCI: uciOf(moves[cp.Ply]), PlayedMoveSAN: playedSAN,
+			CpLoss: 0, MomentType: mtype,
+			Tag: decision.Tag, EventType: decision.EventType, ResponsiblePlayer: ResponsibleUser,
+			EvalImpact: decision.EvalImpact, Severity: decision.Severity,
+			UnderTimePressure: underTP, ClockSeconds: cp.ClockSeconds, Phase: cp.Phase,
+			Title:       MomentTitle(mtype, decision.Tag, decision.EventType, playedSAN, "", cp.Ply/2+1, 0),
+			Explanation: MomentExplanation(playedSAN, "", decision.Tag, decision.EventType, 0),
+		})
+	}
+	if len(successes) > MaxSuccessMomentsStored {
+		sort.SliceStable(successes, func(i, j int) bool {
+			return successes[i].EvalImpact > successes[j].EvalImpact
+		})
+		successes = successes[:MaxSuccessMomentsStored]
+	}
+	sort.SliceStable(successes, func(i, j int) bool { return successes[i].Ply < successes[j].Ply })
+	moments = append(moments, successes...)
+	sort.SliceStable(moments, func(i, j int) bool { return moments[i].Ply < moments[j].Ply })
 
 	// ---- Accuracy aggregates for the requesting user ----
 	// Lichess's method: weigh each of the user's moves by how volatile the
@@ -254,21 +303,6 @@ func sideOf(white bool) string {
 		return "white"
 	}
 	return "black"
-}
-
-func orderTags(tags []string) []string {
-	p := PrimaryTag(tags)
-	if p == nil {
-		return tags
-	}
-	out := make([]string, 0, len(tags))
-	out = append(out, *p)
-	for _, t := range tags {
-		if t != *p {
-			out = append(out, t)
-		}
-	}
-	return out
 }
 
 // seenPieceTypeBefore reports whether the mover moved a piece of the given
@@ -377,6 +411,13 @@ func oppositeColorBishops(b *chess.Board) bool {
 
 func minInt(a, b int) int {
 	if a < b {
+		return a
+	}
+	return b
+}
+
+func maxInt(a, b int) int {
+	if a > b {
 		return a
 	}
 	return b

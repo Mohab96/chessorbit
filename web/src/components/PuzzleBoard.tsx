@@ -12,7 +12,9 @@ import { useEngineEval } from "../api/hooks";
 import { BoardView } from "./BoardView";
 import { EvalBar } from "./EvalBar";
 import { ConceptPillRow } from "./ConceptPill";
+import { VariationPanel } from "./VariationPanel";
 import { conceptOneLiner, prettyTag } from "../lib/concepts";
+import { useExploration } from "../lib/exploration";
 
 export interface PuzzleBoardProps {
   puzzle: Puzzle;
@@ -59,6 +61,16 @@ export function PuzzleBoard({
   const [flash, setFlash] = useState<{ kind: "green" | "red"; key: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+  const [wrongAttempt, setWrongAttempt] = useState<{
+    fenBefore: string;
+    from: string;
+    to: string;
+    promotion?: string;
+    san: string;
+  } | null>(null);
+  const [exploreMode, setExploreMode] = useState(false);
+  const [analysisBase, setAnalysisBase] = useState<{ fen: string; ply: number; evalWhite: number } | null>(null);
+  const explore = useExploration();
 
   const solution = useMemo(() => puzzle.solution_uci.map(normalizeUci), [puzzle]);
   const len = solution.length;
@@ -70,6 +82,8 @@ export function PuzzleBoard({
 
   // The eval bar judges the live position: the puzzle's swing as it is played.
   const engineEval = useEngineEval(fen);
+  const puzzleEvalWhite = engineEval.data?.fen === fen ? engineEval.data.eval_white : null;
+  const boardFen = exploreMode ? explore.currentFen ?? fen : fen;
 
   const flashFor = useCallback((kind: "green" | "red") => {
     setFlash({ kind, key: Date.now() });
@@ -137,13 +151,15 @@ export function PuzzleBoard({
       const played = normalizeUci(`${from}${to}${promotion ?? ""}`);
 
       // legality check on a clone (never mutate state for a rejected move)
-      const probe = new Chess(gameRef.current.fen());
+      const fenBefore = gameRef.current.fen();
+      const probe = new Chess(fenBefore);
       let legal = true;
+      let san = "";
       try {
-        probe.move({ from, to, promotion: promotion ?? "q" });
+        san = probe.move({ from, to, promotion: promotion ?? "q" }).san;
       } catch {
         try {
-          probe.move({ from, to });
+          san = probe.move({ from, to }).san;
         } catch {
           legal = false;
         }
@@ -152,6 +168,7 @@ export function PuzzleBoard({
 
       if (played === expected || (promotion === undefined && `${from}${to}q` === expected)) {
         flashFor("green");
+        setWrongAttempt(null);
         advance(expected);
         setSelected(null);
         return true;
@@ -159,6 +176,7 @@ export function PuzzleBoard({
 
       // legal but wrong
       setWrong((w) => w + 1);
+      setWrongAttempt({ fenBefore, from, to, promotion, san });
       flashFor("red");
       setSelected(null);
       return false;
@@ -166,33 +184,78 @@ export function PuzzleBoard({
     [advance, flashFor, idx, solution, userToMove],
   );
 
+  const playExploreMove = useCallback(
+    (from: string, to: string, promotion?: string): boolean => {
+      if (!analysisBase) return false;
+      return explore.play({
+        basePly: analysisBase.ply,
+        baseFen: analysisBase.fen,
+        baseEvalWhite: analysisBase.evalWhite,
+        from,
+        to,
+        promotion,
+      });
+    },
+    [analysisBase, explore.play],
+  );
+
+  const beginWrongMoveAnalysis = useCallback(() => {
+    if (!wrongAttempt || puzzleEvalWhite == null) return;
+    const basePly = puzzle.appeared_in?.ply ?? (new Chess(wrongAttempt.fenBefore).turn() === "w" ? 0 : 1);
+    const base = { fen: wrongAttempt.fenBefore, ply: basePly, evalWhite: puzzleEvalWhite };
+    if (!explore.play({
+      basePly: base.ply,
+      baseFen: base.fen,
+      baseEvalWhite: base.evalWhite,
+      from: wrongAttempt.from,
+      to: wrongAttempt.to,
+      promotion: wrongAttempt.promotion,
+    })) return;
+    setAnalysisBase(base);
+    setExploreMode(true);
+    setWrongAttempt(null);
+    setSelected(null);
+  }, [explore.play, puzzle.appeared_in?.ply, puzzleEvalWhite, wrongAttempt]);
+
+  const returnToPuzzle = useCallback(() => {
+    explore.stop();
+    setExploreMode(false);
+    setAnalysisBase(null);
+    setSelected(null);
+  }, [explore.stop]);
+
   const handleSquareClick = useCallback(
     (square: string) => {
-      if (!userToMove) return;
+      if (!exploreMode && !userToMove) return;
       if (selected) {
         if (selected === square) {
           setSelected(null);
           return;
         }
-        if (tryUserMove(selected, square)) return;
+        if ((exploreMode ? playExploreMove(selected, square) : tryUserMove(selected, square))) {
+          setSelected(null);
+          return;
+        }
       }
-      const piece = gameRef.current.get(square as Square);
-      if (piece && piece.color === gameRef.current.turn()) {
+      const current = exploreMode ? new Chess(boardFen) : gameRef.current;
+      const piece = current.get(square as Square);
+      if (piece && piece.color === current.turn()) {
         setSelected(square);
       } else {
         setSelected(null);
       }
     },
-    [selected, tryUserMove, userToMove],
+    [boardFen, exploreMode, playExploreMove, selected, tryUserMove, userToMove],
   );
 
   // Highlights: selected square, its legal destinations, last move, and the
   // best-move arrow while the solution is being shown.
   const highlightSquares: Record<string, string> = {};
   if (selected) highlightSquares[selected] = "rgba(52, 211, 153, 0.45)";
-  if (selected && gameRef.current.fen() === fen) {
+  const boardPosition = exploreMode ? new Chess(boardFen) : gameRef.current;
+  if (selected) {
     try {
-      const targets = gameRef.current.moves({ square: selected as Square, verbose: true });
+      const targets = boardPosition.moves({ square: selected as Square, verbose: true });
       for (const t of targets) highlightSquares[t.to] = "rgba(52, 211, 153, 0.18)";
     } catch {
       /* ignore */
@@ -202,16 +265,16 @@ export function PuzzleBoard({
     highlightSquares[lastMove.from] = highlightSquares[lastMove.from] ?? "rgba(148, 163, 184, 0.25)";
     highlightSquares[lastMove.to] = "rgba(52, 211, 153, 0.3)";
   }
+  if (exploreMode && explore.line?.moves.length) {
+    const lastVariationMove = explore.line.moves[explore.line.moves.length - 1];
+    highlightSquares[lastVariationMove.from] = "rgba(167, 139, 250, 0.35)";
+    highlightSquares[lastVariationMove.to] = "rgba(167, 139, 250, 0.5)";
+  }
 
-  const arrows =
-    phase === "solution" && idx < len
-      ? [
-          {
-            from: solution[idx].slice(0, 2),
-            to: solution[idx].slice(2, 4),
-            color: "#22c55e",
-          },
-        ]
+  const arrows = exploreMode && explore.bestMove
+    ? [{ from: explore.bestMove.from, to: explore.bestMove.to, color: "#3fb950" }]
+    : phase === "solution" && idx < len
+      ? [{ from: solution[idx].slice(0, 2), to: solution[idx].slice(2, 4), color: "#22c55e" }]
       : [];
 
   const solved = phase === "solved";
@@ -248,18 +311,18 @@ export function PuzzleBoard({
       <div className="mx-auto w-full max-w-[640px]">
         <div className="flex items-stretch gap-2">
           <EvalBar
-            evalWhite={engineEval.data?.eval_white ?? null}
+            evalWhite={exploreMode ? explore.currentEvalWhite : puzzleEvalWhite}
             orientation={sideToMove === "w" ? "white" : "black"}
             className="w-4 shrink-0"
           />
           <div className="relative min-w-0 flex-1">
             <BoardView
-              fen={fen}
+              fen={boardFen}
               orientation={sideToMove === "w" ? "white" : "black"}
-              interactive={userToMove}
+              interactive={exploreMode || userToMove}
               arrows={arrows}
               highlightSquares={highlightSquares}
-              onMove={tryUserMove}
+              onMove={exploreMode ? playExploreMove : tryUserMove}
               onSquareClick={handleSquareClick}
               maxWidth={620}
             />
@@ -276,7 +339,38 @@ export function PuzzleBoard({
         </div>
       </div>
 
-      {wrong >= 2 && !solved && !failed && (
+      {exploreMode && explore.line && (
+        <VariationPanel
+          line={explore.line}
+          evalWhite={explore.currentEvalWhite}
+          bestMove={explore.bestMove}
+          evalPending={explore.evalPending}
+          evalFailed={explore.evalFailed}
+          userColor={sideToMove === "w" ? "white" : "black"}
+          onPlayBest={(move) => playExploreMove(move.from, move.to, move.promotion)}
+          onBack={returnToPuzzle}
+          backLabel="Back to puzzle"
+        />
+      )}
+
+      {!exploreMode && wrongAttempt && !solved && !failed && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 p-3 text-sm text-violet-100">
+          <span>
+            See what happens after <span className="font-mono font-semibold">{wrongAttempt.san}</span>?
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary min-h-9 px-3 py-1.5 text-violet-100"
+            onClick={beginWrongMoveAnalysis}
+            disabled={puzzleEvalWhite == null}
+            title={puzzleEvalWhite == null ? "Waiting for the position evaluation" : undefined}
+          >
+            {puzzleEvalWhite == null ? "Evaluating…" : "Analyze this move"}
+          </button>
+        </div>
+      )}
+
+      {wrong >= 2 && !exploreMode && !solved && !failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
           <span>Not quite — want to see the line?</span>
           <button

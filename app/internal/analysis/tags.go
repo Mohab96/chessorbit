@@ -27,21 +27,54 @@ const (
 	TagTempoLoss        = "tempo loss"
 	TagDevelopmentLag   = "development lag"
 	TagTimePressure     = "time pressure"
+	TagCalculation      = "calculation"
 )
 
-// TagPriority orders tags for choosing the single primary tag on a moment
-// (first match wins). Tunable.
+// One critical moment represents one of these events. Successes feed the
+// strengths profile; mistakes and missed opportunities feed the weakness
+// profile and training. They are never mixed.
+const (
+	EventSuccess           = "success"
+	EventMistake           = "mistake"
+	EventMissedOpportunity = "missed_opportunity"
+
+	ResponsibleUser     = "user"
+	ResponsibleOpponent = "opponent"
+
+	SeveritySuccess    = "success"
+	SeverityInaccuracy = "inaccuracy"
+	SeverityMistake    = "mistake"
+	SeverityBlunder    = "blunder"
+)
+
+// TagPriority orders tags for choosing the single tag on a moment (first
+// match wins). Tunable.
 var TagPriority = []string{
 	TagMissedMate, TagHangingPiece, TagFork, TagPin, TagSkewer, TagDiscoveredAttack,
 	TagBackRank, TagKingSafety, TagIsolatedPawns, TagDoubledPawns, TagBackwardPawns,
 	TagTrappedPiece, TagRookActivation, TagOutpost, TagTempoLoss, TagDevelopmentLag,
-	TagTimePressure,
+	TagTimePressure, TagCalculation,
+}
+
+// SuccessTagPriority orders the tags a positive event can carry.
+var SuccessTagPriority = []string{
+	TagFork, TagDiscoveredAttack, TagPin, TagSkewer, TagHangingPiece, TagBackRank,
+	TagKingSafety, TagOutpost, TagRookActivation, TagDevelopmentLag,
 }
 
 // TacticalTags marks the tags that make a moment type "tactical".
 var TacticalTags = map[string]bool{
 	TagMissedMate: true, TagHangingPiece: true, TagFork: true, TagPin: true,
 	TagSkewer: true, TagDiscoveredAttack: true, TagBackRank: true,
+}
+
+// TagDecision is the single concept attached to a critical moment, plus the
+// direction of the event. It is the contract the database and UI receive.
+type TagDecision struct {
+	Tag        string
+	EventType  string
+	Severity   string
+	EvalImpact int
 }
 
 // TagContext carries everything the detectors need about one critical move.
@@ -106,6 +139,147 @@ func PrimaryTag(tags []string) *string {
 		}
 	}
 	return nil
+}
+
+// ClassifyEvent chooses exactly one tag and one event direction for a
+// critical move. Concrete tactical candidates outrank structural ones, and a
+// missed opportunity is only chosen when the engine's better move actually
+// executed the concept. If no detector fires, the move is still tagged
+// (time pressure or calculation) so every stored moment has one concept.
+func ClassifyEvent(tc *TagContext, cpLoss int) TagDecision {
+	missed := map[string]bool{}
+	if tc.MissedMate {
+		missed[TagMissedMate] = true
+	}
+	if tc.BestAfter != nil && tc.BestMove != nil &&
+		(tc.PlayedMove == nil || uciOf(tc.BestMove) != uciOf(tc.PlayedMove)) {
+		for _, tag := range missedTags(tc) {
+			missed[tag] = true
+		}
+	}
+
+	mistakes := map[string]bool{}
+	if tc.After != nil {
+		for _, tag := range punishTags(tc.After, tc.Mover) {
+			mistakes[tag] = true
+		}
+	}
+	for _, tag := range structuralTags(tc) {
+		mistakes[tag] = true
+	}
+	underTimePressure := tc.Clock != nil && *tc.Clock < TimePressureSeconds
+	if underTimePressure {
+		mistakes[TagTimePressure] = true
+	}
+
+	for _, tag := range TagPriority {
+		if missed[tag] {
+			return newDecision(tag, EventMissedOpportunity, cpLoss)
+		}
+		if mistakes[tag] {
+			return newDecision(tag, EventMistake, cpLoss)
+		}
+	}
+
+	// The fallback is intentionally a real concept, not an empty tag. A
+	// critical calculation error is a weakness the user can train.
+	return newDecision(TagCalculation, EventMistake, cpLoss)
+}
+
+// SuccessTag returns the single concept the played move executed, or "" when
+// the move was not a positive tactical event.
+func SuccessTag(tc *TagContext) string {
+	if tc.Before == nil || tc.After == nil || tc.PlayedMove == nil {
+		return ""
+	}
+	set := map[string]bool{}
+	to := tc.PlayedMove.S2()
+	opp := tc.Mover.Other()
+	b := tc.After.Board()
+
+	if detectFork(tc.After, to, opp) {
+		set[TagFork] = true
+	}
+	if tag := detectPinSkewer(tc.After, to, opp); tag != "" {
+		set[tag] = true
+	}
+	if detectDiscovered(tc.After, tc.PlayedMove, tc.Mover) {
+		set[TagDiscoveredAttack] = true
+	}
+	if tc.PlayedMove.HasTag(chess.Capture) {
+		bb := tc.Before.Board()
+		if p := bb.Piece(to); p != chess.NoPiece && p.Type() != chess.King &&
+			pieceValue(p.Type()) >= 3 && captureWinsMaterial(bb, tc.PlayedMove.S1(), to) {
+			set[TagHangingPiece] = true
+		}
+	}
+	if p := b.Piece(to); p != chess.NoPiece &&
+		(p.Type() == chess.Knight || p.Type() == chess.Bishop) &&
+		isOutpostSquare(b, to, tc.Mover) {
+		set[TagOutpost] = true
+	}
+	if backRankWeak(b, opp) && (tc.Before == nil || !backRankWeak(tc.Before.Board(), opp)) {
+		set[TagBackRank] = true
+	}
+	if tc.PlayedMove.HasTag(chess.KingSideCastle) || tc.PlayedMove.HasTag(chess.QueenSideCastle) {
+		set[TagKingSafety] = true
+	}
+	fromPiece := tc.Before.Board().Piece(tc.PlayedMove.S1())
+	if tc.Phase == "opening" && fromPiece != chess.NoPiece &&
+		(fromPiece.Type() == chess.Knight || fromPiece.Type() == chess.Bishop) &&
+		isHomeRank(tc.PlayedMove.S1(), tc.Mover) && !isHomeRank(to, tc.Mover) {
+		set[TagDevelopmentLag] = true
+	}
+	if fromPiece != chess.NoPiece && fromPiece.Type() == chess.Rook {
+		file, _ := fr(to)
+		if !fileClosed(b, file) {
+			set[TagRookActivation] = true
+		}
+	}
+	for _, tag := range SuccessTagPriority {
+		if set[tag] {
+			return tag
+		}
+	}
+	return ""
+}
+
+func isHomeRank(square chess.Square, color chess.Color) bool {
+	_, rank := fr(square)
+	if color == chess.White {
+		return rank == 0
+	}
+	return rank == 7
+}
+
+// SuccessDecision wraps a positive event in the same contract used by the
+// rest of the pipeline. The impact is a positive evaluation gain.
+func SuccessDecision(tag string, evalGain int) TagDecision {
+	if evalGain < 0 {
+		evalGain = 0
+	}
+	if evalGain > CpLossCap {
+		evalGain = CpLossCap
+	}
+	return TagDecision{Tag: tag, EventType: EventSuccess, Severity: SeveritySuccess, EvalImpact: evalGain}
+}
+
+// SeverityFor maps a centipawn loss onto the user-facing severity label.
+func SeverityFor(cpLoss int) string {
+	switch {
+	case cpLoss >= 300:
+		return SeverityBlunder
+	case cpLoss >= 150:
+		return SeverityMistake
+	default:
+		return SeverityInaccuracy
+	}
+}
+
+func newDecision(tag, eventType string, cpLoss int) TagDecision {
+	impact := maxInt(cpLoss, 0)
+	impact = minInt(impact, CpLossCap)
+	return TagDecision{Tag: tag, EventType: eventType, Severity: SeverityFor(cpLoss), EvalImpact: impact}
 }
 
 // ---- "conceded" detectors: the played move lets the opponent exploit X ----

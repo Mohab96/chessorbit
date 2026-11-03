@@ -60,11 +60,11 @@ func TestUnknownConceptSlugReturns404(t *testing.T) {
 func TestConceptDetailMembershipUsesOnlyPrimaryTag(t *testing.T) {
 	fork, _ := weaknessConceptBySlug("fork")
 	items := []store.WeaknessProfileMoment{
-		{PrimaryTag: "fork", Tags: []string{"fork", "missed mate"}},
-		{PrimaryTag: "missed mate", Tags: []string{"missed mate", "fork"}},
+		{Tag: "fork", EventType: "mistake"},
+		{Tag: "missed mate", EventType: "missed_opportunity"},
 	}
 	got := filterPrimaryConceptMoments(items, fork)
-	if len(got) != 1 || got[0].PrimaryTag != "fork" {
-		t.Fatalf("primary-tag membership returned %#v, want only the fork primary moment", got)
+	if len(got) != 1 || got[0].Tag != "fork" {
+		t.Fatalf("single-tag membership returned %#v, want only the fork moment", got)
 	}
 }

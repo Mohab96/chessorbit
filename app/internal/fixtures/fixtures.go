@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"postmortem/internal/analysis"
 	"postmortem/internal/model"
 	"postmortem/internal/store"
 )
@@ -63,22 +64,29 @@ type Eval struct {
 }
 
 type Moment struct {
-	Ply               int      `json:"ply"`
-	MoveNumber        int      `json:"move_number"`
-	Side              string   `json:"side"`
-	PlayedMoveUCI     string   `json:"played_move_uci"`
-	PlayedMoveSAN     string   `json:"played_move_san"`
-	BestMoveUCI       *string  `json:"best_move_uci,omitempty"`
-	BestMoveSAN       *string  `json:"best_move_san,omitempty"`
-	CpLoss            int      `json:"cp_loss"`
-	MomentType        string   `json:"moment_type"`
-	PrimaryTag        *string  `json:"primary_tag"`
-	ConceptTags       []string `json:"concept_tags"`
-	UnderTimePressure bool     `json:"under_time_pressure"`
-	ClockSeconds      *int     `json:"clock_seconds,omitempty"`
-	Phase             string   `json:"phase"`
-	Title             string   `json:"title"`
-	Explanation       string   `json:"explanation"`
+	Ply               int     `json:"ply"`
+	MoveNumber        int     `json:"move_number"`
+	Side              string  `json:"side"`
+	PlayedMoveUCI     string  `json:"played_move_uci"`
+	PlayedMoveSAN     string  `json:"played_move_san"`
+	BestMoveUCI       *string `json:"best_move_uci,omitempty"`
+	BestMoveSAN       *string `json:"best_move_san,omitempty"`
+	CpLoss            int     `json:"cp_loss"`
+	MomentType        string  `json:"moment_type"`
+	Tag               string  `json:"tag"`
+	EventType         string  `json:"event_type"`
+	ResponsiblePlayer string  `json:"responsible_player"`
+	EvalImpact        int     `json:"eval_impact"`
+	Severity          string  `json:"severity"`
+	UnderTimePressure bool    `json:"under_time_pressure"`
+	ClockSeconds      *int    `json:"clock_seconds,omitempty"`
+	Phase             string  `json:"phase"`
+	Title             string  `json:"title"`
+	Explanation       string  `json:"explanation"`
+	// Legacy fields accepted from fixtures exported before the single-tag
+	// model. New exports never write them.
+	PrimaryTag  *string  `json:"primary_tag,omitempty"`
+	ConceptTags []string `json:"concept_tags,omitempty"`
 }
 
 type Narrative struct {
@@ -173,9 +181,11 @@ func Export(ctx context.Context, st *store.Store, userID, dir string) (int, erro
 				Ply: m.Ply, MoveNumber: m.MoveNumber, Side: m.Side,
 				PlayedMoveUCI: m.PlayedMoveUCI, PlayedMoveSAN: m.PlayedMoveSAN,
 				BestMoveUCI: m.BestMoveUCI, BestMoveSAN: m.BestMoveSAN,
-				CpLoss: m.CpLoss, MomentType: m.MomentType, PrimaryTag: m.PrimaryTag,
-				ConceptTags: m.ConceptTags, UnderTimePressure: m.UnderTimePressure,
-				ClockSeconds: m.ClockSeconds, Phase: m.Phase, Title: m.Title, Explanation: m.Explanation,
+				CpLoss: m.CpLoss, MomentType: m.MomentType,
+				Tag: m.Tag, EventType: m.EventType, ResponsiblePlayer: m.ResponsiblePlayer,
+				EvalImpact: m.EvalImpact, Severity: m.Severity,
+				UnderTimePressure: m.UnderTimePressure,
+				ClockSeconds:      m.ClockSeconds, Phase: m.Phase, Title: m.Title, Explanation: m.Explanation,
 			})
 		}
 		if nar != nil {
@@ -326,13 +336,47 @@ func toEvals(in []Eval) []model.MoveEval {
 func toMoments(in []Moment) []model.Moment {
 	out := make([]model.Moment, 0, len(in))
 	for _, m := range in {
+		tag := m.Tag
+		if tag == "" {
+			legacyTags := append([]string(nil), m.ConceptTags...)
+			if m.PrimaryTag != nil {
+				legacyTags = append(legacyTags, *m.PrimaryTag)
+			}
+			if primary := analysis.PrimaryTag(legacyTags); primary != nil {
+				tag = *primary
+			}
+		}
+		if tag == "" {
+			continue
+		}
+		eventType := m.EventType
+		if eventType == "" {
+			eventType = analysis.EventMistake
+		}
+		responsible := m.ResponsiblePlayer
+		if responsible == "" {
+			responsible = analysis.ResponsibleUser
+		}
+		severity := m.Severity
+		if severity == "" {
+			if eventType == analysis.EventSuccess {
+				severity = analysis.SeveritySuccess
+			} else {
+				severity = analysis.SeverityFor(m.CpLoss)
+			}
+		}
+		impact := m.EvalImpact
+		if impact == 0 && m.CpLoss > 0 {
+			impact = min(m.CpLoss, analysis.CpLossCap)
+		}
 		out = append(out, model.Moment{
 			Ply: m.Ply, MoveNumber: m.MoveNumber, Side: m.Side,
 			PlayedMoveUCI: m.PlayedMoveUCI, PlayedMoveSAN: m.PlayedMoveSAN,
 			BestMoveUCI: m.BestMoveUCI, BestMoveSAN: m.BestMoveSAN,
-			CpLoss: m.CpLoss, MomentType: m.MomentType, PrimaryTag: m.PrimaryTag,
-			ConceptTags: m.ConceptTags, UnderTimePressure: m.UnderTimePressure,
-			ClockSeconds: m.ClockSeconds, Phase: m.Phase, Title: m.Title, Explanation: m.Explanation,
+			CpLoss: m.CpLoss, MomentType: m.MomentType,
+			Tag: tag, EventType: eventType, ResponsiblePlayer: responsible, EvalImpact: impact, Severity: severity,
+			UnderTimePressure: m.UnderTimePressure,
+			ClockSeconds:      m.ClockSeconds, Phase: m.Phase, Title: m.Title, Explanation: m.Explanation,
 		})
 	}
 	return out

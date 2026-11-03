@@ -7,7 +7,7 @@ import (
 )
 
 // Deterministic moment titles and explanations. No LLM involved — titles use
-// templates chosen from the primary tag and the moment type.
+// templates chosen from the single concept tag and the event direction.
 
 var tagLabels = map[string]string{
 	TagMissedMate:       "Missed mate",
@@ -27,6 +27,7 @@ var tagLabels = map[string]string{
 	TagTempoLoss:        "Tempo loss",
 	TagDevelopmentLag:   "Development lag",
 	TagTimePressure:     "Time pressure",
+	TagCalculation:      "Calculation",
 }
 
 var tagOneLiners = map[string]string{
@@ -47,6 +48,68 @@ var tagOneLiners = map[string]string{
 	TagTempoLoss:        "moving the same piece twice in the opening wastes time",
 	TagDevelopmentLag:   "too many pieces are still undeveloped",
 	TagTimePressure:     "with little time on the clock, the best move is hard to find",
+	TagCalculation:      "the critical position was miscalculated or misjudged",
+}
+
+var successHeadlines = map[string]string{
+	TagHangingPiece:     "Won a hanging piece",
+	TagFork:             "Executed a fork",
+	TagPin:              "Executed a pin",
+	TagSkewer:           "Executed a skewer",
+	TagDiscoveredAttack: "Executed a discovered attack",
+	TagBackRank:         "Created a back-rank threat",
+	TagOutpost:          "Established an outpost",
+	TagKingSafety:       "Castled to safety",
+	TagRookActivation:   "Activated a rook",
+	TagDevelopmentLag:   "Developed a piece",
+}
+
+var successDescriptions = map[string]string{
+	TagKingSafety:     "You castled and brought your king to safety.",
+	TagRookActivation: "You activated a rook on an open or semi-open file.",
+	TagDevelopmentLag: "You developed a minor piece during the opening.",
+	TagBackRank:       "You created a back-rank threat against the opponent's king.",
+}
+
+var missedHeadlines = map[string]string{
+	TagMissedMate:       "Missed mate",
+	TagHangingPiece:     "Missed a hanging piece",
+	TagFork:             "Missed a fork",
+	TagPin:              "Missed a pin",
+	TagSkewer:           "Missed a skewer",
+	TagDiscoveredAttack: "Missed a discovered attack",
+	TagBackRank:         "Missed a back-rank tactic",
+	TagOutpost:          "Missed an outpost",
+	TagKingSafety:       "Missed a king-safety improvement",
+	TagIsolatedPawns:    "Missed a chance to fix the pawn structure",
+	TagDoubledPawns:     "Missed a chance to fix the pawn structure",
+	TagBackwardPawns:    "Missed a chance to fix the pawn structure",
+	TagTrappedPiece:     "Missed a chance to trap a piece",
+	TagRookActivation:   "Missed a rook activation",
+	TagTempoLoss:        "Missed a tempo",
+	TagDevelopmentLag:   "Missed a development move",
+	TagTimePressure:     "Missed the best move under time pressure",
+	TagCalculation:      "Missed the best calculation",
+}
+
+var mistakeHeadlines = map[string]string{
+	TagHangingPiece:     "Left a piece hanging",
+	TagFork:             "Fell into a fork",
+	TagPin:              "Fell into a pin",
+	TagSkewer:           "Fell into a skewer",
+	TagDiscoveredAttack: "Allowed a discovered attack",
+	TagBackRank:         "Left your back rank weak",
+	TagKingSafety:       "Weakened your king safety",
+	TagIsolatedPawns:    "Created an isolated pawn",
+	TagDoubledPawns:     "Created doubled pawns",
+	TagBackwardPawns:    "Created a backward pawn",
+	TagTrappedPiece:     "Trapped your own piece",
+	TagRookActivation:   "Left a rook passive",
+	TagOutpost:          "Gave the opponent an outpost",
+	TagTempoLoss:        "Lost a tempo",
+	TagDevelopmentLag:   "Fell behind in development",
+	TagTimePressure:     "Blundered under time pressure",
+	TagCalculation:      "Miscalculated",
 }
 
 // TagLabel returns the human-readable label for a tag.
@@ -87,18 +150,67 @@ func AllTags() []string {
 	return out
 }
 
+// EventHeadline names the event from the user's point of view. It is the
+// label used in game history and on the critical-moment cards, making clear
+// whether the user executed a tactic, missed one, or fell into one.
+func EventHeadline(tag, eventType string) string {
+	var table map[string]string
+	switch eventType {
+	case EventSuccess:
+		table = successHeadlines
+	case EventMissedOpportunity:
+		table = missedHeadlines
+	case EventMistake:
+		table = mistakeHeadlines
+	default:
+		return TagLabel(tag)
+	}
+	if headline, ok := table[tag]; ok {
+		return headline
+	}
+	return TagLabel(tag)
+}
+
+// EventDescription describes the direction of the event without changing the
+// underlying definition of the concept.
+func EventDescription(tag, eventType string) string {
+	definition := TagDefinition(tag)
+	switch eventType {
+	case EventSuccess:
+		if description, ok := successDescriptions[tag]; ok {
+			return description
+		}
+		if definition == "" {
+			return "You executed this concept successfully."
+		}
+		return "You executed this concept: " + definition + "."
+	case EventMissedOpportunity:
+		if definition == "" {
+			return "You had a chance to use this concept and missed it."
+		}
+		return "You had a chance to use this concept and missed it: " + definition + "."
+	case EventMistake:
+		if definition == "" {
+			return "You allowed this concept to work against you."
+		}
+		return "You allowed this concept to work against you: " + definition + "."
+	}
+	return ""
+}
+
 // MomentTitle builds the short title for a moment card.
-func MomentTitle(momentType string, tags []string, playedSAN, bestSAN string, moveNumber, mateInN int) string {
-	primary := ""
-	if len(tags) > 0 {
-		primary = tags[0]
+func MomentTitle(momentType, tag, eventType, playedSAN, bestSAN string, moveNumber, mateInN int) string {
+	if eventType == EventMissedOpportunity && tag == TagMissedMate {
+		if mateInN > 0 {
+			return fmt.Sprintf("Missed mate in %d!", mateInN)
+		}
+		return "Missed mate!"
+	}
+	if headline := EventHeadline(tag, eventType); headline != "" {
+		return headline
 	}
 	switch {
-	case primary == TagMissedMate && mateInN > 0:
-		return fmt.Sprintf("Missed mate in %d!", mateInN)
-	case primary == TagMissedMate:
-		return "Missed mate!"
-	case (momentType == "tactical") && bestSAN != "":
+	case momentType == "tactical" && bestSAN != "":
 		return fmt.Sprintf("Missed %s!", bestSAN)
 	case momentType == "time_pressure":
 		return "Blunder under time pressure"
@@ -107,42 +219,54 @@ func MomentTitle(momentType string, tags []string, playedSAN, bestSAN string, mo
 			return fmt.Sprintf("Leaving the book: %s", playedSAN)
 		}
 		return "Opening slip"
-	case momentType == "strategic" && primary != "":
+	case momentType == "strategic" && tag != "":
 		if playedSAN != "" {
-			return fmt.Sprintf("%s: %s", TagLabel(primary), playedSAN)
+			return fmt.Sprintf("%s: %s", TagLabel(tag), playedSAN)
 		}
-		return TagLabel(primary)
+		return TagLabel(tag)
 	default:
 		return fmt.Sprintf("Error on move %d", moveNumber)
 	}
 }
 
-// MomentExplanation builds the two-sentence explanation. tags must have the
-// primary tag first.
-func MomentExplanation(playedSAN, bestSAN string, tags []string, cpLoss int) string {
-	oneLiner := ""
-	if len(tags) > 0 {
-		oneLiner = tagOneLiners[tags[0]]
-	}
+// MomentExplanation builds the short explanation. The wording depends on
+// whether the move allowed a concept, missed one, or executed one.
+func MomentExplanation(playedSAN, bestSAN, tag, eventType string, cpLoss int) string {
 	var b string
 	if playedSAN != "" {
 		b = fmt.Sprintf("You played %s.", playedSAN)
 	}
-	switch {
-	case bestSAN != "" && oneLiner != "":
-		b += fmt.Sprintf(" %s was stronger — %s.", bestSAN, oneLiner)
-	case bestSAN != "":
-		b += fmt.Sprintf(" %s was stronger.", bestSAN)
-	case oneLiner != "":
-		b += fmt.Sprintf(" Here %s.", oneLiner)
+	switch eventType {
+	case EventSuccess:
+		b += fmt.Sprintf(" %s — a tactical success, not a mistake.", EventHeadline(tag, eventType))
+		return b
+	case EventMissedOpportunity:
+		if bestSAN != "" {
+			b += fmt.Sprintf(" You had a chance to play %s: %s.", bestSAN, TagDefinition(tag))
+		} else {
+			b += " You had a better tactical opportunity here."
+		}
+	case EventMistake:
+		if bestSAN != "" {
+			b += fmt.Sprintf(" That allowed this concept to work against you; %s was the safer move.", bestSAN)
+		} else {
+			b += " That allowed this concept to work against you."
+		}
+	default:
+		if bestSAN != "" {
+			b += fmt.Sprintf(" %s was stronger.", bestSAN)
+		}
 	}
 	cost := cpLoss
 	if cost > 999 {
 		cost = 999
 	}
-	b += fmt.Sprintf(" Estimated cost: %.1f pawns.", float64(cost)/100)
+	if cost > 0 {
+		b += fmt.Sprintf(" Estimated cost: %.1f pawns.", float64(cost)/100)
+	}
 	return b
 }
 
-// TagConceptsUsed lists the tags present, for the narrative prompt.
+// TagConceptsUsed lists the single tag used by a moment for the narrative
+// prompt.
 func TagConceptsUsed(tags []string) []string { return tags }

@@ -160,9 +160,9 @@ export function GameTable({
               </td>
               <td className="px-3 py-2">
                 {game.primary_tag ? (
-                  <ConceptPill tag={game.primary_tag} onClick={onTagClick} />
+                  <ConceptPill tag={game.primary_tag} label={game.primary_insight ?? undefined} onClick={onTagClick} />
                 ) : (
-                  <span className="text-slate-600">—</span>
+                  <span className="text-slate-500">Clean game</span>
                 )}
               </td>
               <td className="px-3 py-2 text-right">
@@ -217,9 +217,9 @@ export function GameTable({
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               {game.primary_tag ? (
-                <ConceptPill tag={game.primary_tag} onClick={onTagClick} />
+                <ConceptPill tag={game.primary_tag} label={game.primary_insight ?? undefined} onClick={onTagClick} />
               ) : (
-                <span className="text-xs text-slate-600">no primary weakness</span>
+                <span className="text-xs text-slate-500">Clean game</span>
               )}
               <Link className="btn btn-secondary min-h-9 px-3 py-1.5" to={`/games/${game.id}`}>
                 Review

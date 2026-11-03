@@ -12,7 +12,8 @@ import { useGame } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import { BoardView, type BoardBadge } from "../components/BoardView";
 import { EvalBar } from "../components/EvalBar";
-import { ConceptPillRow } from "../components/ConceptPill";
+import { ConceptPill } from "../components/ConceptPill";
+import { VariationPanel } from "../components/VariationPanel";
 import { MoveProse, MoveText } from "../components/MoveText";
 import { EmptyState, ErrorNotice, LoadingBlock, Spinner } from "../components/ui";
 import { ThemeToggle } from "../components/ThemeToggle";
@@ -20,7 +21,7 @@ import { parseUci, positionEvalWhite, positionForCursor, replayGame } from "../l
 import { useBoardInput } from "../lib/boardInput";
 import { lastMoveCpLoss, useExploration } from "../lib/exploration";
 import { classifyCpLoss } from "../lib/moveQuality";
-import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
+import { eventTypeLabel, momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
 import { completedMovesForPly, formatClock, resultLabel, totalMovesForPlyCount } from "../lib/format";
 import type { MoveRef } from "../lib/moveRefs";
 import { buildStoryBeats, type StoryBeat } from "../lib/story";
@@ -351,6 +352,9 @@ export function DocumentaryPage() {
   } else if (activeMoment) {
     showMomentVisual(activeMoment, true);
   }
+  if (exploredLast && explore.bestMove) {
+    arrows.push({ from: explore.bestMove.from, to: explore.bestMove.to, color: "#3fb950" });
+  }
 
   // The move-quality badge rides on the piece that just moved on the board
   // (??/?/?! /✓/★) — it appears the moment the move itself has played, never
@@ -455,8 +459,9 @@ export function DocumentaryPage() {
           <span className={`pill ${momentTypeBadgeClass(m.moment_type)}`}>
             {momentTypeLabel(m.moment_type)}
           </span>
-          <span className="ml-auto text-xs font-semibold text-red-400">
-            −{(m.cp_loss / 100).toFixed(1)} pawns
+          <span className="pill border-slate-700 bg-slate-800 text-slate-300">{eventTypeLabel(m.event_type)}</span>
+          <span className={`ml-auto text-xs font-semibold ${m.event_type === "success" ? "text-emerald-400" : "text-red-400"}`}>
+            {m.event_type === "success" ? "+" : "−"}{((m.event_type === "success" ? m.eval_impact : m.cp_loss) / 100).toFixed(1)} pawns
           </span>
         </div>
 
@@ -509,11 +514,10 @@ export function DocumentaryPage() {
           </p>
         </div>
 
-        <ConceptPillRow
-          className="mt-3"
-          tags={m.concept_tags}
-          onTagClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-        />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <ConceptPill tag={m.tag} onClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)} />
+          <span className="text-xs text-slate-400">{eventTypeLabel(m.event_type)}</span>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary flex-1" onClick={continuePlayback}>
@@ -523,8 +527,7 @@ export function DocumentaryPage() {
             type="button"
             className="btn btn-secondary flex-1"
             onClick={() => {
-              const concept = m.primary_tag ?? m.concept_tags[0];
-              navigate(`/train?concept=${encodeURIComponent(concept ?? "mixed")}`);
+              navigate(`/train?concept=${encodeURIComponent(m.tag)}`);
             }}
           >
             Train this
@@ -591,29 +594,18 @@ export function DocumentaryPage() {
             </div>
           </div>
           {exploreLine ? (
-            <div
-              className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100"
-              style={{ maxWidth: boardMax + 44 }}
-            >
-              <span className="font-semibold">Exploring a new line</span>
-              <span className="min-w-0 truncate font-mono text-violet-200/90">
-                {exploreLine.moves.map((m) => m.san).join(" ")}
-              </span>
-              {exploredLast && exploredLast.evalWhiteAfter == null && !explore.evalFailed && (
-                <span className="text-xs text-violet-300/80">evaluating…</span>
-              )}
-              {explore.evalFailed && (
-                <span className="text-xs text-amber-300">
-                  engine unavailable — this position stays unscored
-                </span>
-              )}
-              <button
-                type="button"
-                className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"
-                onClick={stopExplore}
-              >
-                ← Back to game
-              </button>
+            <div className="w-full" style={{ maxWidth: boardMax + 44 }}>
+              <VariationPanel
+                line={exploreLine}
+                evalWhite={explore.currentEvalWhite}
+                bestMove={explore.bestMove}
+                evalPending={explore.evalPending}
+                evalFailed={explore.evalFailed}
+                userColor={userColor}
+                onPlayBest={(move) => handlePlay(move.from, move.to, move.promotion)}
+                onBack={stopExplore}
+                backLabel="Back to game"
+              />
             </div>
           ) : preview && preview.moment ? (
             <div
@@ -737,16 +729,18 @@ export function DocumentaryPage() {
                       <span className={`pill ${momentTypeBadgeClass(m.moment_type)}`}>
                         {momentTypeLabel(m.moment_type)}
                       </span>
-                      <span className="ml-auto text-xs font-semibold tabular-nums text-red-400">
-                        −{(m.cp_loss / 100).toFixed(1)} pawns
+                      <span className="pill border-slate-700 bg-slate-800 text-slate-300">
+                        {eventTypeLabel(m.event_type)}
+                      </span>
+                      <span className={`ml-auto text-xs font-semibold tabular-nums ${m.event_type === "success" ? "text-emerald-400" : "text-red-400"}`}>
+                        {m.event_type === "success" ? "+" : "−"}{((m.event_type === "success" ? m.eval_impact : m.cp_loss) / 100).toFixed(1)} pawns
                       </span>
                     </div>
                     <p className="mt-1 text-slate-300">{m.title}</p>
-                    <ConceptPillRow
-                      className="mt-2"
-                      tags={m.concept_tags}
-                      onTagClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
-                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <ConceptPill tag={m.tag} onClick={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)} />
+                      <span className="text-xs text-slate-400">{eventTypeLabel(m.event_type)}</span>
+                    </div>
                   </li>
                 ))}
               </ol>

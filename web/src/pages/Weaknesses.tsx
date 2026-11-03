@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { errorMessage } from "../api/errors";
 import { useWeaknesses } from "../api/hooks";
-import type { WeaknessCategory, WeaknessProfileEntry, WeaknessWindowKey } from "../api/types";
+import type { StrengthProfileEntry, WeaknessCategory, WeaknessProfileEntry, WeaknessWindowKey } from "../api/types";
 import { MomentBoard } from "../components/MomentBoard";
 import { Chip, WindowSegment } from "../components/weaknesses/Controls";
 import { Card } from "../components/ui";
@@ -125,6 +125,13 @@ export function WeaknessesPage() {
           </div>
         )}
 
+        {!noGames && data.weaknesses.length > 0 && (
+          <>
+            <ProfileInsights weaknesses={data.weaknesses} strengths={data.strengths ?? []} />
+            <StrengthList items={data.strengths ?? []} />
+          </>
+        )}
+
         {noGames ? (
           <div className="rounded-[14px] border border-dashed border-[#1a2535] bg-[#0b1220] p-8 text-center">
             <h2 className="text-xl font-semibold text-[#e6edf3]">Import and analyze some games to see what’s costing you ELO</h2>
@@ -238,6 +245,87 @@ function HeroStat({ label, value, valueClass = "text-[#e6edf3]", title }: { labe
   );
 }
 
+function ProfileInsights({ weaknesses, strengths }: { weaknesses: WeaknessProfileEntry[]; strengths: StrengthProfileEntry[] }) {
+  const categoryColors = { tactical: "#f85149", positional: "#f0b429", opening: "#58a6ff" };
+  const weaknessSlices = (["tactical", "positional", "opening"] as const)
+    .map((category) => ({ label: category[0].toUpperCase() + category.slice(1), value: weaknesses.filter((item) => item.category === category).reduce((sum, item) => sum + item.momentCount, 0), color: categoryColors[category] }))
+    .filter((slice) => slice.value > 0);
+  const strengthSlices = strengths.slice(0, 5).map((item, index) => ({
+    label: item.label,
+    value: item.count,
+    color: ["#00c896", "#3fb950", "#58a6ff", "#a371f7", "#f0883e"][index],
+  }));
+  const remainingStrengths = strengths.slice(5).reduce((sum, item) => sum + item.count, 0);
+  if (remainingStrengths > 0) strengthSlices.push({ label: "Other", value: remainingStrengths, color: "#566274" });
+
+  return (
+    <section aria-label="Chess profile charts" className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
+      <PieChartCard title="Mistakes by category" slices={weaknessSlices} empty="No mistakes to chart in this view." />
+      <PieChartCard title="Strengths by concept" slices={strengthSlices} empty="Positive tactical events will build this chart." />
+    </section>
+  );
+}
+
+function PieChartCard({ title, slices, empty }: { title: string; slices: Array<{ label: string; value: number; color: string }>; empty: string }) {
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  let cursor = 0;
+  const stops = slices.map((slice) => {
+    const start = cursor;
+    cursor += slice.value / Math.max(total, 1) * 100;
+    return `${slice.color} ${start}% ${cursor}%`;
+  }).join(", ");
+  return (
+    <section className="flex min-w-0 items-center gap-5 rounded-xl border border-[#1a2333] bg-[#0b1220] p-4 sm:gap-7" aria-label={title}>
+      {total > 0 ? (
+        <div className="h-32 w-32 shrink-0 rounded-full border border-[#030712] shadow-inner sm:h-36 sm:w-36" role="img" aria-label={`${title}: ${slices.map((slice) => `${slice.label} ${slice.value}`).join(", ")}`} style={{ background: `conic-gradient(${stops})` }} />
+      ) : (
+        <div className="grid h-32 w-32 shrink-0 place-items-center rounded-full border border-dashed border-[#26364d] text-sm text-[#6e7b8c] sm:h-36 sm:w-36">No data</div>
+      )}
+      <div className="min-w-0">
+        <h2 className="text-base font-semibold text-[#e6edf3]">{title}</h2>
+        {total === 0 ? <p className="mt-2 text-sm leading-relaxed text-[#8b949e]">{empty}</p> : (
+          <ul className="mt-2 space-y-1.5">
+            {slices.map((slice) => (
+              <li key={slice.label} className="flex items-center gap-2 text-sm text-[#8b949e]">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: slice.color }} />
+                <span className="min-w-0 truncate">{slice.label}</span>
+                <span className="ml-auto shrink-0 pl-2 font-medium tabular-nums text-[#e6edf3]">{slice.value} · {Math.round(slice.value / total * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StrengthList({ items }: { items: StrengthProfileEntry[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="rounded-xl border border-[#1a2333] bg-[#0b1220] p-4" aria-label="Your strengths">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-[#e6edf3]">Strengths</h2>
+        <span className="text-sm text-[#8b949e]">Successful concepts from your games</span>
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((item) => (
+          <article key={item.tag} className="min-w-0 rounded-lg border border-[#1a2535] bg-[#080e1a] p-3">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="truncate text-base font-semibold text-[#e6edf3]">{item.label}</h3>
+              <span className="shrink-0 text-sm font-semibold tabular-nums text-[#3fb950]">{item.count} successes</span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-[#8b949e]">{item.description}</p>
+            <p className="mt-2 text-sm text-[#6e7b8c]">
+              {item.gamesAffected} {item.gamesAffected === 1 ? "game" : "games"}
+              {item.trend && <> · <span className={trendColor(item.trend.direction)}>{trendLabel(item.trend)}</span></>}
+            </p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function HeroMoment({ moment, label }: { moment: NonNullable<WeaknessProfileEntry["worstMoment"]>; label: string }) {
   const alt = `Position before move ${moment.moveNumber}: you played ${moment.playedSan}, best was ${moment.bestSan}`;
   return (
@@ -266,7 +354,7 @@ function WeaknessRow({ item, open, onToggle, onTrain }: { item: WeaknessProfileE
   const moment = item.worstMoment;
   return (
     <article className="min-w-0 overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#26364d]">
-      <div className="relative grid min-w-0 grid-cols-[30px_minmax(0,1.5fr)_minmax(150px,1fr)_72px_78px_auto_20px] items-center gap-3 px-4 py-3.5 max-[760px]:grid-cols-[28px_minmax(0,1fr)_auto_20px] max-[760px]:gap-2.5">
+      <div className="relative grid h-[104px] min-w-0 grid-cols-[30px_minmax(0,1.5fr)_minmax(150px,1fr)_72px_78px_auto_20px] items-center gap-3 px-4 py-3.5 max-[760px]:h-[96px] max-[760px]:grid-cols-[28px_minmax(0,1fr)_auto_20px] max-[760px]:gap-2.5">
         <button
           type="button"
           className="absolute inset-0 z-0 rounded-[10px] outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-[#00c896]"

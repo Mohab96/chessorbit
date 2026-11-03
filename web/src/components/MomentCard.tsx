@@ -2,9 +2,9 @@
 import type { Moment, PlayerColor } from "../api/types";
 import type { GameReplay } from "../lib/chess";
 import type { MoveRef } from "../lib/moveRefs";
-import { ConceptPillRow } from "./ConceptPill";
+import { ConceptPill } from "./ConceptPill";
 import { MoveProse, MoveText } from "./MoveText";
-import { momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
+import { eventTypeLabel, momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
 import { formatClock } from "../lib/format";
 
 const MOMENT_BAR: Record<string, string> = {
@@ -56,13 +56,16 @@ export function MomentCard({
         <span className={`pill ${momentTypeBadgeClass(moment.moment_type)}`}>
           {momentTypeLabel(moment.moment_type)}
         </span>
+        <span className="pill border-slate-600/50 bg-slate-800 text-slate-300">
+          {eventTypeLabel(moment.event_type)}
+        </span>
         {moment.under_time_pressure && moment.clock_seconds != null && (
           <span className="pill border-slate-600/50 bg-slate-800 text-slate-300">
             ⏱ {formatClock(moment.clock_seconds)} left
           </span>
         )}
-        <span className="ml-auto font-semibold tabular-nums text-red-400">
-          −{(moment.cp_loss / 100).toFixed(1)} pawns
+        <span className={`ml-auto font-semibold tabular-nums ${moment.event_type === "success" ? "text-emerald-400" : "text-red-400"}`}>
+          {moment.event_type === "success" ? "+" : "−"}{((moment.event_type === "success" ? moment.eval_impact : moment.cp_loss) / 100).toFixed(1)} pawns
         </span>
       </div>
 
@@ -121,7 +124,8 @@ export function MomentCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 pr-36">
-        <ConceptPillRow tags={moment.concept_tags} onTagClick={onTrainConcept} />
+        <ConceptPill tag={moment.tag} onClick={onTrainConcept} />
+        <span className="text-xs text-slate-500">{moment.severity} · {moment.responsible_player}</span>
       </div>
       {onShowOnBoard && (
         <button

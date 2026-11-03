@@ -105,6 +105,8 @@ function tickGame(id: string): void {
         game.acc_endgame = detail.game.acc_endgame;
         game.num_moves = detail.game.num_moves;
         game.primary_tag = detail.game.primary_tag;
+        game.primary_event_type = detail.game.primary_event_type;
+        game.primary_insight = detail.game.primary_insight;
       }
     }
   }
@@ -457,8 +459,11 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
         result: (["loss", "win", "draw"] as const)[index % 3],
         playedAt,
         phase: (["opening", "middlegame", "endgame"] as const)[index % 3],
-        primaryTag: concept,
-        tags: [concept, ...source.tags.filter((tag) => tag !== concept)],
+        tag: concept.replaceAll("_", " "),
+        eventType: "mistake",
+        responsiblePlayer: "user",
+        severity: "mistake",
+        evalImpact: Math.round(Math.abs(source.swing.kind === "cp" ? source.swing.pawns : 10) * 100),
       };
     });
     const result = url.searchParams.get("result") || "all";
@@ -482,6 +487,8 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
       window: { key: windowKey, from: windowKey === "all" ? null : "2026-08-05T00:00:00Z", to: new Date().toISOString() },
       summary: {
         momentCount: weakness.momentCount,
+        mistakeCount: weakness.mistakeCount,
+        missedCount: weakness.missedCount,
         gamesAffected: weakness.gamesAffected,
         estEloCost: weakness.estEloCost,
         solve: weakness.solve,
@@ -526,7 +533,7 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
         solution_uci: [moment.bestUci],
         user_moves: [0],
         rating: 1450,
-        themes: [moment.primaryTag],
+        themes: [moment.tag],
         appeared_in: {
           game_id: moment.gameId,
           opponent: moment.opponent.name,
@@ -536,7 +543,7 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
           played_move_san: moment.playedSan,
           best_move_san: moment.bestSan,
           cp_loss: Math.round(Math.abs(moment.swing.kind === "cp" ? moment.swing.pawns : 10) * 100),
-          title: `${moment.primaryTag}: ${moment.playedSan}`,
+          title: `${moment.tag}: ${moment.playedSan}`,
         },
       };
       return { concept: "mixed", source: "moments", moments_available: 1, puzzles: [puzzle] } satisfies TrainQueue as unknown as T;

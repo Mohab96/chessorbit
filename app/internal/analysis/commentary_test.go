@@ -27,13 +27,13 @@ func TestMomentCommentaryDecisive(t *testing.T) {
 	}
 	m := model.Moment{
 		Ply: 3, MoveNumber: 2, Side: "black", PlayedMoveSAN: "b5", CpLoss: 320,
-		PrimaryTag: pstr(TagPin), ConceptTags: []string{TagPin}, Phase: "middlegame",
+		Tag: TagPin, EventType: EventMistake, Phase: "middlegame",
 	}
 	out := MomentCommentary(g, evals, m)
 	for _, want := range []string{
 		"Move 2: you played b5",
 		"went from -0.2 to -3.4",
-		"A pin was the whole story",
+		"The move allowed this: a pin was the whole story",
 		"never got above -3.3",
 	} {
 		if !strings.Contains(out, want) {
@@ -58,12 +58,12 @@ func TestMomentCommentaryWayBackAndClock(t *testing.T) {
 	}
 	m := model.Moment{
 		Ply: 4, MoveNumber: 3, Side: "white", PlayedMoveSAN: "Nd5", CpLoss: 80,
-		PrimaryTag: pstr(TagFork), ConceptTags: []string{TagFork, TagTimePressure},
+		Tag: TagFork, EventType: EventMissedOpportunity,
 		UnderTimePressure: true, ClockSeconds: intPtr(47), Phase: "middlegame",
 	}
 	out := MomentCommentary(g, evals, m)
 	for _, want := range []string{
-		"The clock was down to 0:47, and a fork was the point",
+		"The clock was down to 0:47. The chance you missed was this: a fork was the point",
 		"returned to +2.0 later, before slipping away again",
 	} {
 		if !strings.Contains(out, want) {

@@ -208,7 +208,7 @@ func (s *Store) MomentBands(ctx context.Context, userID string, windowDays int) 
 		       COUNT(*) FILTER (WHERE cm.move_number > 40)::int
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
-		WHERE g.user_id = $1
+		WHERE g.user_id = $1 AND cm.event_type <> 'success'
 		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
 		userID, windowDays).
 		Scan(&b.Total, &b.M1to10, &b.M11to20, &b.M21to30, &b.M31to40, &b.M41plus)
@@ -235,7 +235,7 @@ func (s *Store) CaptureStats(ctx context.Context, userID string, windowDays int)
 		       AVG(cm.cp_loss) FILTER (WHERE cm.played_move_san NOT LIKE '%x%')::float8
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
-		WHERE g.user_id = $1
+		WHERE g.user_id = $1 AND cm.event_type <> 'success'
 		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
 		userID, windowDays).
 		Scan(&c.Total, &c.Captures, &c.BigCaptures, &c.AvgCapture, &c.AvgQuiet)
@@ -277,7 +277,7 @@ func (s *Store) BigMomentPieceTypes(ctx context.Context, userID string, windowDa
 		       COUNT(*) FILTER (WHERE upper(left(cm.played_move_san, 1)) = 'K')::int
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
-		WHERE g.user_id = $1 AND cm.cp_loss >= $3
+		WHERE g.user_id = $1 AND cm.event_type <> 'success' AND cm.cp_loss >= $3
 		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
 		userID, windowDays, minCpLoss).
 		Scan(&p.Total, &p.Knight, &p.Bishop, &p.Rook, &p.Queen, &p.King)

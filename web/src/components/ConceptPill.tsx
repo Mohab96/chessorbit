@@ -5,14 +5,17 @@ export function ConceptPill({
   tag,
   onClick,
   className = "",
+  label,
 }: {
   tag: string;
   onClick?: (tag: string) => void;
   className?: string;
+  label?: string;
 }) {
+  const text = label ?? prettyTag(tag);
   const styles = `pill ${pillClass(tag)} ${className}`;
   if (!onClick) {
-    return <span className={styles}>{prettyTag(tag)}</span>;
+    return <span className={styles}>{text}</span>;
   }
   return (
     <button
@@ -21,7 +24,7 @@ export function ConceptPill({
       onClick={() => onClick(tag)}
       className={`${styles} min-h-8 cursor-pointer transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400`}
     >
-      {prettyTag(tag)}
+      {text}
     </button>
   );
 }

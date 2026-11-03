@@ -212,9 +212,11 @@ export type GameResult = "win" | "loss" | "draw";
 export type PlayerColor = "white" | "black";
 export type Phase = "opening" | "middlegame" | "endgame";
 export type MomentType = "tactical" | "strategic" | "opening" | "time_pressure";
+export type MomentEventType = "success" | "mistake" | "missed_opportunity";
+export type MomentSeverity = "success" | "inaccuracy" | "mistake" | "blunder";
 export type GameSource = "lichess" | "chess_com" | "manual";
 
-/** `GET /api/games` list item. `primary_tag` is an optional list-only convenience. */
+/** `GET /api/games` list item, including its most informative event. */
 export interface Game {
   id: string;
   source: GameSource;
@@ -237,6 +239,8 @@ export interface Game {
   acc_endgame: number | null;
   /** list endpoint convenience field (nullable) */
   primary_tag?: string | null;
+  primary_event_type?: MomentEventType | null;
+  primary_insight?: string | null;
 }
 
 /** One row of `move_evals` as returned by `GET /api/games/:id`. */
@@ -271,8 +275,11 @@ export interface Moment {
   best_move_uci: string | null;
   cp_loss: number;
   moment_type: MomentType;
-  primary_tag: string | null;
-  concept_tags: string[];
+  tag: string;
+  event_type: MomentEventType;
+  responsible_player: "user" | "opponent";
+  eval_impact: number;
+  severity: MomentSeverity;
   under_time_pressure: boolean;
   clock_seconds?: number | null;
   title: string;
@@ -344,7 +351,11 @@ export interface MomentItem {
   phase: Phase;
   title: string;
   explanation: string;
-  primary_tag: string | null;
+  tag: string;
+  event_type: MomentEventType;
+  responsible_player: "user" | "opponent";
+  severity: MomentSeverity;
+  eval_impact: number;
 }
 
 /** `GET /api/weaknesses` — the full weakness profile page. */
@@ -357,6 +368,7 @@ export type WeaknessCategory = "all" | "tactical" | "positional" | "opening";
 
 export interface WeaknessProfileMoment {
   id: string;
+  headline: string;
   gameId: string;
   ply: number;
   moveNumber: number;
@@ -371,8 +383,11 @@ export interface WeaknessProfileMoment {
   bestSan: string;
   bestUci: string;
   swing: { kind: "cp"; pawns: number } | { kind: "mate"; movesToMate: number };
-  primaryTag: string;
-  tags: string[];
+  tag: string;
+  eventType: MomentEventType;
+  responsiblePlayer: "user" | "opponent";
+  severity: MomentSeverity;
+  evalImpact: number;
 }
 
 export interface WeaknessProfileEntry {
@@ -384,6 +399,8 @@ export interface WeaknessProfileEntry {
   estEloCost: number;
   impactRelative: number;
   momentCount: number;
+  mistakeCount: number;
+  missedCount: number;
   gamesAffected: number;
   trend: null | { direction: "worse" | "better" | "flat"; deltaPct: number };
   solve: null | { rate: number; attempts: number };
@@ -393,6 +410,16 @@ export interface WeaknessProfileEntry {
 export interface WeaknessProfile {
   window: { key: WeaknessWindowKey; from: string | null; to: string; gamesAnalyzed: number };
   weaknesses: WeaknessProfileEntry[];
+  strengths: StrengthProfileEntry[];
+}
+
+export interface StrengthProfileEntry {
+  tag: string;
+  label: string;
+  description: string;
+  count: number;
+  gamesAffected: number;
+  trend: null | { direction: "worse" | "better" | "flat"; deltaPct: number };
 }
 
 export type MomentResultFilter = "all" | GameResult;
@@ -410,6 +437,8 @@ export interface ConceptDetailResponse {
     momentCount: number;
     gamesAffected: number;
     estEloCost: number;
+    mistakeCount: number;
+    missedCount: number;
     solve: null | { rate: number; attempts: number };
     byPhase: { opening: number; middlegame: number; endgame: number };
     byColor: { white: number; black: number };

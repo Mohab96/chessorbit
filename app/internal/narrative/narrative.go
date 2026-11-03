@@ -492,16 +492,13 @@ func BuildSummary(g *model.Game, evals []model.MoveEval, moments []model.Moment)
 				who = "opponent"
 			}
 			best := deref(m.BestMoveSAN, "")
-			tags := strings.Join(m.ConceptTags, ", ")
 			fmt.Fprintf(&b, "- Move %d (%s): played %s.", m.MoveNumber, who, m.PlayedMoveSAN)
-			if best != "" {
+			if best != "" && best != m.PlayedMoveSAN {
 				fmt.Fprintf(&b, " Best was %s.", best)
 			}
-			if p := m.PrimaryTag; p != nil {
-				fmt.Fprintf(&b, " Main issue: %s.", *p)
-			}
-			if len(m.ConceptTags) > 0 {
-				fmt.Fprintf(&b, " Tags: %s.", tags)
+			if m.Tag != "" {
+				fmt.Fprintf(&b, " Event: %s (%s).", analysis.EventHeadline(m.Tag, m.EventType), m.EventType)
+				fmt.Fprintf(&b, " Concept: %s.", m.Tag)
 			}
 			// eval context from the move list
 			if m.Ply < len(evals) {
@@ -522,8 +519,8 @@ func BuildSummary(g *model.Game, evals []model.MoveEval, moments []model.Moment)
 	// Concept definitions for every tag used.
 	used := map[string]bool{}
 	for _, m := range moments {
-		for _, t := range m.ConceptTags {
-			used[t] = true
+		if m.Tag != "" {
+			used[m.Tag] = true
 		}
 	}
 	if len(used) > 0 {

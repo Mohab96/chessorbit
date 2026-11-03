@@ -70,9 +70,12 @@ type Game struct {
 	BishopPairUser   *bool      `json:"bishop_pair_user"`
 	OCB              *bool      `json:"ocb"`
 	CreatedAt        time.Time  `json:"created_at"`
-	// PrimaryTag is a list-only convenience: the concept of the game's most
-	// costly moment. Never scanned from the games table itself.
-	PrimaryTag *string `json:"primary_tag,omitempty"`
+	// PrimaryTag and PrimaryEventType are list-only conveniences describing
+	// the game's most significant event. They are never scanned from the games
+	// table itself.
+	PrimaryTag       *string `json:"primary_tag,omitempty"`
+	PrimaryEventType *string `json:"primary_event_type,omitempty"`
+	PrimaryInsight   *string `json:"primary_insight,omitempty"`
 }
 
 type MoveEval struct {
@@ -93,23 +96,26 @@ type MoveEval struct {
 }
 
 type Moment struct {
-	Ply               int      `json:"ply"`
-	MoveNumber        int      `json:"move_number"`
-	Side              string   `json:"side"`
-	PlayedMoveUCI     string   `json:"-"`
-	PlayedMoveSAN     string   `json:"played_move_san"`
-	BestMoveUCI       *string  `json:"best_move_uci,omitempty"`
-	BestMoveSAN       *string  `json:"best_move_san,omitempty"`
-	CpLoss            int      `json:"cp_loss"`
-	MomentType        string   `json:"moment_type"` // tactical|strategic|opening|time_pressure
-	PrimaryTag        *string  `json:"primary_tag"`
-	ConceptTags       []string `json:"concept_tags"`
-	UnderTimePressure bool     `json:"under_time_pressure"`
-	ClockSeconds      *int     `json:"clock_seconds,omitempty"`
-	Phase             string   `json:"phase"`
-	Title             string   `json:"title"`
-	Explanation       string   `json:"explanation"`
-	Commentary        string   `json:"commentary,omitempty"`
+	Ply               int     `json:"ply"`
+	MoveNumber        int     `json:"move_number"`
+	Side              string  `json:"side"`
+	PlayedMoveUCI     string  `json:"-"`
+	PlayedMoveSAN     string  `json:"played_move_san"`
+	BestMoveUCI       *string `json:"best_move_uci,omitempty"`
+	BestMoveSAN       *string `json:"best_move_san,omitempty"`
+	CpLoss            int     `json:"cp_loss"`
+	MomentType        string  `json:"moment_type"` // tactical|strategic|opening|time_pressure
+	Tag               string  `json:"tag"`
+	EventType         string  `json:"event_type"`         // success|mistake|missed_opportunity
+	ResponsiblePlayer string  `json:"responsible_player"` // user|opponent
+	EvalImpact        int     `json:"eval_impact"`        // centipawn impact, always positive
+	Severity          string  `json:"severity"`           // success|inaccuracy|mistake|blunder
+	UnderTimePressure bool    `json:"under_time_pressure"`
+	ClockSeconds      *int    `json:"clock_seconds,omitempty"`
+	Phase             string  `json:"phase"`
+	Title             string  `json:"title"`
+	Explanation       string  `json:"explanation"`
+	Commentary        string  `json:"commentary,omitempty"`
 }
 
 type Narrative struct {

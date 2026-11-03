@@ -410,3 +410,38 @@ func TestPrimaryTagPriority(t *testing.T) {
 		t.Errorf("PrimaryTag(nil) = %v, want nil", got)
 	}
 }
+
+func TestClassifyEventCollapsesOverlappingDetectorsToOneTag(t *testing.T) {
+	tc := ctxAfter(t, "4k3/8/8/3q4/3P4/8/8/4K3 w - - 0 1", "e1f1")
+	tc.Phase = "middlegame"
+	tc.Clock = intPtr(30)
+	decision := ClassifyEvent(tc, 220)
+	if decision.Tag == "" || decision.EventType != EventMistake || decision.Severity == "" || decision.EvalImpact != 220 {
+		t.Fatalf("event decision = %#v; want one tagged user mistake", decision)
+	}
+	if decision.Tag != TagKingSafety {
+		t.Fatalf("overlapping detectors chose %q; want prioritized tag %q", decision.Tag, TagKingSafety)
+	}
+}
+
+func TestClassifyEventKeepsMissedMateAsMissedOpportunity(t *testing.T) {
+	tc := ctxAfter(t, "7k/8/8/8/8/8/8/K5Q1 w - - 0 1", "g1g2")
+	tc.MissedMate = true
+	decision := ClassifyEvent(tc, 500)
+	if decision.Tag != TagMissedMate || decision.EventType != EventMissedOpportunity {
+		t.Fatalf("missed-mate decision = %#v", decision)
+	}
+}
+
+func TestSuccessTagRecognizesSafeForkAsSingleSuccessConcept(t *testing.T) {
+	before := posFromFEN(t, "8/2q5/8/8/1k6/2N5/8/6K1 w - - 0 1")
+	move := moveFromUCI(t, before, "c3d5")
+	tc := &TagContext{Before: before, After: before.Update(move), PlayedMove: move, Mover: chess.White}
+	if got := SuccessTag(tc); got != TagFork {
+		t.Fatalf("SuccessTag() = %q, want exactly %q", got, TagFork)
+	}
+	decision := SuccessDecision(SuccessTag(tc), 180)
+	if decision.EventType != EventSuccess || decision.Tag != TagFork || decision.Severity != SeveritySuccess || decision.EvalImpact != 180 {
+		t.Fatalf("success event = %#v", decision)
+	}
+}

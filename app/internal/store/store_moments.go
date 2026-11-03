@@ -12,21 +12,25 @@ import (
 // MomentItem is one critical moment with the game context needed to list it
 // (weakness drill-down, "see those 152 moments").
 type MomentItem struct {
-	GameID        string     `json:"game_id"`
-	Opponent      *string    `json:"opponent"`
-	Result        *string    `json:"result"`
-	PlayerColor   *string    `json:"player_color"`
-	PlayedAt      *time.Time `json:"played_at"`
-	Ply           int        `json:"ply"`
-	MoveNumber    int        `json:"move_number"`
-	Side          string     `json:"side"`
-	PlayedMoveSAN string     `json:"played_move_san"`
-	BestMoveSAN   *string    `json:"best_move_san"`
-	CpLoss        int        `json:"cp_loss"`
-	Phase         string     `json:"phase"`
-	Title         string     `json:"title"`
-	Explanation   string     `json:"explanation"`
-	PrimaryTag    *string    `json:"primary_tag"`
+	GameID            string     `json:"game_id"`
+	Opponent          *string    `json:"opponent"`
+	Result            *string    `json:"result"`
+	PlayerColor       *string    `json:"player_color"`
+	PlayedAt          *time.Time `json:"played_at"`
+	Ply               int        `json:"ply"`
+	MoveNumber        int        `json:"move_number"`
+	Side              string     `json:"side"`
+	PlayedMoveSAN     string     `json:"played_move_san"`
+	BestMoveSAN       *string    `json:"best_move_san"`
+	CpLoss            int        `json:"cp_loss"`
+	Phase             string     `json:"phase"`
+	Title             string     `json:"title"`
+	Explanation       string     `json:"explanation"`
+	Tag               string     `json:"tag"`
+	EventType         string     `json:"event_type"`
+	ResponsiblePlayer string     `json:"responsible_player"`
+	Severity          string     `json:"severity"`
+	EvalImpact        int        `json:"eval_impact"`
 }
 
 // MomentPuzzle is a training puzzle built from one of the user's own moments:
@@ -49,13 +53,15 @@ type MomentPuzzle struct {
 
 const momentListCols = `cm.game_id, g.opponent_username, g.result, g.player_color, g.played_at,
 	cm.ply, cm.move_number, cm.side, cm.played_move_san, cm.best_move_san,
-	cm.cp_loss, cm.phase, cm.title, cm.explanation, cm.primary_tag`
+	cm.cp_loss, cm.phase, cm.title, cm.explanation,
+	cm.tag, cm.event_type, cm.responsible_player, cm.severity, cm.eval_impact`
 
 func scanMomentItem(row interface{ Scan(...any) error }) (*MomentItem, error) {
 	var m MomentItem
 	err := row.Scan(&m.GameID, &m.Opponent, &m.Result, &m.PlayerColor, &m.PlayedAt,
 		&m.Ply, &m.MoveNumber, &m.Side, &m.PlayedMoveSAN, &m.BestMoveSAN,
-		&m.CpLoss, &m.Phase, &m.Title, &m.Explanation, &m.PrimaryTag)
+		&m.CpLoss, &m.Phase, &m.Title, &m.Explanation,
+		&m.Tag, &m.EventType, &m.ResponsiblePlayer, &m.Severity, &m.EvalImpact)
 	if err != nil {
 		return nil, err
 	}
@@ -66,10 +72,10 @@ func scanMomentItem(row interface{ Scan(...any) error }) (*MomentItem, error) {
 // means "every tagged moment".
 func momentFilter(args *[]any, userID, tag string, windowDays int) string {
 	*args = append(*args, userID, windowDays)
-	where := `g.user_id = $1 AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`
+	where := `g.user_id = $1 AND cm.event_type <> 'success' AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`
 	if tag != "" {
 		*args = append(*args, tag)
-		where += fmt.Sprintf(" AND cm.concept_tags @> ARRAY[$%d]::text[]", len(*args))
+		where += fmt.Sprintf(" AND cm.tag = $%d", len(*args))
 	}
 	return where
 }
@@ -125,7 +131,7 @@ func (s *Store) WeaknessMomentsByPrimaryTags(ctx context.Context, userID string,
 	if offset < 0 {
 		offset = 0
 	}
-	where := `g.user_id = $1 AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2) AND cm.primary_tag = ANY($3::text[])`
+	where := `g.user_id = $1 AND cm.event_type <> 'success' AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2) AND cm.tag = ANY($3::text[])`
 	args := []any{userID, windowDays, tags}
 	var total int
 	if err := s.pool.QueryRow(ctx,
@@ -183,7 +189,7 @@ func (s *Store) MomentPuzzles(ctx context.Context, userID, tag string, windowDay
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 		SELECT cm.game_id, g.opponent_username, g.result, cm.ply, cm.move_number,
 		       me.fen_before, cm.best_move_uci, cm.played_move_san, cm.best_move_san,
-		       cm.cp_loss, cm.title, cm.explanation, cm.concept_tags
+		       cm.cp_loss, cm.title, cm.explanation, ARRAY[cm.tag] AS themes
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		JOIN move_evals me ON me.game_id = cm.game_id AND me.ply = cm.ply
@@ -254,15 +260,15 @@ func (s *Store) ConversionStats(ctx context.Context, userID string, windowDays i
 	err = s.pool.QueryRow(ctx, peaksCTE+`,
 		lost AS (SELECT id, opponent_username FROM peaks WHERE peak >= 250 AND result <> 'win'),
 		slip AS (
-			SELECT cm.primary_tag, COUNT(DISTINCT cm.game_id)::int AS games
+			SELECT cm.tag, COUNT(DISTINCT cm.game_id)::int AS games
 			FROM critical_moments cm
 			JOIN lost ON lost.id = cm.game_id
-			WHERE cm.primary_tag IS NOT NULL
-			GROUP BY cm.primary_tag
+			WHERE cm.event_type <> 'success'
+			GROUP BY cm.tag
 			ORDER BY games DESC
 			LIMIT 1
 		)
-		SELECT slip.primary_tag, slip.games,
+		SELECT slip.tag, slip.games,
 		       (SELECT id FROM lost ORDER BY id LIMIT 1),
 		       (SELECT opponent_username FROM lost ORDER BY id LIMIT 1)
 		FROM slip`, userID, windowDays).

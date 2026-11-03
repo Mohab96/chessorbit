@@ -1,7 +1,7 @@
 /** One of the user's critical moments, with game context and a deep link. */
 import { Link } from "react-router-dom";
 import type { MomentItem } from "../api/types";
-import { prettyTag } from "../lib/concepts";
+import { eventTypeLabel, prettyTag } from "../lib/concepts";
 import { formatDate, resultBadgeClass, resultLabel } from "../lib/format";
 
 export function MomentRow({ item }: { item: MomentItem }) {
@@ -9,6 +9,7 @@ export function MomentRow({ item }: { item: MomentItem }) {
     <li className="flex flex-col gap-1 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
         <span className="font-semibold text-slate-200">Move {item.move_number}</span>
+        <span className="pill border-slate-700 bg-slate-800 text-slate-300">{eventTypeLabel(item.event_type)}</span>
         <span aria-hidden>·</span>
         <span>
           as {item.side}
@@ -45,9 +46,7 @@ export function MomentRow({ item }: { item: MomentItem }) {
         >
           Open in game →
         </Link>
-        {item.primary_tag && (
-          <span className="text-slate-500">tagged {prettyTag(item.primary_tag)}</span>
-        )}
+        <span className="text-slate-500">{prettyTag(item.tag)} · {item.severity}</span>
       </div>
     </li>
   );

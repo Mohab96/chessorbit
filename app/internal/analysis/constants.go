@@ -11,6 +11,7 @@ var (
 	CriticalCPThreshold = 100 // cp loss (mover POV) to be a critical moment candidate
 	SuppressionWindow   = 3   // plies; keep only the biggest candidate in a window
 	MaxMomentsStored    = 8
+	MaxSuccessMomentsStored = 3
 	TimePressureSeconds = 180
 )
 

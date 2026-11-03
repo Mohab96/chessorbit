@@ -35,6 +35,8 @@ type conceptWindowDTO struct {
 
 type conceptSummaryDTO struct {
 	MomentCount   int               `json:"momentCount"`
+	MistakeCount  int               `json:"mistakeCount"`
+	MissedCount   int               `json:"missedCount"`
 	GamesAffected int               `json:"gamesAffected"`
 	EstEloCost    int               `json:"estEloCost"`
 	Solve         *weaknessSolveDTO `json:"solve"`
@@ -138,7 +140,8 @@ func (h *Handler) weaknessConceptDetail(w http.ResponseWriter, r *http.Request) 
 		Concept: conceptMetaDTO{Slug: concept.Slug, Label: concept.Label, Category: concept.Category, Description: concept.Description},
 		Window:  conceptWindowDTO{Key: windowKey, From: fromString, To: now.Format(time.RFC3339)},
 		Summary: conceptSummaryDTO{
-			MomentCount: stats.MomentCount, GamesAffected: stats.GamesAffected, EstEloCost: elo, Solve: solve,
+			MomentCount: stats.MomentCount, MistakeCount: stats.MistakeCount, MissedCount: stats.MissedCount,
+			GamesAffected: stats.GamesAffected, EstEloCost: elo, Solve: solve,
 			ByPhase: conceptPhaseDTO{Opening: stats.Opening, Middlegame: stats.Middlegame, Endgame: stats.Endgame},
 			ByColor: conceptColorDTO{White: stats.White, Black: stats.Black},
 		},
@@ -172,8 +175,8 @@ func parseConceptDetailFilters(windowKey, result, phase string) (string, string,
 func filterPrimaryConceptMoments(items []store.WeaknessProfileMoment, concept weaknessConcept) []store.WeaknessProfileMoment {
 	out := make([]store.WeaknessProfileMoment, 0, len(items))
 	for _, item := range items {
-		for _, primaryTag := range concept.Tags {
-			if item.PrimaryTag == primaryTag {
+		for _, tag := range concept.Tags {
+			if item.Tag == tag {
 				out = append(out, item)
 				break
 			}

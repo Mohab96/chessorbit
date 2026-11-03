@@ -1,0 +1,61 @@
+import type { PlayerColor } from "../api/types";
+import type { ExploreBestMove, ExploreLine } from "../lib/exploration";
+import { scoreLabel } from "../lib/chess";
+
+export function VariationPanel({
+  line,
+  evalWhite,
+  bestMove,
+  evalPending,
+  evalFailed,
+  userColor,
+  onPlayBest,
+  onBack,
+  className = "",
+  backLabel = "Back to game",
+}: {
+  line: ExploreLine;
+  evalWhite: number | null;
+  bestMove: ExploreBestMove | null;
+  evalPending: boolean;
+  evalFailed: boolean;
+  userColor: PlayerColor;
+  onPlayBest: (move: ExploreBestMove) => void;
+  onBack: () => void;
+  className?: string;
+  backLabel?: string;
+}) {
+  return (
+    <div className={`flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100 ${className}`}>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-semibold">Exploring a new line</span>
+        <span className="min-w-0 truncate font-mono text-violet-200/90">
+          {line.moves.map((move) => move.san).join(" ")}
+        </span>
+      </div>
+      <span className="text-xs font-medium tabular-nums text-slate-100">
+        Position after your move: {evalWhite == null ? (evalPending ? "evaluating…" : "—") : `${scoreLabel(evalWhite, userColor)} (your view)`}
+      </span>
+      {bestMove && (
+        <span className="flex items-center gap-2 text-xs text-emerald-200">
+          Best continuation: <span className="font-mono font-bold">{bestMove.san}</span>
+          <button
+            type="button"
+            className="min-h-8 rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 font-semibold text-emerald-100 hover:bg-emerald-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+            onClick={() => onPlayBest(bestMove)}
+          >
+            Play it
+          </button>
+        </span>
+      )}
+      {evalFailed && <span className="text-xs text-amber-300">Engine unavailable for this position.</span>}
+      <button
+        type="button"
+        className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"
+        onClick={onBack}
+      >
+        ← {backLabel}
+      </button>
+    </div>
+  );
+}

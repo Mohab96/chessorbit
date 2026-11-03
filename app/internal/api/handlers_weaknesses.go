@@ -38,6 +38,7 @@ var weaknessCatalog = []weaknessConcept{
 	{Slug: "rook_activation", Label: "Rook activation", Category: "positional", Description: analysis.TagDescription(analysis.TagRookActivation), Tags: []string{analysis.TagRookActivation}},
 	{Slug: "outpost", Label: "Outpost", Category: "positional", Description: analysis.TagDescription(analysis.TagOutpost), Tags: []string{analysis.TagOutpost}},
 	{Slug: "time_pressure", Label: "Time pressure", Category: "positional", Description: analysis.TagDescription(analysis.TagTimePressure), Tags: []string{analysis.TagTimePressure}},
+	{Slug: "calculation", Label: "Calculation", Category: "tactical", Description: analysis.TagDescription(analysis.TagCalculation), Tags: []string{analysis.TagCalculation}},
 	{Slug: "tempo_loss", Label: "Tempo loss", Category: "opening", Description: analysis.TagDescription(analysis.TagTempoLoss), Tags: []string{analysis.TagTempoLoss}},
 	{Slug: "development_lag", Label: "Development lag", Category: "opening", Description: analysis.TagDescription(analysis.TagDevelopmentLag), Tags: []string{analysis.TagDevelopmentLag}},
 }
@@ -52,6 +53,16 @@ type weaknessWindowDTO struct {
 type weaknessesResponseDTO struct {
 	Window     weaknessWindowDTO         `json:"window"`
 	Weaknesses []weaknessProfileEntryDTO `json:"weaknesses"`
+	Strengths  []strengthEntryDTO        `json:"strengths"`
+}
+
+type strengthEntryDTO struct {
+	Tag           string            `json:"tag"`
+	Label         string            `json:"label"`
+	Description   string            `json:"description"`
+	Count         int               `json:"count"`
+	GamesAffected int               `json:"gamesAffected"`
+	Trend         *weaknessTrendDTO `json:"trend"`
 }
 
 type weaknessTrendDTO struct {
@@ -76,23 +87,27 @@ type weaknessOpponentDTO struct {
 }
 
 type weaknessMomentDTO struct {
-	ID         string              `json:"id"`
-	GameID     string              `json:"gameId"`
-	Ply        int                 `json:"ply"`
-	MoveNumber int                 `json:"moveNumber"`
-	UserColor  string              `json:"userColor"`
-	Opponent   weaknessOpponentDTO `json:"opponent"`
-	Result     string              `json:"result"`
-	PlayedAt   time.Time           `json:"playedAt"`
-	Phase      string              `json:"phase"`
-	FENBefore  string              `json:"fenBefore"`
-	PlayedSAN  string              `json:"playedSan"`
-	PlayedUCI  string              `json:"playedUci"`
-	BestSAN    string              `json:"bestSan"`
-	BestUCI    string              `json:"bestUci"`
-	Swing      weaknessSwingDTO    `json:"swing"`
-	PrimaryTag string              `json:"primaryTag"`
-	Tags       []string            `json:"tags"`
+	ID                string              `json:"id"`
+	Headline          string              `json:"headline"`
+	GameID            string              `json:"gameId"`
+	Ply               int                 `json:"ply"`
+	MoveNumber        int                 `json:"moveNumber"`
+	UserColor         string              `json:"userColor"`
+	Opponent          weaknessOpponentDTO `json:"opponent"`
+	Result            string              `json:"result"`
+	PlayedAt          time.Time           `json:"playedAt"`
+	Phase             string              `json:"phase"`
+	FENBefore         string              `json:"fenBefore"`
+	PlayedSAN         string              `json:"playedSan"`
+	PlayedUCI         string              `json:"playedUci"`
+	BestSAN           string              `json:"bestSan"`
+	BestUCI           string              `json:"bestUci"`
+	Swing             weaknessSwingDTO    `json:"swing"`
+	Tag               string              `json:"tag"`
+	EventType         string              `json:"eventType"`
+	ResponsiblePlayer string              `json:"responsiblePlayer"`
+	Severity          string              `json:"severity"`
+	EvalImpact        int                 `json:"evalImpact"`
 }
 
 type weaknessProfileEntryDTO struct {
@@ -104,6 +119,8 @@ type weaknessProfileEntryDTO struct {
 	EstEloCost     int                `json:"estEloCost"`
 	ImpactRelative float64            `json:"impactRelative"`
 	MomentCount    int                `json:"momentCount"`
+	MistakeCount   int                `json:"mistakeCount"`
+	MissedCount    int                `json:"missedCount"`
 	GamesAffected  int                `json:"gamesAffected"`
 	Trend          *weaknessTrendDTO  `json:"trend"`
 	Solve          *weaknessSolveDTO  `json:"solve"`
@@ -169,14 +186,20 @@ func (h *Handler) weaknesses(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	strengthRows, err := h.Store.StrengthProfileAggregates(ctx, u.ID, from, previousFrom, to)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
 
 	items := buildWeaknesses(aggregates, worstRows, solveRows, games, days == 0, category)
+	strengths := buildStrengths(strengthRows, games, days == 0)
 	window := weaknessWindowDTO{Key: windowKey, To: to.Format(time.RFC3339), GamesAnalyzed: games.Current}
 	if from != nil {
 		f := from.Format(time.RFC3339)
 		window.From = &f
 	}
-	writeJSON(w, http.StatusOK, weaknessesResponseDTO{Window: window, Weaknesses: items})
+	writeJSON(w, http.StatusOK, weaknessesResponseDTO{Window: window, Weaknesses: items, Strengths: strengths})
 }
 
 func weaknessStoreSources(catalog []weaknessConcept) []store.WeaknessConceptSource {
@@ -236,7 +259,7 @@ func buildWeaknesses(aggregates []store.WeaknessProfileAggregate, worstRows []st
 	}
 	worstBySlug := make(map[string]store.WeaknessProfileMoment)
 	for _, moment := range worstRows {
-		slug := weaknessSlugForTag(moment.PrimaryTag)
+		slug := weaknessSlugForTag(moment.Tag)
 		current, ok := worstBySlug[slug]
 		if !ok || moment.CpLoss > current.CpLoss || (moment.CpLoss == current.CpLoss && moment.PlayedAt.After(current.PlayedAt)) {
 			worstBySlug[slug] = moment
@@ -259,6 +282,7 @@ func buildWeaknesses(aggregates []store.WeaknessProfileAggregate, worstRows []st
 		item := weaknessProfileEntryDTO{
 			Concept: concept.Slug, Label: concept.Label, Category: concept.Category,
 			Description: concept.Description, MomentCount: agg.MomentCount,
+			MistakeCount: agg.MistakeCount, MissedCount: agg.MissedCount,
 			GamesAffected: agg.GamesAffected, weightedLoss: agg.WeightedLoss,
 			Trend: weaknessTrend(agg.MomentCount, agg.PreviousMomentCount, games.Current, games.Previous, allTime),
 		}
@@ -295,6 +319,22 @@ func buildWeaknesses(aggregates []store.WeaknessProfileAggregate, worstRows []st
 	return items
 }
 
+func buildStrengths(rows []store.StrengthProfileAggregate, games store.WeaknessWindowGames, allTime bool) []strengthEntryDTO {
+	out := make([]strengthEntryDTO, 0, len(rows))
+	for _, row := range rows {
+		if row.Count == 0 || analysis.TagDescription(row.Tag) == "" {
+			continue
+		}
+		out = append(out, strengthEntryDTO{
+			Tag: row.Tag, Label: analysis.TagLabel(row.Tag),
+			Description: analysis.EventDescription(row.Tag, analysis.EventSuccess),
+			Count:       row.Count, GamesAffected: row.GamesAffected,
+			Trend: weaknessTrend(row.Count, row.PreviousCount, games.Current, games.Previous, allTime),
+		})
+	}
+	return out
+}
+
 func weaknessTrend(currentMoments, previousMoments, currentGames, previousGames int, allTime bool) *weaknessTrendDTO {
 	if allTime || currentGames < 5 || previousGames < 5 || previousMoments == 0 {
 		return nil
@@ -317,25 +357,17 @@ func weaknessTrend(currentMoments, previousMoments, currentGames, previousGames 
 
 func weaknessMoment(row store.WeaknessProfileMoment) *weaknessMomentDTO {
 	name := normalizeWeaknessOpponent(row.OpponentName)
-	primary := weaknessSlugForTag(row.PrimaryTag)
-	tags := make([]string, 0, len(row.Tags))
-	seen := make(map[string]bool)
-	for _, raw := range row.Tags {
-		slug := weaknessSlugForTag(raw)
-		if slug != "" && !seen[slug] {
-			seen[slug] = true
-			tags = append(tags, slug)
-		}
-	}
 	return &weaknessMomentDTO{
-		ID: row.ID, GameID: row.GameID, Ply: row.Ply, MoveNumber: row.MoveNumber,
+		ID: row.ID, Headline: analysis.EventHeadline(row.Tag, row.EventType),
+		GameID: row.GameID, Ply: row.Ply, MoveNumber: row.MoveNumber,
 		UserColor: row.UserColor,
 		Opponent:  weaknessOpponentDTO{Name: name, Rating: row.OpponentRating},
 		Result:    row.Result, PlayedAt: row.PlayedAt, Phase: row.Phase,
 		FENBefore: row.FENBefore, PlayedSAN: row.PlayedSAN, PlayedUCI: row.PlayedUCI,
 		BestSAN: row.BestSAN, BestUCI: row.BestUCI,
-		Swing:      weaknessSwing(row.EvalWhiteBefore, row.EvalWhiteAfter, row.UserColor, row.CpLoss),
-		PrimaryTag: primary, Tags: tags,
+		Swing: weaknessSwing(row.EvalWhiteBefore, row.EvalWhiteAfter, row.UserColor, row.CpLoss),
+		Tag:   row.Tag, EventType: row.EventType, ResponsiblePlayer: row.ResponsiblePlayer,
+		Severity: row.Severity, EvalImpact: row.EvalImpact,
 	}
 }
 

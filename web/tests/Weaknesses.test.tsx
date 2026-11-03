@@ -44,6 +44,14 @@ describe("WeaknessesPage", () => {
     expect(screen.getAllByText("WORST MOMENT").length).toBeGreaterThan(0);
   });
 
+  it("shows profile distributions and successful concepts separately from weaknesses", () => {
+    renderPage();
+    expect(screen.getByRole("img", { name: /Mistakes by category:/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Strengths by concept:/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Strengths" })).toBeTruthy();
+    expect(screen.getByText("6 successes")).toBeTruthy();
+  });
+
   it("renders loading and retryable error states", () => {
     state.result = { isLoading: true, isError: false, data: undefined, isFetching: true, refetch: vi.fn() };
     const { rerender } = renderPage();

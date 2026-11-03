@@ -82,6 +82,14 @@ export function prettyTag(tag: string): string {
   return spaced[0].toUpperCase() + spaced.slice(1);
 }
 
+export function eventTypeLabel(eventType: "success" | "mistake" | "missed_opportunity"): string {
+  switch (eventType) {
+    case "success": return "Tactical success";
+    case "missed_opportunity": return "Missed opportunity";
+    default: return "Mistake";
+  }
+}
+
 /** Full Tailwind class strings (kept literal for the Tailwind scanner). */
 const PILL_CLASS_BY_FAMILY: Record<ConceptFamily, string> = {
   tactical: "border-red-500/30 bg-red-500/10 text-red-300",

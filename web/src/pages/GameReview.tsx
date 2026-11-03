@@ -8,6 +8,7 @@ import { EvalBar } from "../components/EvalBar";
 import { EvalCurve } from "../components/EvalCurve";
 import { MomentCard } from "../components/MomentCard";
 import { MoveText } from "../components/MoveText";
+import { VariationPanel } from "../components/VariationPanel";
 import {
   Card,
   CardTitle,
@@ -227,6 +228,9 @@ export function GameReviewPage() {
       highlightSquares[played.to] = "rgba(239,68,68,0.45)";
     }
   }
+  if (exploredLast && explore.bestMove) {
+    arrows.push({ from: explore.bestMove.from, to: explore.bestMove.to, color: "#3fb950" });
+  }
 
   // The move-quality badge rides on the piece that just moved on the board:
   // ?? blunder, ? mistake, ?! inaccuracy, ★ best, ✓ good. It only appears once
@@ -423,27 +427,18 @@ export function GameReviewPage() {
                 </div>
               </div>
               {exploreLine ? (
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-100">
-                  <span className="font-semibold">Exploring a new line</span>
-                  <span className="min-w-0 truncate font-mono text-violet-200/90">
-                    {exploreLine.moves.map((m) => m.san).join(" ")}
-                  </span>
-                  {exploredLast && exploredLast.evalWhiteAfter == null && !explore.evalFailed && (
-                    <span className="text-xs text-violet-300/80">evaluating…</span>
-                  )}
-                  {explore.evalFailed && (
-                    <span className="text-xs text-amber-300">
-                      engine unavailable — this position stays unscored
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"
-                    onClick={stopExplore}
-                  >
-                    ← Back to game (Esc)
-                  </button>
-                </div>
+                <VariationPanel
+                  className="mt-2"
+                  line={exploreLine}
+                  evalWhite={explore.currentEvalWhite}
+                  bestMove={explore.bestMove}
+                  evalPending={explore.evalPending}
+                  evalFailed={explore.evalFailed}
+                  userColor={userColor ?? "white"}
+                  onPlayBest={(move) => handlePlay(move.from, move.to, move.promotion)}
+                  onBack={stopExplore}
+                  backLabel="Back to game (Esc)"
+                />
               ) : (
                 <>
                   {effectivePreview?.kind === "move" && (
