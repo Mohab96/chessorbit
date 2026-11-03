@@ -199,17 +199,20 @@ function BreakdownCard({ title, labels, values, colors }: { title: string; label
   return (
     <Card className="min-w-0 border-[#1a2333] bg-[#0b1220] p-4">
       <h2 className="text-sm font-medium text-[#8b949e]">{title}</h2>
-      <div className="mt-3 flex h-2.5 gap-[2px] overflow-hidden rounded-full" role="img" aria-label={`${title}: ${labels.map((label, i) => `${label} ${percents[i]}%`).join(", ")}`}>
-        {values.map((value, index) => value > 0 && (
-          <span key={labels[index]} style={{ flexGrow: value, flexBasis: 0, backgroundColor: colors[index] }} />
-        ))}
-      </div>
-      <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
+      <div className="mt-3 space-y-3" role="list" aria-label={`${title} breakdown`}>
         {labels.map((label, index) => (
-          <span key={label} className="inline-flex items-center gap-1.5 text-xs text-[#8b949e]">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colors[index] }} />
-            {label} {percents[index]}%
-          </span>
+          <div key={label} role="listitem" className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="inline-flex min-w-0 items-center gap-2 text-[#8b949e]">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors[index] }} />
+                <span className="truncate">{label}</span>
+              </span>
+              <span className="shrink-0 font-medium tabular-nums text-[#e6edf3]">{values[index]} <span className="text-[#6e7b8c]">· {percents[index]}%</span></span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#161f2e]" aria-hidden="true">
+              <div className="h-full rounded-full transition-[width]" style={{ width: `${percents[index]}%`, backgroundColor: colors[index] }} />
+            </div>
+          </div>
         ))}
       </div>
     </Card>
@@ -220,19 +223,19 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
   const resultPill = moment.result === "loss" ? <Pill tone="loss">Lost</Pill>
     : moment.result === "win" ? <Pill tone="win">Won</Pill>
       : <Pill tone="draw">Draw</Pill>;
-  const alt = `Position before move ${moment.moveNumber}: you played ${moment.playedSan}, best was ${moment.bestSan}`;
+  const alt = `Position before move ${moment.moveNumber}: ${moment.explanation}`;
   return (
-    <article className="grid h-full min-h-[680px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#2a3b52] sm:min-h-[430px] sm:grid-cols-[190px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-2.5 border-b border-[#162132] bg-[#080e1a] p-3.5 sm:border-b-0 sm:border-r">
-        <MomentBoard fen={moment.fenBefore} playedUci={moment.playedUci} bestUci={moment.bestUci} userColor={moment.userColor} size={190} alt={alt} responsive />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-base font-semibold text-[#e6edf3]">Move {moment.moveNumber}</span>
+    <article className="grid h-full min-w-0 grid-cols-[minmax(104px,34%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#2a3b52] sm:grid-cols-[150px_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-2 border-r border-[#162132] bg-[#080e1a] p-2.5 sm:gap-2.5 sm:p-3">
+        <MomentBoard fen={moment.fenBefore} playedUci={moment.playedUci} bestUci={moment.bestUci} userColor={moment.userColor} size={150} alt={alt} responsive />
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="text-sm font-semibold text-[#e6edf3]">Move {moment.moveNumber}</span>
           {resultPill}
         </div>
-        <p className="text-sm text-[#8b949e]">{capitalize(moment.userColor)} · {capitalize(moment.phase)}</p>
+        <p className="text-xs text-[#8b949e]">{capitalize(moment.userColor)} · {capitalize(moment.phase)}</p>
       </div>
 
-      <div className="flex min-w-0 flex-col p-4">
+      <div className="flex min-w-0 flex-col p-3 sm:p-4">
         <h2 className="line-clamp-2 text-lg font-semibold leading-snug text-[#e6edf3]">{moment.headline}</h2>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <p className="min-w-0 text-sm leading-relaxed text-[#8b949e]">
@@ -245,19 +248,14 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
           </span>
         </div>
 
-        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 rounded-lg border border-[#162132] bg-[#080e1a] px-3 py-2.5 text-sm">
-          <dt className="text-[#6e7b8c]">You played</dt>
-          <dd className="truncate text-right font-mono font-semibold text-[#f85149]">{moment.playedSan}</dd>
-          <dt className="text-[#6e7b8c]">Best was</dt>
-          <dd className="truncate text-right font-mono font-semibold text-[#3fb950]">{moment.bestSan}</dd>
-        </dl>
+        <p className="mt-3 rounded-lg border border-[#162132] bg-[#080e1a] px-3 py-2.5 text-sm leading-relaxed text-[#c0cad6]">{moment.explanation}</p>
 
         <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Moment event">
           <Pill tone="primary">{prettyTag(moment.tag || conceptLabel)}</Pill>
           <Pill tone={moment.eventType === "missed_opportunity" ? "draw" : "loss"}>{eventTypeLabel(moment.eventType)}</Pill>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#162132] pt-3">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#162132] pt-3">
           <Link className="weakness-secondary min-h-10 px-3.5" to={`/games/${encodeURIComponent(moment.gameId)}?ply=${moment.ply}`}>Open in game</Link>
           <Link className="inline-flex min-h-10 items-center text-sm font-medium text-[#58a6ff] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c896]" to={`/train?moment=${encodeURIComponent(moment.id)}`}>Practice this →</Link>
         </div>

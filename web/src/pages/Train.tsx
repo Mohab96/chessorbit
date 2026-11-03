@@ -11,7 +11,7 @@ import { errorMessage } from "../api/errors";
 import { PuzzleBoard, type PuzzleBoardState } from "../components/PuzzleBoard";
 import { Card, CardTitle, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { conceptOneLiner, prettyTag } from "../lib/concepts";
+import { prettyTag } from "../lib/concepts";
 
 export interface SessionResult {
   concept: string;
@@ -94,18 +94,6 @@ export function TrainPage() {
 
   const conceptChips = ["mixed", ...(progress.data ?? []).slice(0, 5).map((p) => p.concept)];
 
-  // Session panel: what to explain while the board is on screen.
-  const sessionConcept = concept === "mixed" ? null : (queue.data?.concept ?? concept);
-  const aboutKey =
-    sessionConcept ??
-    (puzzle
-      ? (puzzle.themes.find((t) => conceptOneLiner(t) !== null) ?? puzzle.themes[0] ?? null)
-      : null);
-  const aboutOneLiner = aboutKey ? conceptOneLiner(aboutKey) : null;
-  const aboutRecord = aboutKey
-    ? (progress.data ?? []).find((p) => p.concept === aboutKey)
-    : undefined;
-
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -121,53 +109,6 @@ export function TrainPage() {
           </Link>
         }
       />
-
-      {/* Quick concept switcher */}
-      <div className="flex flex-wrap gap-1.5">
-        {conceptChips.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => navigate(`/train?concept=${encodeURIComponent(c)}`)}
-            className={`min-h-9 rounded-full border px-3 text-sm font-medium ${
-              c === concept
-                ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
-                : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            {c === "mixed" ? "Mixed" : prettyTag(c)}
-          </button>
-        ))}
-      </div>
-
-      {/* Where the puzzles come from — only offered when the user has moments. */}
-      {momentsAvailable > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Puzzle source">
-          <span className="mr-1 text-sm text-slate-400">Puzzles:</span>
-          <button
-            type="button"
-            onClick={() => setSource("db")}
-            className={`min-h-9 rounded-full border px-3 text-sm font-medium ${
-              source === "db"
-                ? "border-sky-500/50 bg-sky-500/10 text-sky-300"
-                : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            Curated puzzles
-          </button>
-          <button
-            type="button"
-            onClick={() => setSource("moments")}
-            className={`min-h-9 rounded-full border px-3 text-sm font-medium ${
-              source === "moments"
-                ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
-                : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            Your moments ({momentsAvailable})
-          </button>
-        </div>
-      )}
 
       {total > 0 && (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800" aria-hidden>
@@ -280,26 +221,52 @@ export function TrainPage() {
               </p>
             </Card>
 
-            {aboutKey && (aboutOneLiner || aboutRecord) && (
-              <Card>
-                <CardTitle>About {prettyTag(aboutKey)}</CardTitle>
-                {aboutOneLiner && (
-                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{aboutOneLiner}</p>
-                )}
-                {aboutRecord && (
-                  <p className="mt-3 text-xs text-slate-500">
-                    Your record:{" "}
-                    <span className="font-semibold text-slate-300 tabular-nums">
-                      {aboutRecord.solve_rate}%
-                    </span>{" "}
-                    · {aboutRecord.solved} solved / {aboutRecord.attempts} tried
-                  </p>
-                )}
-              </Card>
-            )}
           </aside>
         </div>
       )}
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3" aria-label="Session options">
+        <div className="flex flex-wrap gap-1.5" aria-label="Training concept">
+          {conceptChips.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => navigate(`/train?concept=${encodeURIComponent(c)}`)}
+              className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
+                c === concept
+                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
+                  : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {c === "mixed" ? "Mixed" : prettyTag(c)}
+            </button>
+          ))}
+        </div>
+
+        {momentsAvailable > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Puzzle source">
+            <span className="mr-1 text-sm text-slate-400">Puzzles:</span>
+            <button
+              type="button"
+              onClick={() => setSource("db")}
+              className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
+                source === "db"
+                  ? "border-sky-500/50 bg-sky-500/10 text-sky-300"
+                  : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+              }`}
+            >Curated puzzles</button>
+            <button
+              type="button"
+              onClick={() => setSource("moments")}
+              className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
+                source === "moments"
+                  ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
+                  : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+              }`}
+            >Your moments ({momentsAvailable})</button>
+          </div>
+        )}
+      </section>
 
       {!puzzle && queue.isSuccess && total > 0 && (
         <EmptyState title="Queue empty" body="Try a different concept." />

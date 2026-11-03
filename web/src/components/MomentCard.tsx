@@ -32,18 +32,13 @@ export interface MomentCardProps {
 
 export function MomentCard({
   moment,
-  userColor,
   replay,
   moments,
-  onPreviewMoment,
   onPreviewMove,
   onSelectMove,
   onShowOnBoard,
   onTrainConcept,
 }: MomentCardProps) {
-  const isUser = !userColor || moment.side === userColor;
-  const actor = isUser ? "You played" : "Opponent played";
-
   return (
     <article className="relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 p-4 pb-16 pl-5">
       <span
@@ -87,41 +82,6 @@ export function MomentCard({
           onSelect={onSelectMove}
         />
       </p>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-400">
-        <span>{actor}</span>
-        {moment.played_move_san && (
-          <button
-            type="button"
-            className="move-ref"
-            title={`Show move ${moment.move_number} on the board`}
-            onMouseEnter={() => onPreviewMoment?.(moment)}
-            onMouseLeave={() => onPreviewMoment?.(null)}
-            onFocus={() => onPreviewMoment?.(moment)}
-            onBlur={() => onPreviewMoment?.(null)}
-            onClick={() => onShowOnBoard?.(moment)}
-          >
-            {moment.played_move_san}
-          </button>
-        )}
-        {moment.best_move_san && (
-          <>
-            <span className="text-slate-500">· best was</span>
-            <button
-              type="button"
-              className="move-ref move-ref-best"
-              title="Show the stronger move (green arrow) on the board"
-              onMouseEnter={() => onPreviewMoment?.(moment)}
-              onMouseLeave={() => onPreviewMoment?.(null)}
-              onFocus={() => onPreviewMoment?.(moment)}
-              onBlur={() => onPreviewMoment?.(null)}
-              onClick={() => onShowOnBoard?.(moment)}
-            >
-              {moment.best_move_san}
-            </button>
-          </>
-        )}
-      </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 pr-36">
         <ConceptPill tag={moment.tag} onClick={onTrainConcept} />

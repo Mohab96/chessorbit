@@ -742,6 +742,7 @@ export const mockWeaknessProfile: WeaknessProfile = {
             playedUci: "a2a3",
             bestSan: example.best_move_san ?? "Nc3",
             bestUci: "b1c3",
+            explanation: example.explanation,
             swing: { kind: "cp", pawns: -Math.round(example.cp_loss / 10) / 10 },
             tag: example.tag,
             eventType: example.event_type,

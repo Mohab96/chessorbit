@@ -382,6 +382,7 @@ export interface WeaknessProfileMoment {
   playedUci: string;
   bestSan: string;
   bestUci: string;
+  explanation: string;
   swing: { kind: "cp"; pawns: number } | { kind: "mate"; movesToMate: number };
   tag: string;
   eventType: MomentEventType;

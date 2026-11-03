@@ -26,19 +26,8 @@ export function MomentRow({ item }: { item: MomentItem }) {
         )}
       </div>
       <p className="text-sm leading-relaxed text-slate-300">
-        You played <span className="font-mono font-semibold text-red-300">{item.played_move_san}</span>
-        {item.best_move_san && (
-          <>
-            {" "}
-            — <span className="font-mono font-semibold text-emerald-300">{item.best_move_san}</span> was
-            the move
-          </>
-        )}{" "}
-        <span className="text-slate-500 italic">· cost {(item.cp_loss / 100).toFixed(1)} pawns</span>
+        {item.explanation || `You played ${item.played_move_san}; this move cost ${(item.cp_loss / 100).toFixed(1)} pawns.`}
       </p>
-      {item.explanation && (
-        <p className="line-clamp-2 text-sm leading-relaxed text-slate-400">{item.explanation}</p>
-      )}
       <div className="mt-0.5 flex flex-wrap items-center gap-3 text-sm">
         <Link
           className="font-medium text-sky-300 hover:text-sky-200"

@@ -451,17 +451,12 @@ export function GameReviewPage() {
                   )}
                   {effectivePreview?.kind === "moment" && (
                     <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-                      Critical moment, move {effectivePreview.moment.move_number}: you played{" "}
-                      <span className="font-mono font-semibold">{effectivePreview.moment.played_move_san}</span> — best was{" "}
-                      <span className="font-mono font-semibold">{effectivePreview.moment.best_move_san}</span> (green arrow).
+                      Critical moment, move {effectivePreview.moment.move_number}: {effectivePreview.moment.explanation} The green arrow marks the best move.
                     </div>
                   )}
                   {!effectivePreview && activeMoment && (
                     <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
-                      Move {activeMoment.move_number}: you played{" "}
-                      <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
-                      was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
-                      (green arrow).
+                      Move {activeMoment.move_number}: {activeMoment.explanation} The green arrow marks the best move.
                     </div>
                   )}
                 </>

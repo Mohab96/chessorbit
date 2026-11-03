@@ -1,5 +1,6 @@
 /** App shell: sticky top bar (desktop nav) + thumb-reachable bottom tabs (mobile). */
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLayoutEffect } from "react";
 import { BRAND_NAME, BRAND_TAGLINE, NAV_ITEMS } from "../brand";
 import { useMe, useLogout, useAuthConfig, useResendVerification } from "../api/hooks";
 import { isMockMode } from "../api/dataSource";
@@ -34,6 +35,10 @@ export function Layout() {
   const location = useLocation();
   const { push } = useToast();
 
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [location.pathname]);
+
   const handleLogout = () => {
     logout.mutate(undefined, {
       onSuccess: () => navigate("/login", { replace: true }),
@@ -66,6 +71,9 @@ export function Layout() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <Link className="btn btn-secondary min-h-9 px-2.5 py-1.5 text-xs" to="/feedback">
+              Feedback
+            </Link>
             <ThemeToggle />
             {me.data?.is_admin && <NavLink className="btn btn-ghost min-h-9 px-2.5 py-1.5 text-xs" to="/admin">Admin</NavLink>}
             <span className="hidden max-w-48 truncate text-xs text-slate-500 md:block">

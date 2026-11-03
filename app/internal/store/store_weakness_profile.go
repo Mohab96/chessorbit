@@ -48,6 +48,7 @@ type WeaknessProfileMoment struct {
 	PlayedUCI         string
 	BestSAN           string
 	BestUCI           string
+	Explanation       string
 	CpLoss            int
 	EvalWhiteBefore   int
 	EvalWhiteAfter    int
@@ -175,7 +176,8 @@ func (s *Store) WeaknessProfileMoments(ctx context.Context, userID string, from 
 		       g.player_color, g.opponent_username, g.opponent_rating,
 		       COALESCE(g.result, 'draw'), g.played_at, cm.phase, me.fen_before,
 		       cm.played_move_san, cm.played_move_uci, cm.best_move_san,
-		       cm.best_move_uci, cm.cp_loss, me.eval_white_before, me.eval_white_after
+		       cm.best_move_uci, COALESCE(cm.explanation, ''), cm.cp_loss,
+		       me.eval_white_before, me.eval_white_after
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		JOIN move_evals me ON me.game_id = cm.game_id AND me.ply = cm.ply
@@ -195,7 +197,7 @@ func (s *Store) WeaknessProfileMoments(ctx context.Context, userID string, from 
 			&m.ID, &m.GameID, &m.Ply, &m.MoveNumber,
 			&m.UserColor, &m.OpponentName, &m.OpponentRating, &m.Result,
 			&m.PlayedAt, &m.Phase, &m.FENBefore, &m.PlayedSAN, &m.PlayedUCI,
-			&m.BestSAN, &m.BestUCI, &m.CpLoss, &m.EvalWhiteBefore,
+			&m.BestSAN, &m.BestUCI, &m.Explanation, &m.CpLoss, &m.EvalWhiteBefore,
 			&m.EvalWhiteAfter); err != nil {
 			return nil, err
 		}

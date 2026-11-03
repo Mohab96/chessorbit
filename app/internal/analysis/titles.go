@@ -233,33 +233,40 @@ func MomentTitle(momentType, tag, eventType, playedSAN, bestSAN string, moveNumb
 // whether the move allowed a concept, missed one, or executed one.
 func MomentExplanation(playedSAN, bestSAN, tag, eventType string, cpLoss int) string {
 	var b string
-	if playedSAN != "" {
-		b = fmt.Sprintf("You played %s.", playedSAN)
-	}
 	switch eventType {
 	case EventSuccess:
-		b += fmt.Sprintf(" %s — a tactical success, not a mistake.", EventHeadline(tag, eventType))
+		if playedSAN != "" {
+			b = fmt.Sprintf("You played %s. ", playedSAN)
+		}
+		b += fmt.Sprintf("%s — a tactical success, not a mistake.", EventHeadline(tag, eventType))
 		return b
 	case EventMissedOpportunity:
-		if bestSAN != "" {
-			b += fmt.Sprintf(" You had a chance to play %s: %s.", bestSAN, TagDefinition(tag))
+		if playedSAN != "" && bestSAN != "" {
+			b = fmt.Sprintf("You played %s instead of %s, missing the chance because %s.", playedSAN, bestSAN, TagDefinition(tag))
+		} else if bestSAN != "" {
+			b = fmt.Sprintf("You missed the chance to play %s because %s.", bestSAN, TagDefinition(tag))
 		} else {
-			b += " You had a better tactical opportunity here."
+			b = "You missed a better opportunity in this position."
 		}
 	case EventMistake:
-		if bestSAN != "" {
-			b += fmt.Sprintf(" That allowed this concept to work against you; %s was the safer move.", bestSAN)
+		if playedSAN != "" && bestSAN != "" {
+			b = fmt.Sprintf("You played %s instead of %s because %s.", playedSAN, bestSAN, TagDefinition(tag))
+		} else if playedSAN != "" {
+			b = fmt.Sprintf("You played %s, and %s.", playedSAN, EventDescription(tag, eventType))
 		} else {
-			b += " That allowed this concept to work against you."
+			b = EventDescription(tag, eventType)
 		}
 	default:
+		if playedSAN != "" {
+			b = fmt.Sprintf("You played %s.", playedSAN)
+		}
 		if bestSAN != "" {
-			b += fmt.Sprintf(" %s was stronger.", bestSAN)
+			b += fmt.Sprintf(" %s was stronger because %s.", bestSAN, TagDefinition(tag))
 		}
 	}
 	cost := cpLoss
-	if cost > 999 {
-		cost = 999
+	if cost > 990 {
+		cost = 990
 	}
 	if cost > 0 {
 		b += fmt.Sprintf(" Estimated cost: %.1f pawns.", float64(cost)/100)

@@ -491,11 +491,7 @@ func BuildSummary(g *model.Game, evals []model.MoveEval, moments []model.Moment)
 			if m.Side != player {
 				who = "opponent"
 			}
-			best := deref(m.BestMoveSAN, "")
-			fmt.Fprintf(&b, "- Move %d (%s): played %s.", m.MoveNumber, who, m.PlayedMoveSAN)
-			if best != "" && best != m.PlayedMoveSAN {
-				fmt.Fprintf(&b, " Best was %s.", best)
-			}
+			fmt.Fprintf(&b, "- Move %d (%s): %s", m.MoveNumber, who, m.Explanation)
 			if m.Tag != "" {
 				fmt.Fprintf(&b, " Event: %s (%s).", analysis.EventHeadline(m.Tag, m.EventType), m.EventType)
 				fmt.Fprintf(&b, " Concept: %s.", m.Tag)

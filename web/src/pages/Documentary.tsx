@@ -484,34 +484,22 @@ export function DocumentaryPage() {
 
         <div className="mt-3 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-100">
           <p className="text-xs font-semibold tracking-wide text-red-300 uppercase">
-            What happened
+            What happened and why
           </p>
           <p className="mt-1">
-            You played <span className="font-mono font-semibold">{m.played_move_san ?? "—"}</span>{" "}
-            — {m.title}
-          </p>
-          {m.under_time_pressure && m.clock_seconds != null && (
-            <p className="mt-1 text-xs text-red-200/80">
-              ⏱ {formatClock(m.clock_seconds)} left on the clock
-            </p>
-          )}
-        </div>
-
-        <div className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm text-emerald-100">
-          <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">
-            What to play instead
-          </p>
-          <p className="mt-1">
-            <span className="font-mono font-semibold">{m.best_move_san ?? "—"}</span> — see the
-            green arrow on the board.{" "}
             <MoveProse
-              text={m.explanation.replace(/^You played [^\s]+\s*\.\s*/, "")}
+              text={m.explanation}
               replay={replay}
               moments={moments}
               onPreview={setPreview}
               onSelect={jumpToMoveRef}
             />
           </p>
+          {m.under_time_pressure && m.clock_seconds != null && (
+            <p className="mt-1 text-xs text-red-200/80">
+              ⏱ {formatClock(m.clock_seconds)} left on the clock
+            </p>
+          )}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -612,11 +600,7 @@ export function DocumentaryPage() {
               className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
               style={{ maxWidth: boardMax + 44 }}
             >
-              Critical moment, move {preview.moment.move_number}: you played{" "}
-              <span className="font-mono font-semibold">{preview.moment.played_move_san}</span> —
-              best was{" "}
-              <span className="font-mono font-semibold">{preview.moment.best_move_san}</span>{" "}
-              (green arrow).
+              Critical moment, move {preview.moment.move_number}: {preview.moment.explanation} The green arrow marks the best move.
             </div>
           ) : preview ? (
             <div

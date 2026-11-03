@@ -102,6 +102,7 @@ type weaknessMomentDTO struct {
 	PlayedUCI         string              `json:"playedUci"`
 	BestSAN           string              `json:"bestSan"`
 	BestUCI           string              `json:"bestUci"`
+	Explanation       string              `json:"explanation"`
 	Swing             weaknessSwingDTO    `json:"swing"`
 	Tag               string              `json:"tag"`
 	EventType         string              `json:"eventType"`
@@ -364,7 +365,7 @@ func weaknessMoment(row store.WeaknessProfileMoment) *weaknessMomentDTO {
 		Opponent:  weaknessOpponentDTO{Name: name, Rating: row.OpponentRating},
 		Result:    row.Result, PlayedAt: row.PlayedAt, Phase: row.Phase,
 		FENBefore: row.FENBefore, PlayedSAN: row.PlayedSAN, PlayedUCI: row.PlayedUCI,
-		BestSAN: row.BestSAN, BestUCI: row.BestUCI,
+		BestSAN: row.BestSAN, BestUCI: row.BestUCI, Explanation: row.Explanation,
 		Swing: weaknessSwing(row.EvalWhiteBefore, row.EvalWhiteAfter, row.UserColor, row.CpLoss),
 		Tag:   row.Tag, EventType: row.EventType, ResponsiblePlayer: row.ResponsiblePlayer,
 		Severity: row.Severity, EvalImpact: row.EvalImpact,
