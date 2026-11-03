@@ -95,7 +95,7 @@ export function TrainPage() {
   const conceptChips = ["mixed", ...(progress.data ?? []).slice(0, 5).map((p) => p.concept)];
 
   return (
-    <div className="flex min-h-[calc(100dvh-9rem)] flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${queue.isSuccess && total === 0 ? "min-h-[calc(100dvh-14rem)] sm:min-h-[calc(100dvh-11rem)]" : ""}`}>
       <PageHeader
         title={`Train: ${concept === "mixed" ? "Mixed weaknesses" : prettyTag(concept)}`}
         subtitle={

@@ -154,7 +154,7 @@ func (s *Store) ListFeedback(ctx context.Context, status string, limit int) ([]m
 		limit = 100
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, user_id, email, message, page, status, created_at, updated_at
+		SELECT id::text, user_id::text, email, message, page, status, created_at, updated_at
 		FROM feedback WHERE ($1 = '' OR status = $1)
 		ORDER BY created_at DESC LIMIT $2`, status, limit)
 	if err != nil {

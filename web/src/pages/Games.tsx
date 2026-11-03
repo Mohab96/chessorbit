@@ -128,7 +128,8 @@ export function GamesPage() {
                 onClick={() => { setColor((current) => current === value ? "" : value); setPage(1); }}
                 className={`btn min-h-11 flex-1 capitalize ${color === value ? "border-emerald-400/60 bg-emerald-400/10 text-emerald-200" : "btn-secondary"}`}
               >
-                {value}
+                <span aria-hidden="true" className="mr-2 text-lg leading-none">{value === "white" ? "♔" : "♚"}</span>
+                <span className="capitalize">{value}</span>
               </button>
             ))}
           </div>

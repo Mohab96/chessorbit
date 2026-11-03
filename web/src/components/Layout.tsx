@@ -9,20 +9,28 @@ import { useToast } from "./Toast";
 import { ThemeToggle } from "./ThemeToggle";
 
 function NavItem({ to, label, compact = false }: { to: string; label: string; compact?: boolean }) {
+  const mobileIcon: Record<string, string> = {
+    "/dashboard": "⌂",
+    "/games": "▤",
+    "/weaknesses": "◈",
+    "/train": "♞",
+    "/settings": "⚙",
+  };
   return (
     <NavLink
       to={to}
       className={({ isActive }) =>
         [
           "inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors",
-          compact ? "min-h-11 min-w-0 flex-1 flex-col gap-0.5 whitespace-nowrap px-1 py-1 text-[11px]" : "min-h-10 px-3.5",
+          compact ? "min-h-12 w-full min-w-0 flex-1 flex-col gap-0.5 overflow-hidden px-0.5 py-1 text-[10px] leading-tight" : "min-h-10 px-3.5",
           isActive
             ? "bg-slate-800 text-emerald-300"
             : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100",
         ].join(" ")
       }
     >
-      {label}
+      {compact && <span aria-hidden="true" className="text-base leading-none">{mobileIcon[to]}</span>}
+      <span className={compact ? "max-w-full truncate" : undefined}>{compact && to === "/weaknesses" ? "Weakness" : label}</span>
     </NavLink>
   );
 }
