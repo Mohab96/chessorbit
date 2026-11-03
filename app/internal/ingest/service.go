@@ -18,9 +18,10 @@ type Service struct {
 }
 
 type Result struct {
-	Fetched  int `json:"fetched"`
-	Inserted int `json:"inserted"`
-	Skipped  int `json:"skipped"`
+	Fetched        int `json:"fetched"`
+	Inserted       int `json:"inserted"`
+	Skipped        int `json:"skipped"`
+	analysisQueued int
 }
 
 // IngestLichess imports new games (or older games when older=true).
@@ -51,12 +52,23 @@ func (s *Service) ingestLichess(ctx context.Context, userID string, older bool, 
 		sinceMs = u.LastLichessSync.Add(-10 * time.Minute).UnixMilli()
 	}
 
-	raw, err := s.Lichess.FetchGamesLimit(ctx, username, sinceMs, untilMs, limit)
+	var raw []RawGame
+	initialSync := !older && u.LastLichessSync == nil
+	if initialSync {
+		raw, err = s.Lichess.FetchAllGames(ctx, username, 0)
+	} else {
+		raw, err = s.Lichess.FetchGamesLimit(ctx, username, sinceMs, untilMs, limit)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetch lichess: %w", err)
 	}
-	raw = limitRawGames(raw, limit)
-	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
+	analysisLimit := 0
+	if initialSync {
+		analysisLimit = 50
+	} else {
+		raw = limitRawGames(raw, limit)
+	}
+	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses, analysisLimit)
 	if err != nil {
 		return res, err
 	}
@@ -80,12 +92,23 @@ func (s *Service) IngestChessCom(ctx context.Context, userID string) (*Result, e
 		sinceMs = u.LastChessComSync.Add(-10 * time.Minute).UnixMilli()
 	}
 
-	raw, err := s.ChessCom.FetchGames(ctx, username, sinceMs)
+	initialSync := u.LastChessComSync == nil
+	var raw []RawGame
+	if initialSync {
+		raw, err = s.ChessCom.FetchAllGames(ctx, username, 0)
+	} else {
+		raw, err = s.ChessCom.FetchGames(ctx, username, sinceMs)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetch chess.com: %w", err)
 	}
-	raw = limitRawGames(raw, 50)
-	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
+	analysisLimit := 0
+	if initialSync {
+		analysisLimit = 50
+	} else {
+		raw = limitRawGames(raw, 50)
+	}
+	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses, analysisLimit)
 	if err != nil {
 		return res, err
 	}
@@ -110,7 +133,7 @@ func (s *Service) IngestChessComOlder(ctx context.Context, userID string, limit 
 		return nil, fmt.Errorf("fetch older chess.com games: %w", err)
 	}
 	raw = limitRawGames(raw, limit)
-	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses)
+	res, err := s.ingestRaw(ctx, userID, raw, s.usernames(u), u.TimeClasses, 0)
 	if err != nil {
 		return res, err
 	}
@@ -138,7 +161,7 @@ func (s *Service) usernames(u *model.User) []string {
 
 // ingestRaw normalizes, dedupes and inserts games; new games get an analyze job.
 // Games whose time class is not in allowedTimeClasses are stored as skipped.
-func (s *Service) ingestRaw(ctx context.Context, userID string, raw []RawGame, usernames, allowedTimeClasses []string) (*Result, error) {
+func (s *Service) ingestRaw(ctx context.Context, userID string, raw []RawGame, usernames, allowedTimeClasses []string, analysisLimit int) (*Result, error) {
 	res := &Result{Fetched: len(raw)}
 	allowed := map[string]bool{}
 	for _, tc := range allowedTimeClasses {
@@ -172,9 +195,17 @@ func (s *Service) ingestRaw(ctx context.Context, userID string, raw []RawGame, u
 			}
 			continue
 		}
+		if analysisLimit > 0 && res.analysisQueued >= analysisLimit {
+			msg := "imported from account history; analysis limited to the latest 50 games"
+			if err := s.Store.SetGameStatus(ctx, id, "skipped", &msg); err != nil {
+				return res, err
+			}
+			continue
+		}
 		if err := s.Store.EnqueueJob(ctx, "analyze_game", map[string]string{"game_id": id}, time.Now()); err != nil {
 			return res, err
 		}
+		res.analysisQueued++
 	}
 	return res, nil
 }

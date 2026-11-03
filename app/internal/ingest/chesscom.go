@@ -75,6 +75,11 @@ func (c *ChessComClient) FetchGames(ctx context.Context, username string, sinceM
 	return c.fetchGames(ctx, username, sinceMs, 0, 50)
 }
 
+// FetchAllGames reads every public monthly archive, newest first.
+func (c *ChessComClient) FetchAllGames(ctx context.Context, username string, sinceMs int64) ([]RawGame, error) {
+	return c.fetchGames(ctx, username, sinceMs, 0, 0)
+}
+
 func (c *ChessComClient) FetchGamesOlder(ctx context.Context, username string, beforeMs int64, limit int) ([]RawGame, error) {
 	if limit < 1 || limit > 200 {
 		limit = 200
@@ -98,7 +103,7 @@ func (c *ChessComClient) fetchGames(ctx context.Context, username string, sinceM
 		before = time.UnixMilli(beforeMs)
 	}
 	var out []RawGame
-	for i := len(arch.Archives) - 1; i >= 0 && len(out) < maxGames; i-- {
+	for i := len(arch.Archives) - 1; i >= 0 && (maxGames <= 0 || len(out) < maxGames); i-- {
 		archiveURL := arch.Archives[i]
 		if !since.IsZero() {
 			if m := archiveRe.FindStringSubmatch(archiveURL); len(m) == 3 {
@@ -143,7 +148,7 @@ func (c *ChessComClient) fetchGames(ctx context.Context, username string, sinceM
 	sort.SliceStable(out, func(i, j int) bool {
 		return out[i].EndTime.After(out[j].EndTime)
 	})
-	if len(out) > maxGames {
+	if maxGames > 0 && len(out) > maxGames {
 		out = out[:maxGames]
 	}
 	return out, nil

@@ -223,19 +223,19 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
   const resultPill = moment.result === "loss" ? <Pill tone="loss">Lost</Pill>
     : moment.result === "win" ? <Pill tone="win">Won</Pill>
       : <Pill tone="draw">Draw</Pill>;
-  const alt = `Position before move ${moment.moveNumber}: ${moment.explanation}`;
+  const alt = `Position before move ${moment.moveNumber}, tagged as ${conceptLabel}`;
   return (
-    <article className="grid h-full min-w-0 grid-cols-[minmax(104px,34%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#2a3b52] sm:grid-cols-[150px_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-2 border-r border-[#162132] bg-[#080e1a] p-2.5 sm:gap-2.5 sm:p-3">
+    <article className="grid h-full min-h-[236px] min-w-0 grid-cols-[minmax(104px,34%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#1a2333] bg-[#0b1220] transition-colors hover:border-[#2a3b52] max-[640px]:min-h-[330px] max-[640px]:grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-2 border-r border-[#162132] bg-[#080e1a] p-2.5 max-[640px]:flex-row max-[640px]:items-center max-[640px]:border-r-0 max-[640px]:border-b sm:gap-2.5 sm:p-3">
         <MomentBoard fen={moment.fenBefore} playedUci={moment.playedUci} bestUci={moment.bestUci} userColor={moment.userColor} size={150} alt={alt} responsive />
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex min-w-0 flex-col items-start justify-center gap-1.5 max-[640px]:flex-1">
           <span className="text-sm font-semibold text-[#e6edf3]">Move {moment.moveNumber}</span>
           {resultPill}
         </div>
         <p className="text-xs text-[#8b949e]">{capitalize(moment.userColor)} · {capitalize(moment.phase)}</p>
       </div>
 
-      <div className="flex min-w-0 flex-col p-3 sm:p-4">
+      <div className="flex min-w-0 flex-col justify-between gap-2 p-3 sm:p-4">
         <h2 className="line-clamp-2 text-lg font-semibold leading-snug text-[#e6edf3]">{moment.headline}</h2>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <p className="min-w-0 text-sm leading-relaxed text-[#8b949e]">
@@ -247,8 +247,6 @@ function ConceptMomentCard({ moment, conceptLabel }: { moment: WeaknessProfileMo
             {formatSwing(moment.swing, "Mate in")}
           </span>
         </div>
-
-        <p className="mt-3 rounded-lg border border-[#162132] bg-[#080e1a] px-3 py-2.5 text-sm leading-relaxed text-[#c0cad6]">{moment.explanation}</p>
 
         <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Moment event">
           <Pill tone="primary">{prettyTag(moment.tag || conceptLabel)}</Pill>

@@ -35,6 +35,10 @@ func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
 	lichess, chesscom := u.LichessUsername, u.ChessComUsername
 	if req.LichessUsername != nil {
 		v := strings.TrimSpace(*req.LichessUsername)
+		if u.LichessUsername != nil && *u.LichessUsername != "" && v != "" && v != *u.LichessUsername {
+			writeErr(w, http.StatusConflict, "disconnect the current Lichess account before connecting another")
+			return
+		}
 		switch {
 		case v == "":
 			lichess = nil
@@ -47,6 +51,10 @@ func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ChessComUsername != nil {
 		v := strings.TrimSpace(*req.ChessComUsername)
+		if u.ChessComUsername != nil && *u.ChessComUsername != "" && v != "" && v != *u.ChessComUsername {
+			writeErr(w, http.StatusConflict, "disconnect the current Chess.com account before connecting another")
+			return
+		}
 		switch {
 		case v == "":
 			chesscom = nil
@@ -56,6 +64,21 @@ func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
 		default:
 			chesscom = &v
 		}
+	}
+
+	if req.LichessUsername != nil && strings.TrimSpace(*req.LichessUsername) == "" && u.LichessUsername != nil {
+		if err := h.Store.DisconnectPlatform(r.Context(), u.ID, "lichess"); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not disconnect Lichess")
+			return
+		}
+		lichess = nil
+	}
+	if req.ChessComUsername != nil && strings.TrimSpace(*req.ChessComUsername) == "" && u.ChessComUsername != nil {
+		if err := h.Store.DisconnectPlatform(r.Context(), u.ID, "chess_com"); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not disconnect Chess.com")
+			return
+		}
+		chesscom = nil
 	}
 
 	tcs := u.TimeClasses

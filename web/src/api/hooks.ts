@@ -44,6 +44,9 @@ export interface GamesParams {
   sort?: "date_desc" | "date_asc" | "accuracy_desc" | "accuracy_asc";
   result?: string;
   status?: string;
+  opponent?: string;
+  color?: "white" | "black";
+  opening?: string;
 }
 
 function gamesQueryString(params: GamesParams): string {
@@ -53,6 +56,9 @@ function gamesQueryString(params: GamesParams): string {
   qs.set("sort", params.sort ?? "date_desc");
   if (params.result) qs.set("result", params.result);
   if (params.status) qs.set("status", params.status);
+  if (params.opponent) qs.set("opponent", params.opponent);
+  if (params.color) qs.set("color", params.color);
+  if (params.opening) qs.set("opening", params.opening);
   return qs.toString();
 }
 
@@ -90,7 +96,7 @@ export function useLogin() {
 export function useRegister() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (creds: { email: string; password: string }) =>
+    mutationFn: (creds: { email: string; password: string; lichess_username?: string; chess_com_username?: string }) =>
       api.post<{ user: User }>("/api/auth/register", creds),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
   });
@@ -150,7 +156,12 @@ export function useUpdateMe() {
       chess_com_username?: string | null;
       time_classes?: string[];
     }) => api.patch<User>("/api/user/me", patch),
-    onSuccess: (user) => qc.setQueryData(qk.me, user),
+    onSuccess: (user) => {
+      qc.setQueryData(qk.me, user);
+      qc.invalidateQueries({ queryKey: ["games"] });
+      qc.invalidateQueries({ queryKey: qk.dashboard });
+      qc.invalidateQueries({ queryKey: ["weaknesses"] });
+    },
   });
 }
 
@@ -370,6 +381,13 @@ export function useRecordAttempt() {
     mutationFn: (input: { puzzle_id: string; concept: string; solved: boolean }) =>
       api.post<void>("/api/train/attempt", input),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.trainProgress }),
+  });
+}
+
+export function useExplainPuzzle() {
+  return useMutation({
+    mutationFn: (puzzle_id: string) =>
+      api.post<{ explanation: string }>("/api/train/explain", { puzzle_id }),
   });
 }
 

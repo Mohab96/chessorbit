@@ -95,7 +95,7 @@ export function TrainPage() {
   const conceptChips = ["mixed", ...(progress.data ?? []).slice(0, 5).map((p) => p.concept)];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-h-[calc(100dvh-9rem)] flex-col gap-4">
       <PageHeader
         title={`Train: ${concept === "mixed" ? "Mixed weaknesses" : prettyTag(concept)}`}
         subtitle={
@@ -129,24 +129,20 @@ export function TrainPage() {
       )}
 
       {queue.isSuccess && total === 0 && (
-        <Card className="border-amber-500/30 bg-amber-500/10">
-          <CardTitle className="text-amber-200">
-            {source === "moments" ? "No moments for this concept yet" : "Puzzle database not installed"}
-          </CardTitle>
-          <p className="mt-2 text-sm text-amber-100">
-            {source === "moments" ? (
-              <>Analyze a few more games — your misplayed positions will show up here automatically.</>
-            ) : (
-              <>
-                No puzzles matched this concept. In development, run{" "}
-                <code className="rounded bg-slate-900 px-1 py-0.5 text-xs">
-                  scripts/import_puzzles.sh
-                </code>{" "}
-                to install the puzzle library; in production, contact support.
-              </>
-            )}
-          </p>
-        </Card>
+        <div className="flex flex-1 items-center justify-center py-5">
+          <Card className="w-full max-w-xl border-amber-500/30 bg-amber-500/10 p-6">
+            <CardTitle className="text-amber-200">
+              {source === "moments" ? "No moments for this concept yet" : "Puzzle database not installed"}
+            </CardTitle>
+            <p className="mt-2 text-sm leading-relaxed text-amber-100">
+              {source === "moments" ? (
+                <>Analyze a few more games — your misplayed positions will show up here automatically.</>
+              ) : (
+                <>No puzzles matched this concept. Try another training concept or contact support.</>
+              )}
+            </p>
+          </Card>
+        </div>
       )}
 
       {puzzle && (
@@ -225,7 +221,7 @@ export function TrainPage() {
         </div>
       )}
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3" aria-label="Session options">
+      {total > 0 && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3" aria-label="Session options">
         <div className="flex flex-wrap gap-1.5" aria-label="Training concept">
           {conceptChips.map((c) => (
             <button
@@ -266,7 +262,7 @@ export function TrainPage() {
             >Your moments ({momentsAvailable})</button>
           </div>
         )}
-      </section>
+      </section>}
 
       {!puzzle && queue.isSuccess && total > 0 && (
         <EmptyState title="Queue empty" body="Try a different concept." />

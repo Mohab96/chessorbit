@@ -61,9 +61,6 @@ export function WeaknessList({
                     ({w.occurrences} moment{w.occurrences === 1 ? "" : "s"})
                   </span>
                 </div>
-                <p className={`mt-0.5 text-sm leading-relaxed text-slate-400 ${compact ? "line-clamp-2" : ""}`}>
-                  {w.description}
-                </p>
                 {row && (
                   <p className="mt-1 flex items-center gap-2 text-sm text-slate-400 tabular-nums">
                     <span

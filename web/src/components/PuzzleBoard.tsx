@@ -8,12 +8,11 @@ import type { Square } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Puzzle } from "../api/types";
-import { useEngineEval } from "../api/hooks";
+import { useEngineEval, useExplainPuzzle } from "../api/hooks";
 import { BoardView } from "./BoardView";
 import { EvalBar } from "./EvalBar";
 import { ConceptPillRow } from "./ConceptPill";
 import { VariationPanel } from "./VariationPanel";
-import { conceptOneLiner, prettyTag } from "../lib/concepts";
 import { useExploration } from "../lib/exploration";
 
 export interface PuzzleBoardProps {
@@ -52,6 +51,8 @@ export function PuzzleBoard({
   onTrainOwnMoments,
   ownMoments,
 }: PuzzleBoardProps) {
+  const explain = useExplainPuzzle();
+  const [showExplanation, setShowExplanation] = useState(false);
   const gameRef = useRef(new Chess(puzzle.fen));
   const resultSentRef = useRef(false);
   const [fen, setFen] = useState(puzzle.fen);
@@ -395,36 +396,37 @@ export function PuzzleBoard({
             {solved ? "Solved! 🎉" : "Solution shown"}
           </p>
           <ConceptPillRow className="mt-2" tags={puzzle.themes} onTagClick={onTrainConcept} />
-          {puzzle.themes[0] && conceptOneLiner(puzzle.themes[0]) && (
-            <p className="mt-2 text-sm text-slate-300">
-              <span className="font-medium text-slate-100">{prettyTag(puzzle.themes[0])}:</span>{" "}
-              {conceptOneLiner(puzzle.themes[0])}
-            </p>
-          )}
+          <div className="mt-3">
+            <button
+              type="button"
+              className="btn btn-secondary min-h-10 px-3 py-2 text-sm"
+              aria-expanded={showExplanation}
+              onClick={() => {
+                const next = !showExplanation;
+                setShowExplanation(next);
+                if (next && !puzzle.commentary && !explain.data && !explain.isPending) {
+                  explain.mutate(puzzle.id);
+                }
+              }}
+            >
+              {showExplanation ? "Hide explanation" : "Explain this position"}
+            </button>
+            {showExplanation && (
+              <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
+                {puzzle.commentary || explain.data?.explanation || (explain.isPending ? "Building an explanation from the actual solution line…" : null)}
+                {explain.isError && (
+                  <span className="block text-amber-200">A position-specific explanation is unavailable right now. Try again in a moment.</span>
+                )}
+              </div>
+            )}
+          </div>
           {puzzle.appeared_in && (
             <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
               <p className="text-xs font-bold tracking-widest text-amber-300 uppercase">
                 This one came from your game
               </p>
               <p className="mt-1.5 text-base leading-relaxed text-amber-50">
-                vs {puzzle.appeared_in.opponent ?? "unknown"} — move {puzzle.appeared_in.move_number}: you
-                played{" "}
-                <span className="font-mono font-bold">{puzzle.appeared_in.played_move_san}</span>
-                {puzzle.appeared_in.best_move_san && (
-                  <>
-                    , but{" "}
-                    <span className="font-mono font-bold text-emerald-300">
-                      {puzzle.appeared_in.best_move_san}
-                    </span>{" "}
-                    was the move
-                  </>
-                )}
-                {puzzle.appeared_in.cp_loss > 0 && (
-                  <span className="text-amber-200/80 italic">
-                    {" "}
-                    · cost {(puzzle.appeared_in.cp_loss / 100).toFixed(1)} pawns
-                  </span>
-                )}
+                From your game vs {puzzle.appeared_in.opponent ?? "Anonymous"} — move {puzzle.appeared_in.move_number}.
               </p>
               <Link
                 className="btn btn-secondary mt-2 min-h-9 px-3 py-1.5"

@@ -506,6 +506,7 @@ export interface Puzzle {
   themes: string[];
   /** indexes into solution_uci that the user must play */
   user_moves: number[];
+  commentary?: string;
   /** present when the puzzle was built from one of the user's moments */
   appeared_in?: MomentAppearance | null;
 }

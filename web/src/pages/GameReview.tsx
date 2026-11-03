@@ -24,7 +24,7 @@ import { useBoardInput } from "../lib/boardInput";
 import { lastMoveCpLoss, useExploration } from "../lib/exploration";
 import { classifyCpLoss } from "../lib/moveQuality";
 import type { MoveRef } from "../lib/moveRefs";
-import { completedMovesForPly, formatClock, formatDate, resultBadgeClass, resultLabel, timeClassLabel, totalMovesForPlyCount } from "../lib/format";
+import { completedMovesForPly, formatDate, formatOpeningName, resultBadgeClass, resultLabel, timeClassLabel, totalMovesForPlyCount } from "../lib/format";
 
 const MOMENT_COLORS = {
   tactical: "bg-red-500",
@@ -346,8 +346,7 @@ export function GameReviewPage() {
         subtitle={
           <span className="flex flex-wrap gap-x-2 gap-y-1">
             <span>
-              {g.opening_name ?? "Unknown opening"}
-              {g.eco_code ? ` (${g.eco_code})` : ""}
+              {formatOpeningName(g.opening_name)}
             </span>
             <span aria-hidden>·</span>
             <span>{formatDate(g.played_at)}</span>
@@ -359,6 +358,34 @@ export function GameReviewPage() {
           </span>
         }
       />
+
+      {status === "done" && (
+        <Card className="border-emerald-500/20 bg-[linear-gradient(120deg,rgba(16,185,129,.08),rgba(15,23,42,.8))]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">Performance overview</CardTitle>
+              <p className="mt-1 text-sm text-slate-400">Move quality across the game, independent of the result.</p>
+            </div>
+            <span className={`pill ${resultBadgeClass(g.result)}`}>{resultLabel(g.result)}</span>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+            {[
+              ["Accuracy", g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`],
+              ["Opening", g.acc_opening == null ? "—" : `${g.acc_opening.toFixed(1)}%`],
+              ["Middlegame", g.acc_middlegame == null ? "—" : `${g.acc_middlegame.toFixed(1)}%`],
+              ["Endgame", g.acc_endgame == null ? "—" : `${g.acc_endgame.toFixed(1)}%`],
+              ["Mistakes", String(moments.filter((m) => m.event_type === "mistake").length)],
+              ["Missed chances", String(moments.filter((m) => m.event_type === "missed_opportunity").length)],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-lg border border-slate-700/60 bg-slate-950/50 px-3 py-2.5">
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-100">{value}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-slate-400">{displayMoments.length} notable move{displayMoments.length === 1 ? "" : "s"} identified · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
+        </Card>
+      )}
 
       {busy && (
         <Card className="flex items-center gap-3 border-sky-500/25 bg-sky-500/10">
@@ -451,12 +478,12 @@ export function GameReviewPage() {
                   )}
                   {effectivePreview?.kind === "moment" && (
                     <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-                      Critical moment, move {effectivePreview.moment.move_number}: {effectivePreview.moment.explanation} The green arrow marks the best move.
+                      {effectivePreview.moment.title}. The green arrow marks the engine's suggested move.
                     </div>
                   )}
                   {!effectivePreview && activeMoment && (
                     <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
-                      Move {activeMoment.move_number}: {activeMoment.explanation} The green arrow marks the best move.
+                      {activeMoment.title}. The green arrow marks the engine's suggested move.
                     </div>
                   )}
                 </>
@@ -700,42 +727,6 @@ export function GameReviewPage() {
             </section>
           )}
 
-          {evals.length > 0 && (
-            <Card className="text-xs text-slate-400">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <span>
-                  Accuracy{" "}
-                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
-                    {g.user_accuracy ?? "—"}
-                  </span>
-                </span>
-                <span>
-                  Opening{" "}
-                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
-                    {g.acc_opening ?? "—"}
-                  </span>
-                </span>
-                <span>
-                  Middlegame{" "}
-                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
-                    {g.acc_middlegame ?? "—"}
-                  </span>
-                </span>
-                <span>
-                  Endgame{" "}
-                  <span className="block text-base font-semibold text-slate-100 tabular-nums">
-                    {g.acc_endgame ?? "—"}
-                  </span>
-                </span>
-              </div>
-              {evals[cursor - 1]?.clock_seconds != null && (
-                <p className="mt-2">
-                  Clock at this move: {formatClock(evals[cursor - 1]?.clock_seconds)}
-                  {evals[cursor - 1]?.cp_loss ? ` · cost ${(evals[cursor - 1].cp_loss / 100).toFixed(1)} pawns` : ""}
-                </p>
-              )}
-            </Card>
-          )}
         </div>
       </div>
     </div>

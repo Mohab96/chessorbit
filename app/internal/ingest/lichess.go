@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -27,8 +29,10 @@ func NewLichessClient() *LichessClient {
 }
 
 var lichessIDRe = regexp.MustCompile(`\[Site\s+"https?://lichess\.org/([A-Za-z0-9]{8,12})"\]`)
+var lichessUTCDateRe = regexp.MustCompile(`\[UTCDate\s+"(\d{4}\.\d{2}\.\d{2})"\]`)
+var lichessUTCTimeRe = regexp.MustCompile(`\[UTCTime\s+"(\d{2}:\d{2}:\d{2})"\]`)
 
-// FetchGames returns the most recent games for a user as raw PGNs.
+// FetchGames returns the most recent games (rated and casual) for a user as raw PGNs.
 // sinceMs/untilMs filter by game timestamp in milliseconds (0 = no bound).
 func (c *LichessClient) FetchGames(ctx context.Context, username string, sinceMs, untilMs int64) ([]RawGame, error) {
 	return c.FetchGamesLimit(ctx, username, sinceMs, untilMs, c.Max)
@@ -47,7 +51,6 @@ func (c *LichessClient) FetchGamesLimit(ctx context.Context, username string, si
 	q.Set("clocks", "true")
 	q.Set("opening", "true")
 	q.Set("ongoing", "false")
-	q.Set("rated", "true")
 	if sinceMs > 0 {
 		q.Set("since", strconv.FormatInt(sinceMs, 10))
 	}
@@ -83,9 +86,62 @@ func (c *LichessClient) FetchGamesLimit(ctx context.Context, username string, si
 			PGN:        pgn,
 			Source:     "lichess",
 			ExternalID: ExtractLichessID(pgn),
+			EndTime:    lichessPGNTime(pgn),
 		})
 	}
 	return out, nil
+}
+
+// FetchAllGames pages through a full public archive. A zero since timestamp
+// walks all history; a nonzero timestamp restricts the walk to newer games.
+func (c *LichessClient) FetchAllGames(ctx context.Context, username string, sinceMs int64) ([]RawGame, error) {
+	var all []RawGame
+	var untilMs int64
+	for page := 0; page < 10000; page++ {
+		batch, err := c.FetchGamesLimit(ctx, username, sinceMs, untilMs, 200)
+		if err != nil {
+			return all, err
+		}
+		all = append(all, batch...)
+		if len(batch) < 200 {
+			break
+		}
+		oldest := time.Time{}
+		for _, game := range batch {
+			if !game.EndTime.IsZero() && (oldest.IsZero() || game.EndTime.Before(oldest)) {
+				oldest = game.EndTime
+			}
+		}
+		if oldest.IsZero() {
+			return all, fmt.Errorf("lichess returned a full page without timestamps; cannot safely paginate")
+		}
+		nextUntil := oldest.UnixMilli() - 1
+		if nextUntil <= 0 || nextUntil == untilMs {
+			break
+		}
+		untilMs = nextUntil
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].EndTime.After(all[j].EndTime) })
+	return all, nil
+}
+
+func lichessPGNTime(pgn string) time.Time {
+	date := lichessUTCDateRe.FindStringSubmatch(pgn)
+	if len(date) != 2 {
+		return time.Time{}
+	}
+	clock := lichessUTCTimeRe.FindStringSubmatch(pgn)
+	value := date[1]
+	layout := "2006.01.02"
+	if len(clock) == 2 {
+		value += " " + clock[1]
+		layout += " 15:04:05"
+	}
+	parsed, err := time.ParseInLocation(layout, strings.TrimSpace(value), time.UTC)
+	if err != nil {
+		return time.Time{}
+	}
+	return parsed
 }
 
 // ExtractLichessID pulls the game id out of the PGN's Site header.

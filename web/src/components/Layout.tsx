@@ -1,6 +1,7 @@
 /** App shell: sticky top bar (desktop nav) + thumb-reachable bottom tabs (mobile). */
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLayoutEffect } from "react";
+import type { ReactNode } from "react";
 import { BRAND_NAME, BRAND_TAGLINE, NAV_ITEMS } from "../brand";
 import { useMe, useLogout, useAuthConfig, useResendVerification } from "../api/hooks";
 import { isMockMode } from "../api/dataSource";
@@ -26,7 +27,7 @@ function NavItem({ to, label, compact = false }: { to: string; label: string; co
   );
 }
 
-export function Layout() {
+export function Layout({ children }: { children?: ReactNode } = {}) {
   const me = useMe();
   const authConfig = useAuthConfig();
   const resend = useResendVerification();
@@ -109,7 +110,7 @@ export function Layout() {
         key={location.pathname}
         className="container-app flex-1 py-4 pb-24 sm:py-6 sm:pb-10"
       >
-        <Outlet />
+        {children ?? <Outlet />}
       </main>
 
       <footer className="hidden border-t border-slate-800 px-4 py-4 text-center text-xs text-slate-600 sm:block">

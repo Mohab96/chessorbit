@@ -1,9 +1,10 @@
 /** Critical-moment card for the game review page (spec §5.3). */
 import type { Moment, PlayerColor } from "../api/types";
+import { useState } from "react";
 import type { GameReplay } from "../lib/chess";
 import type { MoveRef } from "../lib/moveRefs";
 import { ConceptPill } from "./ConceptPill";
-import { MoveProse, MoveText } from "./MoveText";
+import { MoveText } from "./MoveText";
 import { eventTypeLabel, momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
 import { formatClock } from "../lib/format";
 
@@ -39,6 +40,7 @@ export function MomentCard({
   onShowOnBoard,
   onTrainConcept,
 }: MomentCardProps) {
+  const [explanationOpen, setExplanationOpen] = useState(false);
   return (
     <article className="relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 p-4 pb-16 pl-5">
       <span
@@ -73,19 +75,33 @@ export function MomentCard({
           onSelect={onSelectMove}
         />
       </h3>
-      <p className="mt-1 text-sm leading-relaxed text-slate-300">
-        <MoveProse
-          text={moment.explanation}
-          replay={replay}
-          moments={moments}
-          onPreview={onPreviewMove}
-          onSelect={onSelectMove}
-        />
-      </p>
-
       <div className="mt-3 flex flex-wrap items-center gap-3 pr-36">
         <ConceptPill tag={moment.tag} onClick={onTrainConcept} />
         <span className="text-xs text-slate-500">{moment.severity} · {moment.responsible_player}</span>
+      </div>
+      <div className="mt-3">
+        <button
+          type="button"
+          className="min-h-10 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
+          aria-expanded={explanationOpen}
+          onClick={() => setExplanationOpen((open) => !open)}
+        >
+          {explanationOpen ? "Hide explanation" : "Explain this move"}
+        </button>
+        {explanationOpen && moment.commentary && (
+          <p className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200">
+            <MoveText
+              text={moment.commentary}
+              replay={replay}
+              moments={moments}
+              onPreview={onPreviewMove}
+              onSelect={onSelectMove}
+            />
+          </p>
+        )}
+        {explanationOpen && !moment.commentary && (
+          <p className="mt-2 text-sm text-slate-400">A position-specific explanation is not available for this move.</p>
+        )}
       </div>
       {onShowOnBoard && (
         <button

@@ -48,6 +48,7 @@ type MomentPuzzle struct {
 	CpLoss        int      `json:"cp_loss"`
 	Title         string   `json:"title"`
 	Explanation   string   `json:"explanation"`
+	Commentary    string   `json:"commentary"`
 	Themes        []string `json:"themes"`
 }
 
@@ -189,7 +190,7 @@ func (s *Store) MomentPuzzles(ctx context.Context, userID, tag string, windowDay
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 		SELECT cm.game_id, g.opponent_username, g.result, cm.ply, cm.move_number,
 		       me.fen_before, cm.best_move_uci, cm.played_move_san, cm.best_move_san,
-		       cm.cp_loss, cm.title, cm.explanation, ARRAY[cm.tag] AS themes
+		       cm.cp_loss, cm.title, cm.explanation, COALESCE(cm.commentary, ''), ARRAY[cm.tag] AS themes
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		JOIN move_evals me ON me.game_id = cm.game_id AND me.ply = cm.ply
@@ -205,7 +206,7 @@ func (s *Store) MomentPuzzles(ctx context.Context, userID, tag string, windowDay
 		var p MomentPuzzle
 		if err := rows.Scan(&p.GameID, &p.Opponent, &p.Result, &p.Ply, &p.MoveNumber,
 			&p.FEN, &p.SolutionUCI, &p.PlayedMoveSAN, &p.BestMoveSAN,
-			&p.CpLoss, &p.Title, &p.Explanation, &p.Themes); err != nil {
+			&p.CpLoss, &p.Title, &p.Explanation, &p.Commentary, &p.Themes); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

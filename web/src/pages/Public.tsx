@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useSubmitFeedback } from "../api/hooks";
+import { useMe, useSubmitFeedback } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { BRAND_NAME, BRAND_TAGLINE } from "../brand";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { Layout } from "../components/Layout";
 
 function PublicHeader() {
   return (
@@ -155,13 +156,58 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
 
 export function FeedbackPage() {
   const location = useLocation();
+  const me = useMe();
   const submit = useSubmitFeedback();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
+  useEffect(() => {
+    if (me.data?.email && !email) setEmail(me.data.email);
+  }, [email, me.data?.email]);
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     submit.mutate({ email: email.trim() || undefined, message: message.trim(), page: location.state?.from ?? location.pathname }, { onSuccess: () => { setSent(true); setMessage(""); }, });
   };
-  return <div className="min-h-screen bg-slate-950"><PublicHeader /><main className="mx-auto max-w-xl px-5 py-12 sm:px-8 sm:py-16"><Link className="text-sm text-emerald-300" to="/">← Home</Link><h1 className="mt-7 text-3xl font-bold text-white">Send feedback</h1><p className="mt-2 text-slate-400">Report a problem, share an idea, or tell us what would make your reviews more useful.</p>{sent ? <div role="status" className="mt-7 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-5 text-emerald-100">Thanks — your feedback has been sent.</div> : <form onSubmit={onSubmit} className="mt-7 space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5"><label className="block"><span className="label">Email (optional)</span><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label><label className="block"><span className="label">Message</span><textarea className="input min-h-40 resize-y" required minLength={5} maxLength={5000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What happened, or what would you like to see?" /></label>{submit.isError && <p role="alert" className="text-sm text-red-300">{errorMessage(submit.error)}</p>}<div className="flex items-center justify-between gap-3"><span className="text-xs text-slate-500">{message.length}/5000 characters</span><button className="btn btn-primary" disabled={submit.isPending || message.trim().length < 5}>{submit.isPending ? "Sending…" : "Send feedback"}</button></div></form>}</main><PublicFooter /></div>;
+  const form = sent ? (
+    <div role="status" className="mt-7 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-5 text-emerald-100">
+      Thanks — your feedback has been sent.
+    </div>
+  ) : (
+    <form onSubmit={onSubmit} className="mt-7 space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+      <label className="block">
+        <span className="label">Email (optional)</span>
+        <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+      </label>
+      <label className="block">
+        <span className="label">Message</span>
+        <textarea className="input min-h-40 resize-y" required minLength={5} maxLength={5000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What happened, or what would you like to see?" />
+      </label>
+      {submit.isError && <p role="alert" className="text-sm text-red-300">{errorMessage(submit.error)}</p>}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs text-slate-500">{message.length}/5000 characters</span>
+        <button className="btn btn-primary" disabled={submit.isPending || message.trim().length < 5}>
+          {submit.isPending ? "Sending…" : "Send feedback"}
+        </button>
+      </div>
+    </form>
+  );
+
+  if (me.isLoading && !me.data) {
+    return <main className="grid min-h-screen place-items-center bg-slate-950 text-slate-300">Checking your session…</main>;
+  }
+  if (me.data) {
+    return (
+      <Layout>
+        <div className="mx-auto max-w-xl py-3 sm:py-8">
+          <Link className="text-sm text-emerald-300" to="/dashboard">← Back to Postmortem</Link>
+          <h1 className="mt-7 text-3xl font-bold text-white">Send feedback</h1>
+          <p className="mt-2 text-slate-400">Report a problem, share an idea, or tell us what would make your reviews more useful.</p>
+          <p className="mt-3 text-sm text-slate-500">Signed in as {me.data.email}</p>
+          {form}
+        </div>
+      </Layout>
+    );
+  }
+  return <div className="min-h-screen bg-slate-950"><PublicHeader /><main className="mx-auto max-w-xl px-5 py-12 sm:px-8 sm:py-16"><Link className="text-sm text-emerald-300" to="/">← Home</Link><h1 className="mt-7 text-3xl font-bold text-white">Send feedback</h1><p className="mt-2 text-slate-400">Report a problem, share an idea, or tell us what would make your reviews more useful.</p>{form}</main><PublicFooter /></div>;
 }

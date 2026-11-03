@@ -73,6 +73,9 @@ type ListGamesParams struct {
 	Result    string // "" | win | loss | draw
 	Status    string // "" | pending | running | done | failed | skipped
 	TimeClass string
+	Opponent  string
+	Color     string
+	Opening   string
 	Sort      string // date_desc | date_asc | accuracy_desc
 }
 
@@ -97,6 +100,17 @@ func (s *Store) ListGames(ctx context.Context, p ListGamesParams) ([]model.Game,
 	}
 	if p.TimeClass != "" {
 		add("time_class = $%d", p.TimeClass)
+	}
+	if p.Opponent != "" {
+		add("COALESCE(opponent_username, '') ILIKE $%d", "%"+p.Opponent+"%")
+	}
+	if p.Color != "" {
+		add("player_color = $%d", p.Color)
+	}
+	if p.Opening != "" {
+		args = append(args, "%"+p.Opening+"%")
+		placeholder := len(args)
+		where = append(where, fmt.Sprintf("(COALESCE(opening_name, '') ILIKE $%d OR COALESCE(eco_code, '') ILIKE $%d)", placeholder, placeholder))
 	}
 	sort := "COALESCE(played_at, created_at) DESC"
 	switch p.Sort {

@@ -246,6 +246,9 @@ func Analyze(ctx context.Context, eng *engine.Engine, pgn, userColor string, opt
 		mtype := ClassifyMoment([]string{tag}, cp.Phase, underTP)
 		playedSAN := sanOf(positions[cp.Ply], moves[cp.Ply])
 		gain := maxInt(cp.EvalAfterMover-cp.EvalBeforeMover, 0)
+		if gain < CriticalCPThreshold {
+			continue
+		}
 		decision := SuccessDecision(tag, gain)
 		successes = append(successes, model.Moment{
 			Ply: cp.Ply, MoveNumber: cp.Ply/2 + 1, Side: sideOf(cp.MoverIsWhite),

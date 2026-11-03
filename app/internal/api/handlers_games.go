@@ -264,6 +264,17 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 	if perPage < 1 {
 		perPage = 20
 	}
+	color := strings.ToLower(strings.TrimSpace(q.Get("color")))
+	if color != "" && color != "white" && color != "black" {
+		writeErr(w, http.StatusBadRequest, "color must be white or black")
+		return
+	}
+	opponent := strings.TrimSpace(q.Get("opponent"))
+	opening := strings.TrimSpace(q.Get("opening"))
+	if len(opponent) > 80 || len(opening) > 80 {
+		writeErr(w, http.StatusBadRequest, "search filters must be 80 characters or less")
+		return
+	}
 
 	games, total, err := h.Store.ListGames(r.Context(), store.ListGamesParams{
 		UserID:    u.ID,
@@ -272,6 +283,9 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 		Result:    q.Get("result"),
 		Status:    q.Get("status"),
 		TimeClass: q.Get("time_class"),
+		Opponent:  opponent,
+		Color:     color,
+		Opening:   opening,
 		Sort:      q.Get("sort"),
 	})
 	if err != nil {

@@ -11,6 +11,7 @@ import {
   colorLabel,
   formatAccuracy,
   formatDate,
+  formatOpeningName,
   resultBadgeClass,
   resultLabel,
   timeClassLabel,
@@ -153,7 +154,7 @@ export function GameTable({
                 </span>
               </td>
               <td className="max-w-44 truncate px-3 py-2 text-slate-300">
-                {game.opening_name ?? "Unknown"}
+                {formatOpeningName(game.opening_name)}
               </td>
               <td className="px-3 py-2">
                 <StatusCell game={game} />
@@ -210,7 +211,7 @@ export function GameTable({
               </span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-2 text-sm text-slate-400">
-              <span className="truncate">{game.opening_name ?? "Unknown"}</span>
+              <span className="truncate">{formatOpeningName(game.opening_name)}</span>
               <span className="shrink-0">
                 <StatusCell game={game} />
               </span>

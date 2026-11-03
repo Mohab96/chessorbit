@@ -1,9 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useGames, useImportGames, useMe, useGameExpansionRequests, useRequestGameExpansion, useUploadPgn, type GamesParams } from "../api/hooks";
+import { useGames, useUploadPgn, type GamesParams } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { GameTable } from "../components/GameTable";
-import { ImportProgress } from "../components/ImportProgress";
 import { Card, CardTitle, ErrorNotice, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { Spinner } from "../components/ui";
@@ -21,39 +20,25 @@ export function GamesPage() {
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<NonNullable<GamesParams["sort"]>>("date_desc");
   const [result, setResult] = useState("");
+  const [opponent, setOpponent] = useState("");
+  const [opening, setOpening] = useState("");
+  const [color, setColor] = useState<"" | "white" | "black">("");
+  const [searchOpponent, setSearchOpponent] = useState("");
+  const [searchOpening, setSearchOpening] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearchOpponent(opponent.trim());
+      setSearchOpening(opening.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [opponent, opening]);
 
-  const games = useGames({ page, per_page: 20, sort, result: result || undefined });
-  const me = useMe();
-  const expansionRequests = useGameExpansionRequests();
-  const requestExpansion = useRequestGameExpansion();
-
-  const importGames = useImportGames();
+  const games = useGames({ page, per_page: 20, sort, result: result || undefined, opponent: searchOpponent || undefined, opening: searchOpening || undefined, color: color || undefined });
   const uploadPgn = useUploadPgn();
-
-  const [source, setSource] = useState<"lichess" | "chess_com">("lichess");
-  const [username, setUsername] = useState("");
 
   const [pgnText, setPgnText] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const onImport = (e: FormEvent) => {
-    e.preventDefault();
-    if (!username.trim()) {
-      push("Enter a username to import from.", "error");
-      return;
-    }
-    importGames.mutate(
-      { source, username: username.trim() },
-      {
-        onSuccess: () =>
-          push(
-            `Import queued for ${username.trim()}. Analysis runs in the background — usually done within an hour. You can close this page.`,
-            "success",
-          ),
-        onError: (err) => push(`Import failed: ${errorMessage(err)}`, "error"),
-      },
-    );
-  };
 
   const submitPgn = (pgn: string) => {
     const text = pgn.trim();
@@ -87,59 +72,9 @@ export function GamesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Games" subtitle="Import, browse and review your analyzed games" />
+      <PageHeader title="Games" subtitle="Browse and review your analyzed games" />
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {/* Import from a platform */}
-        <Card>
-          <CardTitle>Import games</CardTitle>
-          <form className="mt-3 flex flex-col gap-3" onSubmit={onImport}>
-            <div className="grid grid-cols-2 gap-2">
-              {(["lichess", "chess_com"] as const).map((value) => (
-                <label
-                  key={value}
-                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors ${
-                    source === value
-                      ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
-                      : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="source"
-                    className="sr-only"
-                    checked={source === value}
-                    onChange={() => setSource(value)}
-                  />
-                  {value === "lichess" ? "Lichess" : "chess.com"}
-                </label>
-              ))}
-            </div>
-            <div>
-              <label className="label" htmlFor="import-username">
-                {source === "lichess" ? "Lichess" : "chess.com"} username
-              </label>
-              <input
-                id="import-username"
-                className="input"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. DrNykterstein"
-                autoComplete="off"
-              />
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={importGames.isPending}>
-              {importGames.isPending ? <Spinner className="border-slate-900 border-t-slate-900/40" /> : "Import last 50 games"}
-            </button>
-            <p className="text-sm leading-relaxed text-slate-500">
-              We fetch your public games and analyze them in the background. Re-importing is safe —
-              duplicates are skipped.
-            </p>
-          </form>
-        </Card>
-
-        {/* Manual PGN */}
-        <Card>
+      <Card>
           <CardTitle>Upload a PGN</CardTitle>
           <div className="mt-3 flex flex-col gap-3">
             <div>
@@ -177,28 +112,25 @@ export function GamesPage() {
             </button>
           </div>
         </Card>
-      </div>
 
-      <Card>
-        <CardTitle>Request analysis of 200 older games</CardTitle>
-        <p className="mt-2 text-sm text-slate-400">New imports analyze only the latest 50 games per platform. Older-game imports use additional analysis capacity, so your request needs admin approval.</p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          {(["lichess", "chess_com"] as const).map((platform) => {
-            const username = platform === "lichess" ? me.data?.lichess_username : me.data?.chess_com_username;
-            const latest = expansionRequests.data?.items.find((item) => item.source === platform);
-            return <div key={platform} className="flex items-center gap-2 rounded-lg border border-slate-800 px-3 py-2">
-              <span className="text-sm text-slate-200">{platform === "lichess" ? "Lichess" : "chess.com"}</span>
-              {latest?.status === "pending" ? <span className="text-xs text-amber-300">Request pending</span> : latest?.status === "approved" ? <span className="text-xs text-emerald-300">Approved · {latest.game_limit} queued</span> : latest?.status === "rejected" ? <span className="text-xs text-slate-400">Last request declined</span> : null}
-              <button className="btn btn-secondary min-h-8 px-2 py-1 text-xs" disabled={!username || requestExpansion.isPending || latest?.status === "pending"} onClick={() => requestExpansion.mutate(platform, { onSuccess: () => push(`Request submitted for ${platform === "lichess" ? "Lichess" : "chess.com"}.`, "success"), onError: (err) => push(`Request failed: ${errorMessage(err)}`, "error") })}>
-                {latest?.status === "pending" ? "Request pending" : !username ? "Connect account first" : latest?.status === "approved" ? "Request another 200" : "Request 200 games"}
-              </button>
-            </div>;
-          })}
-          {expansionRequests.isError && <span className="text-xs text-red-300">Could not load request status.</span>}
-        </div>
-      </Card>
-
-      <ImportProgress games={games.data?.items ?? []} />
+      <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:grid-cols-3" aria-label="Search and filter games">
+        <label className="min-w-0">
+          <span className="label">Opponent</span>
+          <input className="input" value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder="Search opponents" />
+        </label>
+        <label>
+          <span className="label">Your color</span>
+          <select className="input" value={color} onChange={(e) => { setColor(e.target.value as "" | "white" | "black"); setPage(1); }}>
+            <option value="">All colors</option>
+            <option value="white">White</option>
+            <option value="black">Black</option>
+          </select>
+        </label>
+        <label className="min-w-0">
+          <span className="label">Opening</span>
+          <input className="input" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="Search opening name" />
+        </label>
+      </section>
 
       <section aria-label="Game history">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

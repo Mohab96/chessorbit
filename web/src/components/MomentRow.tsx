@@ -25,9 +25,6 @@ export function MomentRow({ item }: { item: MomentItem }) {
           </>
         )}
       </div>
-      <p className="text-sm leading-relaxed text-slate-300">
-        {item.explanation || `You played ${item.played_move_san}; this move cost ${(item.cp_loss / 100).toFixed(1)} pawns.`}
-      </p>
       <div className="mt-0.5 flex flex-wrap items-center gap-3 text-sm">
         <Link
           className="font-medium text-sky-300 hover:text-sky-200"

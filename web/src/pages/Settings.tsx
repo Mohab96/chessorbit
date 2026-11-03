@@ -57,8 +57,6 @@ export function SettingsPage() {
   const saveProfile = () => {
     updateMe.mutate(
       {
-        lichess_username: lichess.trim() || null,
-        chess_com_username: chessCom.trim() || null,
         time_classes: timeClasses,
       },
       {
@@ -68,15 +66,39 @@ export function SettingsPage() {
     );
   };
 
-  const resync = (source: "lichess" | "chess_com", username: string) => {
-    if (!username.trim()) {
-      push("Add a username first.", "error");
+  const connect = (source: "lichess" | "chess_com") => {
+    const username = (source === "lichess" ? lichess : chessCom).trim();
+    if (!username) {
+      push("Enter a username first.", "error");
+      return;
+    }
+    const patch = source === "lichess" ? { lichess_username: username } : { chess_com_username: username };
+    updateMe.mutate(patch, {
+      onSuccess: () => push(`${source === "lichess" ? "Lichess" : "Chess.com"} connected. Your game history is syncing.`, "success"),
+      onError: (err) => push(`Could not connect account: ${errorMessage(err)}`, "error"),
+    });
+  };
+
+  const disconnect = (source: "lichess" | "chess_com") => {
+    const label = source === "lichess" ? "Lichess" : "Chess.com";
+    if (!window.confirm(`Disconnect ${label}? Games imported from this account will be removed.`)) return;
+    const patch = source === "lichess" ? { lichess_username: "" } : { chess_com_username: "" };
+    updateMe.mutate(patch, {
+      onSuccess: () => push(`${label} disconnected. Its imported games were removed.`, "success"),
+      onError: (err) => push(`Could not disconnect account: ${errorMessage(err)}`, "error"),
+    });
+  };
+
+  const resync = (source: "lichess" | "chess_com") => {
+    const username = source === "lichess" ? user.lichess_username : user.chess_com_username;
+    if (!username) {
+      push("Connect an account first.", "error");
       return;
     }
     importGames.mutate(
-      { source, username: username.trim() },
+      { source, username },
       {
-        onSuccess: () => push(`Sync queued for ${username.trim()}.`, "success"),
+        onSuccess: () => push(`Sync queued for ${username}.`, "success"),
         onError: (err) => push(`Sync failed: ${errorMessage(err)}`, "error"),
       },
     );
@@ -105,61 +127,36 @@ export function SettingsPage() {
 
       <Card>
         <CardTitle>Chess accounts</CardTitle>
-        <div className="mt-3 flex flex-col gap-4">
-          <div>
-            <label className="label" htmlFor="lichess-username">
-              Lichess username
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="lichess-username"
-                className="input"
-                value={lichess}
-                onChange={(e) => setLichess(e.target.value)}
-                placeholder="e.g. DrNykterstein"
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                className="btn btn-secondary shrink-0 text-xs"
-                onClick={() => resync("lichess", lichess)}
-                disabled={importGames.isPending}
-              >
-                Re-sync
-              </button>
-            </div>
-          </div>
-          <div>
-            <label className="label" htmlFor="chesscom-username">
-              chess.com username
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="chesscom-username"
-                className="input"
-                value={chessCom}
-                onChange={(e) => setChessCom(e.target.value)}
-                placeholder="e.g. MagnusCarlsen"
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                className="btn btn-secondary shrink-0 text-xs"
-                onClick={() => resync("chess_com", chessCom)}
-                disabled={importGames.isPending}
-              >
-                Re-sync
-              </button>
-            </div>
-          </div>
+        <p className="mt-1 text-sm text-slate-400">Connect one username per platform. Disconnect it before connecting a different account; disconnecting removes that platform’s imported games.</p>
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <AccountConnection
+            label="Lichess"
+            username={user.lichess_username}
+            value={lichess}
+            onChange={setLichess}
+            onConnect={() => connect("lichess")}
+            onDisconnect={() => disconnect("lichess")}
+            onResync={() => resync("lichess")}
+            busy={updateMe.isPending || importGames.isPending}
+          />
+          <AccountConnection
+            label="Chess.com"
+            username={user.chess_com_username}
+            value={chessCom}
+            onChange={setChessCom}
+            onConnect={() => connect("chess_com")}
+            onDisconnect={() => disconnect("chess_com")}
+            onResync={() => resync("chess_com")}
+            busy={updateMe.isPending || importGames.isPending}
+          />
         </div>
       </Card>
 
       <Card>
-        <CardTitle>Time classes to import</CardTitle>
+        <CardTitle>Time classes to analyze</CardTitle>
         <p className="mt-1 text-xs text-slate-500">
-          Only games from the selected time classes are imported and analyzed. Bullet is excluded by
-          default because it pollutes your weakness profile.
+          Your account history is imported; only selected time classes are analyzed. Bullet is excluded by
+          default because it can add noise to your weakness profile.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {TIME_CLASSES.map((tc) => {
@@ -233,5 +230,56 @@ export function SettingsPage() {
         {BRAND_NAME} · {BRAND_FOOTER_NOTE} · <Link className="text-emerald-400 hover:underline" to="/feedback">Send feedback</Link>
       </footer>
     </div>
+  );
+}
+
+function AccountConnection({
+  label,
+  username,
+  value,
+  onChange,
+  onConnect,
+  onDisconnect,
+  onResync,
+  busy,
+}: {
+  label: string;
+  username: string | null;
+  value: string;
+  onChange: (value: string) => void;
+  onConnect: () => void;
+  onDisconnect: () => void;
+  onResync: () => void;
+  busy: boolean;
+}) {
+  return (
+    <section className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/60 p-4" aria-label={`${label} connection`}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-slate-100">{label}</h3>
+        <span className={`pill ${username ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-slate-700 bg-slate-800 text-slate-400"}`}>
+          {username ? "Connected" : "Not connected"}
+        </span>
+      </div>
+      {username ? (
+        <>
+          <p className="mt-3 truncate text-sm text-slate-300">Account: <span className="font-medium text-white">{username}</span></p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secondary min-h-10" onClick={onResync} disabled={busy}>
+              {busy ? "Working…" : "Re-sync games"}
+            </button>
+            <button type="button" className="btn btn-danger min-h-10" onClick={onDisconnect} disabled={busy}>
+              Disconnect
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input className="input min-w-0 flex-1" value={value} onChange={(e) => onChange(e.target.value)} placeholder={`${label} username`} autoComplete="off" />
+          <button type="button" className="btn btn-primary shrink-0" onClick={onConnect} disabled={busy || !value.trim()}>
+            {busy ? "Connecting…" : "Connect"}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

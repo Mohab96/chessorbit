@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/notnil/chess"
 
 	"postmortem/internal/auth"
 	"postmortem/internal/model"
+	"postmortem/internal/narrative"
 	"postmortem/internal/store"
 	"postmortem/internal/training"
 )
@@ -109,6 +111,7 @@ func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 				"solution_uci": []string{mp.SolutionUCI},
 				"rating":       rating,
 				"themes":       mp.Themes,
+				"commentary":   mp.Commentary,
 				"user_moves":   []int{0},
 				"appeared_in": map[string]any{
 					"game_id":         mp.GameID,
@@ -394,7 +397,7 @@ func (h *Handler) weaknessConceptQueue(w http.ResponseWriter, r *http.Request, u
 func momentPuzzleJSON(id string, moment store.MomentPuzzle, rating int) map[string]any {
 	return map[string]any{
 		"id": id, "fen": moment.FEN, "solution_uci": []string{moment.SolutionUCI},
-		"rating": rating, "themes": moment.Themes, "user_moves": []int{0},
+		"rating": rating, "themes": moment.Themes, "user_moves": []int{0}, "commentary": moment.Commentary,
 		"appeared_in": map[string]any{
 			"game_id": moment.GameID, "opponent": moment.Opponent, "result": moment.Result,
 			"move_number": moment.MoveNumber, "ply": moment.Ply,
@@ -402,6 +405,127 @@ func momentPuzzleJSON(id string, moment store.MomentPuzzle, rating int) map[stri
 			"cp_loss": moment.CpLoss, "title": moment.Title,
 		},
 	}
+}
+
+func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	var req struct {
+		PuzzleID string `json:"puzzle_id"`
+	}
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.PuzzleID) == "" {
+		writeErr(w, http.StatusBadRequest, "puzzle_id is required")
+		return
+	}
+	var fen, moves, playedSAN string
+	var cpLoss int
+	var themes []string
+	if strings.HasPrefix(req.PuzzleID, "moment:") {
+		parts := strings.Split(req.PuzzleID, ":")
+		if len(parts) != 3 {
+			writeErr(w, http.StatusBadRequest, "invalid moment puzzle id")
+			return
+		}
+		ply, err := strconv.Atoi(parts[2])
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid moment puzzle id")
+			return
+		}
+		moment, err := h.Store.MomentPuzzleByGamePly(r.Context(), u.ID, parts[1], ply)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, "puzzle not found")
+			return
+		}
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		if text := strings.TrimSpace(moment.Commentary); text != "" {
+			writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
+			return
+		}
+		fen, moves, themes = moment.FEN, moment.SolutionUCI, moment.Themes
+		playedSAN, cpLoss = moment.PlayedMoveSAN, moment.CpLoss
+	} else {
+		id := req.PuzzleID
+		if strings.HasPrefix(id, "concept:") {
+			parts := strings.SplitN(id, ":", 3)
+			if len(parts) != 3 {
+				writeErr(w, http.StatusBadRequest, "invalid puzzle id")
+				return
+			}
+			id = parts[2]
+		}
+		puzzle, err := h.Store.GetPuzzle(r.Context(), id)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		if puzzle == nil {
+			writeErr(w, http.StatusNotFound, "puzzle not found")
+			return
+		}
+		prepared, err := training.PreparePuzzle(puzzle.FEN, puzzle.Moves)
+		if err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, "puzzle line is invalid")
+			return
+		}
+		fen, moves, themes = prepared.FEN, strings.Join(prepared.Solution, " "), puzzle.Themes
+	}
+	client := narrative.NewClient(h.Cfg.LLMProvider, h.Cfg.LLMAPIKey, h.Cfg.LLMModel, h.Cfg.LLMBaseURL)
+	if !client.Available() {
+		writeErr(w, http.StatusServiceUnavailable, "move explanations are unavailable until an AI coach is configured")
+		return
+	}
+	line, err := puzzleSANLine(fen, moves)
+	if err != nil {
+		writeErr(w, http.StatusUnprocessableEntity, "puzzle line is invalid")
+		return
+	}
+	priorMove := ""
+	if playedSAN != "" {
+		if cpLoss > 990 {
+			priorMove = fmt.Sprintf("The player originally played %s; the supplied line is the stronger mating continuation.", playedSAN)
+		} else {
+			priorMove = fmt.Sprintf("The player originally played %s; engine analysis found this line better by %.1f pawns.", playedSAN, float64(cpLoss)/100)
+		}
+	}
+	prompt := fmt.Sprintf("Position FEN: %s\nPuzzle theme: %s\nVerified best-play line in SAN: %s\n%s\n\nExplain why the first move is correct and how the line proves it, for a 1200-2000 rated club player. Be concrete about the actual pieces, threats, and resulting material or king safety visible in this position. Use only facts supported by the FEN and supplied line; do not invent variations. Do not define the theme generically. Keep it under 90 words.", fen, strings.Join(themes, ", "), line, priorMove)
+	text, _, err := client.GenerateText(r.Context(), "You are a precise chess coach. Explain this exact position and solution line. If the supplied line does not support a claim, omit it.", prompt, 180)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
+}
+
+func puzzleSANLine(fen, moves string) (string, error) {
+	option, err := chess.FEN(fen)
+	if err != nil {
+		return "", err
+	}
+	g := chess.NewGame(option)
+	var san []string
+	for _, uci := range strings.Fields(moves) {
+		var found *chess.Move
+		for _, move := range g.ValidMoves() {
+			value := strings.ToLower(move.S1().String() + move.S2().String())
+			if move.Promo() != chess.NoPieceType {
+				value += strings.ToLower(move.Promo().String()[:1])
+			}
+			if value == strings.ToLower(uci) {
+				found = move
+				break
+			}
+		}
+		if found == nil {
+			return "", fmt.Errorf("illegal move %q", uci)
+		}
+		san = append(san, chess.AlgebraicNotation{}.Encode(g.Position(), found))
+		if err := g.Move(found); err != nil {
+			return "", err
+		}
+	}
+	return strings.Join(san, " "), nil
 }
 
 func puzzleJSON(id string, puzzle model.Puzzle, prepared *training.Prepared, rating int) map[string]any {

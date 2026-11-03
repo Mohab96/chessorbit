@@ -14,7 +14,7 @@ import { BoardView, type BoardBadge } from "../components/BoardView";
 import { EvalBar } from "../components/EvalBar";
 import { ConceptPill } from "../components/ConceptPill";
 import { VariationPanel } from "../components/VariationPanel";
-import { MoveProse, MoveText } from "../components/MoveText";
+import { MoveText } from "../components/MoveText";
 import { EmptyState, ErrorNotice, LoadingBlock, Spinner } from "../components/ui";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { parseUci, positionEvalWhite, positionForCursor, replayGame } from "../lib/chess";
@@ -22,7 +22,7 @@ import { useBoardInput } from "../lib/boardInput";
 import { lastMoveCpLoss, useExploration } from "../lib/exploration";
 import { classifyCpLoss } from "../lib/moveQuality";
 import { eventTypeLabel, momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
-import { completedMovesForPly, formatClock, resultLabel, totalMovesForPlyCount } from "../lib/format";
+import { completedMovesForPly, formatClock, formatOpeningName, resultLabel, totalMovesForPlyCount } from "../lib/format";
 import type { MoveRef } from "../lib/moveRefs";
 import { buildStoryBeats, type StoryBeat } from "../lib/story";
 
@@ -390,7 +390,7 @@ export function DocumentaryPage() {
 
   const snippetOf = (b: StoryBeat): string => {
     if (b.kind === "moment") return b.moment?.title ?? "";
-    if (b.kind === "intro") return g.opening_name ?? "";
+    if (b.kind === "intro") return formatOpeningName(g.opening_name);
     return b.lines[0] ?? "";
   };
 
@@ -404,8 +404,7 @@ export function DocumentaryPage() {
           {g.opponent_username ?? "Opponent"} vs you
         </h2>
         <p className="mt-1 text-sm text-slate-400">
-          {g.opening_name ?? "Unknown opening"}
-          {g.eco_code ? ` (${g.eco_code})` : ""}
+          {formatOpeningName(g.opening_name)}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2">
           {[
@@ -465,38 +464,10 @@ export function DocumentaryPage() {
           </span>
         </div>
 
-        {m.commentary && (
-          <div className="mt-3 rounded-lg border-l-2 border-amber-400/70 bg-slate-950/60 px-3 py-2.5">
-            <p className="text-xs font-semibold tracking-wide text-amber-300/90 uppercase">
-              Commentary
-            </p>
-            <p className="prose-app mt-1">
-              <MoveText
-                text={m.commentary}
-                replay={replay}
-                moments={moments}
-                onPreview={setPreview}
-                onSelect={jumpToMoveRef}
-              />
-            </p>
-          </div>
-        )}
-
-        <div className="mt-3 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-100">
-          <p className="text-xs font-semibold tracking-wide text-red-300 uppercase">
-            What happened and why
-          </p>
-          <p className="mt-1">
-            <MoveProse
-              text={m.explanation}
-              replay={replay}
-              moments={moments}
-              onPreview={setPreview}
-              onSelect={jumpToMoveRef}
-            />
-          </p>
+        <div className="mt-3 rounded-lg border border-slate-700/70 bg-slate-950/50 p-3 text-sm text-slate-300">
+          Move {m.move_number} is marked as a {eventTypeLabel(m.event_type).toLowerCase()} in {m.tag}.
           {m.under_time_pressure && m.clock_seconds != null && (
-            <p className="mt-1 text-xs text-red-200/80">
+            <p className="mt-1 text-xs text-slate-400">
               ⏱ {formatClock(m.clock_seconds)} left on the clock
             </p>
           )}
@@ -540,8 +511,7 @@ export function DocumentaryPage() {
         </button>
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-slate-100">
-            {g.opponent_username ?? "opponent"} vs you · {g.opening_name ?? "Unknown"} (
-            {g.eco_code ?? "—"})
+            {g.opponent_username ?? "opponent"} vs you · {formatOpeningName(g.opening_name)}
           </p>
           <p className="text-xs italic text-slate-500">
             {completedMovesForPly(Math.min(cursor, lastCursor))} / {totalMovesForPlyCount(lastCursor)} full moves completed ·{" "}
@@ -600,7 +570,7 @@ export function DocumentaryPage() {
               className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
               style={{ maxWidth: boardMax + 44 }}
             >
-              Critical moment, move {preview.moment.move_number}: {preview.moment.explanation} The green arrow marks the best move.
+              Critical moment on move {preview.moment.move_number}. The green arrow marks the engine's suggested move.
             </div>
           ) : preview ? (
             <div
@@ -617,10 +587,7 @@ export function DocumentaryPage() {
               className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100"
               style={{ maxWidth: boardMax + 44 }}
             >
-              Move {activeMoment.move_number}: you played{" "}
-              <span className="font-mono font-semibold">{activeMoment.played_move_san}</span> — best
-              was <span className="font-mono font-semibold">{activeMoment.best_move_san}</span>{" "}
-              (green arrow).
+              Critical moment on move {activeMoment.move_number}. The green arrow marks the engine's suggested move.
             </div>
           ) : null}
         </div>

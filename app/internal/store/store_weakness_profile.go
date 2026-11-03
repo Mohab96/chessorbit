@@ -350,7 +350,7 @@ func (s *Store) MomentPuzzlesByPrimaryTags(ctx context.Context, userID string, t
 	rows, err := s.pool.Query(ctx, `
 		SELECT cm.game_id, g.opponent_username, g.result, cm.ply, cm.move_number,
 		       me.fen_before, cm.best_move_uci, cm.played_move_san, cm.best_move_san,
-		       cm.cp_loss, cm.title, cm.explanation, ARRAY[cm.tag] AS themes
+		       cm.cp_loss, cm.title, cm.explanation, COALESCE(cm.commentary, ''), ARRAY[cm.tag] AS themes
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		JOIN move_evals me ON me.game_id = cm.game_id AND me.ply = cm.ply
@@ -369,7 +369,7 @@ func (s *Store) MomentPuzzlesByPrimaryTags(ctx context.Context, userID string, t
 		var p MomentPuzzle
 		if err := rows.Scan(&p.GameID, &p.Opponent, &p.Result, &p.Ply, &p.MoveNumber,
 			&p.FEN, &p.SolutionUCI, &p.PlayedMoveSAN, &p.BestMoveSAN,
-			&p.CpLoss, &p.Title, &p.Explanation, &p.Themes); err != nil {
+			&p.CpLoss, &p.Title, &p.Explanation, &p.Commentary, &p.Themes); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -383,7 +383,7 @@ func (s *Store) MomentPuzzleByID(ctx context.Context, userID, momentID string) (
 	err := s.pool.QueryRow(ctx, `
 		SELECT cm.game_id, g.opponent_username, g.result, cm.ply, cm.move_number,
 		       me.fen_before, cm.best_move_uci, cm.played_move_san, cm.best_move_san,
-		       cm.cp_loss, cm.title, cm.explanation, ARRAY[cm.tag] AS themes
+		       cm.cp_loss, cm.title, cm.explanation, COALESCE(cm.commentary, ''), ARRAY[cm.tag] AS themes
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		JOIN move_evals me ON me.game_id = cm.game_id AND me.ply = cm.ply
@@ -392,7 +392,29 @@ func (s *Store) MomentPuzzleByID(ctx context.Context, userID, momentID string) (
 		  AND cm.best_move_uci IS NOT NULL`, momentID, userID).Scan(
 		&p.GameID, &p.Opponent, &p.Result, &p.Ply, &p.MoveNumber, &p.FEN,
 		&p.SolutionUCI, &p.PlayedMoveSAN, &p.BestMoveSAN, &p.CpLoss,
-		&p.Title, &p.Explanation, &p.Themes,
+		&p.Title, &p.Explanation, &p.Commentary, &p.Themes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// MomentPuzzleByGamePly returns an owned moment by its stable game/ply pair.
+func (s *Store) MomentPuzzleByGamePly(ctx context.Context, userID, gameID string, ply int) (*MomentPuzzle, error) {
+	var p MomentPuzzle
+	err := s.pool.QueryRow(ctx, `
+		SELECT cm.game_id, g.opponent_username, g.result, cm.ply, cm.move_number,
+		       me.fen_before, cm.best_move_uci, cm.played_move_san, cm.best_move_san,
+		       cm.cp_loss, cm.title, cm.explanation, COALESCE(cm.commentary, ''), ARRAY[cm.tag] AS themes
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id
+		JOIN move_evals me ON me.game_id = cm.game_id AND me.ply = cm.ply
+		WHERE cm.game_id = $1 AND cm.ply = $2 AND g.user_id = $3
+		  AND cm.event_type <> 'success' AND cm.best_move_uci IS NOT NULL`, gameID, ply, userID).Scan(
+		&p.GameID, &p.Opponent, &p.Result, &p.Ply, &p.MoveNumber, &p.FEN,
+		&p.SolutionUCI, &p.PlayedMoveSAN, &p.BestMoveSAN, &p.CpLoss,
+		&p.Title, &p.Explanation, &p.Commentary, &p.Themes,
 	)
 	if err != nil {
 		return nil, err

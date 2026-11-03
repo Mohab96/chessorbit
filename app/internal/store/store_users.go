@@ -71,9 +71,42 @@ func (s *Store) GetUserByID(ctx context.Context, id string) (*model.User, error)
 
 func (s *Store) UpdateUserProfile(ctx context.Context, id string, lichess, chesscom *string, timeClasses []string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE users SET lichess_username=$2, chess_com_username=$3, time_classes=$4 WHERE id=$1`,
+		UPDATE users SET
+			last_lichess_sync = CASE WHEN lichess_username IS DISTINCT FROM $2 THEN NULL ELSE last_lichess_sync END,
+			last_chesscom_sync = CASE WHEN chess_com_username IS DISTINCT FROM $3 THEN NULL ELSE last_chesscom_sync END,
+			lichess_username=$2, chess_com_username=$3, time_classes=$4
+		WHERE id=$1`,
 		id, lichess, chesscom, timeClasses)
 	return err
+}
+
+// DisconnectPlatform removes only that provider's imported games and clears
+// its sync cursor together with the saved username.
+func (s *Store) DisconnectPlatform(ctx context.Context, userID, source string) error {
+	column, jobType := "", ""
+	switch source {
+	case "lichess":
+		column, jobType = "lichess_username", "ingest_lichess"
+	case "chess_com":
+		column, jobType = "chess_com_username", "ingest_chesscom"
+	default:
+		return fmt.Errorf("unsupported platform %q", source)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin platform disconnect: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM jobs WHERE type=$2 AND payload->>'user_id'=$1`, userID, jobType); err != nil {
+		return fmt.Errorf("cancel platform sync jobs: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE user_id=$1 AND source=$2`, userID, source); err != nil {
+		return fmt.Errorf("delete platform games: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET `+column+`=NULL, `+map[string]string{"lichess_username": "last_lichess_sync", "chess_com_username": "last_chesscom_sync"}[column]+`=NULL WHERE id=$1`, userID); err != nil {
+		return fmt.Errorf("clear platform connection: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) SetPassword(ctx context.Context, id, passwordHash string) error {

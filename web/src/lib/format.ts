@@ -21,6 +21,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
+/** Opening names stay readable without their database ECO annotation. */
+export function formatOpeningName(value: string | null | undefined): string {
+  return value?.replace(/\s*\[[A-E]\d{2}\]\s*$/i, "").trim() || "Unknown opening";
+}
+
 export function formatAccuracy(v: number | null | undefined): string {
   if (v === null || v === undefined) return "—";
   return `${v.toFixed(1)}%`;

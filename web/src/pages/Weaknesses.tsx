@@ -285,7 +285,7 @@ function PieChartCard({ title, slices, empty }: { title: string; slices: Array<{
 }
 
 function HeroMoment({ moment, label }: { moment: NonNullable<WeaknessProfileEntry["worstMoment"]>; label: string }) {
-  const alt = `Position before move ${moment.moveNumber}: ${moment.explanation}`;
+  const alt = `Position before move ${moment.moveNumber}, tagged as ${label}`;
   return (
     <figure className="mx-auto flex w-full min-w-0 flex-col items-center gap-3 lg:mx-0">
       <MomentBoard
@@ -298,7 +298,6 @@ function HeroMoment({ moment, label }: { moment: NonNullable<WeaknessProfileEntr
       />
       <figcaption className="w-full text-center text-sm leading-relaxed text-[#8b949e]">
         <p>Worst {label.toLowerCase()}: move {moment.moveNumber} vs {formatOpponent(moment.opponent)}, {formatWeaknessDate(moment.playedAt)}</p>
-        <p className="mt-1">{moment.explanation}</p>
         {moment.swing.kind === "mate" && <p className="mt-1 text-[#f85149]">{formatSwing(moment.swing)}</p>}
       </figcaption>
     </figure>
@@ -327,7 +326,8 @@ function WeaknessRow({ item, open, onToggle, onTrain }: { item: WeaknessProfileE
           </div>
         </div>
         <div className="relative z-[1] pointer-events-none min-w-0 max-[760px]:hidden">
-          <div className="h-[7px] overflow-hidden rounded-full bg-[#161f2e]">
+          <p className="mb-1 text-xs font-medium text-[#8b949e]">{Math.round(item.impactRelative * 100)}% of #1’s estimated ELO cost</p>
+          <div className="h-2 overflow-hidden rounded-full bg-[#161f2e]" role="progressbar" aria-label={`${item.label}: ${Math.round(item.impactRelative * 100)} percent of the top weakness's estimated ELO cost`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.impactRelative * 100)}>
             <div className="h-full rounded-full bg-[linear-gradient(90deg,#f85149,#f0883e)]" style={{ width: `${Math.max(0, Math.min(100, item.impactRelative * 100))}%` }} />
           </div>
           <p className="mt-1.5 text-sm font-semibold tabular-nums text-[#f85149]">+{item.estEloCost} est. ELO</p>
@@ -357,7 +357,7 @@ function WeaknessRow({ item, open, onToggle, onTrain }: { item: WeaknessProfileE
                 bestUci={moment.bestUci}
                 userColor={moment.userColor}
                 size={140}
-                alt={`Position before move ${moment.moveNumber}: ${moment.explanation}`}
+                alt={`Position before move ${moment.moveNumber}, tagged as ${item.label}`}
               />
             )}
             <div className="min-w-0 flex-1">
@@ -365,7 +365,6 @@ function WeaknessRow({ item, open, onToggle, onTrain }: { item: WeaknessProfileE
               {moment ? (
                 <>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#9fb0c3]">Move {moment.moveNumber} as {moment.userColor} vs {formatOpponent(moment.opponent)} · {formatWeaknessDate(moment.playedAt)}</p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#9fb0c3]">{moment.explanation}</p>
                   <p className="mt-1 text-sm text-[#8b949e]">{formatSwing(moment.swing)}</p>
                   <Link className="mt-2.5 inline-flex min-h-10 items-center text-sm font-medium text-[#58a6ff] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c896]" to={`/games/${encodeURIComponent(moment.gameId)}?ply=${moment.ply}`}>
                     Open in game →
@@ -374,7 +373,7 @@ function WeaknessRow({ item, open, onToggle, onTrain }: { item: WeaknessProfileE
               ) : (
                 <p className="mt-1.5 text-sm text-[#8b949e]">No replayable position is available.</p>
               )}
-              <p className="mt-1.5 text-sm text-[#f85149] md:hidden">+{item.estEloCost} est. ELO · {item.momentCount} moments</p>
+              <p className="mt-1.5 text-sm text-[#f85149] md:hidden">+{item.estEloCost} est. ELO · {Math.round(item.impactRelative * 100)}% of #1’s estimated cost · {item.momentCount} moments</p>
             </div>
           </div>
         )}

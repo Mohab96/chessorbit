@@ -18,8 +18,10 @@ import (
 var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 type registerReq struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email            string `json:"email"`
+	Password         string `json:"password"`
+	LichessUsername  string `json:"lichess_username"`
+	ChessComUsername string `json:"chess_com_username"`
 }
 
 // settings returns the effective operator settings, falling back to the
@@ -102,6 +104,16 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "password is too long")
 		return
 	}
+	req.LichessUsername = strings.TrimSpace(req.LichessUsername)
+	req.ChessComUsername = strings.TrimSpace(req.ChessComUsername)
+	if req.LichessUsername != "" && !usernameRe.MatchString(req.LichessUsername) {
+		writeErr(w, http.StatusBadRequest, "invalid lichess username (letters, digits, _ and - only)")
+		return
+	}
+	if req.ChessComUsername != "" && !usernameRe.MatchString(req.ChessComUsername) {
+		writeErr(w, http.StatusBadRequest, "invalid chess.com username (letters, digits, _ and - only)")
+		return
+	}
 	if u, err := h.Store.GetUserByEmail(r.Context(), req.Email); err != nil {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
@@ -132,6 +144,25 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		// gets the full details and can reverse it from the panel.
 		writeErr(w, http.StatusForbidden, "this signup was blocked; contact support if you believe this is a mistake")
 		return
+	}
+	if req.LichessUsername != "" || req.ChessComUsername != "" {
+		var lichess, chesscom *string
+		if req.LichessUsername != "" {
+			lichess = &req.LichessUsername
+		}
+		if req.ChessComUsername != "" {
+			chesscom = &req.ChessComUsername
+		}
+		if err := h.Store.UpdateUserProfile(r.Context(), u.ID, lichess, chesscom, u.TimeClasses); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not save connected chess accounts")
+			return
+		}
+		if lichess != nil {
+			_ = h.Store.EnqueueJob(r.Context(), "ingest_lichess", map[string]string{"user_id": u.ID}, time.Now())
+		}
+		if chesscom != nil {
+			_ = h.Store.EnqueueJob(r.Context(), "ingest_chesscom", map[string]string{"user_id": u.ID}, time.Now())
+		}
 	}
 
 	h.sendVerificationEmail(r.Context(), u)
