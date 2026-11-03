@@ -13,7 +13,7 @@ function NavItem({ to, label, compact = false }: { to: string; label: string; co
       className={({ isActive }) =>
         [
           "inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors",
-          compact ? "min-h-11 min-w-16 flex-col gap-0.5 px-2 py-1 text-xs" : "min-h-10 px-3.5",
+          compact ? "min-h-11 min-w-0 flex-1 flex-col gap-0.5 whitespace-nowrap px-1 py-1 text-[11px]" : "min-h-10 px-3.5",
           isActive
             ? "bg-slate-800 text-emerald-300"
             : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100",
@@ -115,6 +115,7 @@ export function Layout() {
       >
         <NavItem to="/dashboard" label="Home" compact />
         <NavItem to="/games" label="Games" compact />
+        <NavItem to="/weaknesses" label="Weaknesses" compact />
         <NavItem to="/train" label="Train" compact />
         <NavItem to="/settings" label="Settings" compact />
       </nav>

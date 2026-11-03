@@ -18,6 +18,8 @@ import type {
   Puzzle,
   User,
   WeaknessItem,
+  WeaknessProfile,
+  WeaknessProfileEntry,
 } from "./types";
 
 export const MOCK_USER: User = {
@@ -669,6 +671,67 @@ export const mockWeaknesses: WeaknessItem[] = mockDashboard.weaknesses.map((w) =
             ? MOMENT_QE6
             : MOMENT_H6,
 }));
+
+/** Profile-page payload mirrors the camelCase primary-tag API contract. */
+export const mockWeaknessProfile: WeaknessProfile = {
+  window: { key: "90d", from: "2026-08-05T00:00:00Z", to: "2026-11-03T00:00:00Z", gamesAnalyzed: 24 },
+  weaknesses: [...mockWeaknesses.map((weakness, index): WeaknessProfileEntry => {
+    const concept = weakness.tag.replaceAll(" ", "_");
+    const category: WeaknessProfileEntry["category"] = ["fork", "pin", "hanging piece"].includes(weakness.tag)
+      ? "tactical"
+      : weakness.tag === "development lag" || weakness.tag === "tempo loss"
+        ? "opening"
+        : "positional";
+    const example = weakness.example;
+    return {
+      concept,
+      label: weakness.label,
+      category,
+      description: weakness.description,
+      rank: index + 1,
+      estEloCost: weakness.elo_cost,
+      impactRelative: weakness.elo_cost / Math.max(...mockWeaknesses.map((item) => item.elo_cost)),
+      momentCount: weakness.occurrences,
+      gamesAffected: Math.max(1, Math.ceil(weakness.occurrences * 0.65)),
+      trend: index % 3 === 0 ? { direction: "worse", deltaPct: 12 } : null,
+      solve: index % 2 === 0 ? { rate: 0.83, attempts: 12 } : null,
+      worstMoment: example
+        ? {
+            id: `mock-moment-${concept}`,
+            gameId: example.game_id,
+            ply: example.ply,
+            moveNumber: example.move_number,
+            userColor: example.player_color ?? example.side,
+            opponent: { name: example.opponent, rating: 1231 },
+            result: example.result ?? "draw",
+            playedAt: example.played_at ?? "2026-09-26T18:02:00Z",
+            phase: example.phase,
+            fenBefore: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            playedSan: example.played_move_san,
+            playedUci: "a2a3",
+            bestSan: example.best_move_san ?? "Nc3",
+            bestUci: "b1c3",
+            swing: { kind: "cp", pawns: -Math.round(example.cp_loss / 10) / 10 },
+            primaryTag: concept,
+            tags: [concept],
+          }
+        : null,
+    };
+  }), {
+    concept: "development_lag",
+    label: "Development lag",
+    category: "opening",
+    description: "Your pieces come out slowly, leaving the king and center exposed.",
+    rank: 7,
+    estEloCost: 9,
+    impactRelative: 9 / Math.max(...mockWeaknesses.map((item) => item.elo_cost)),
+    momentCount: 3,
+    gamesAffected: 2,
+    trend: null,
+    solve: null,
+    worstMoment: null,
+  }],
+};
 
 /** Every moment behind each weakness (the drill-down list). */
 export const mockWeaknessMoments: Record<string, MomentItem[]> = {

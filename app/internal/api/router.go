@@ -98,6 +98,7 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 			r.Get("/dashboard", h.dashboard)
 
 			r.Get("/weaknesses", h.weaknesses)
+			r.Get("/weaknesses/{concept}", h.weaknessConceptDetail)
 			r.Get("/weaknesses/{tag}/moments", h.weaknessMoments)
 
 			r.Get("/train/queue", h.trainQueue)

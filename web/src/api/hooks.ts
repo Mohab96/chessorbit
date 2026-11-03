@@ -1,5 +1,5 @@
 /** TanStack Query hooks — the only way components talk to the API. */
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
   Dashboard,
@@ -16,6 +16,11 @@ import type {
   User,
   WeaknessMoments,
   WeaknessProfile,
+  WeaknessCategory,
+  WeaknessWindowKey,
+  ConceptDetailResponse,
+  MomentPhaseFilter,
+  MomentResultFilter,
 } from "./types";
 
 export const qk = {
@@ -23,11 +28,13 @@ export const qk = {
   games: (params: GamesParams) => ["games", params] as const,
   game: (id: string) => ["game", id] as const,
   dashboard: ["dashboard"] as const,
-  trainQueue: (concept: string, count: number, source: TrainSource) =>
-    ["trainQueue", concept, count, source] as const,
+  trainQueue: (concept: string, count: number, source: TrainSource, concepts?: string | null, moment?: string | null) =>
+    ["trainQueue", concept, count, source, concepts ?? "", moment ?? ""] as const,
   trainProgress: ["trainProgress"] as const,
-  weaknesses: ["weaknesses"] as const,
+  weaknesses: (window: WeaknessWindowKey, category: WeaknessCategory) => ["weaknesses", window, category] as const,
   weaknessMoments: (tag: string) => ["weaknessMoments", tag] as const,
+  conceptDetail: (concept: string, window: WeaknessWindowKey, result: MomentResultFilter, phase: MomentPhaseFilter) =>
+    ["conceptDetail", concept, window, result, phase] as const,
   engineEval: (fen: string) => ["engineEval", fen] as const,
 };
 
@@ -261,11 +268,41 @@ export function useDashboard() {
 }
 
 /** Full weakness profile (the dashboard shows only the top few). */
-export function useWeaknesses() {
+export function useWeaknesses(window: WeaknessWindowKey = "90d", category: WeaknessCategory = "all") {
   return useQuery({
-    queryKey: qk.weaknesses,
-    queryFn: () => api.get<WeaknessProfile>("/api/weaknesses"),
+    queryKey: qk.weaknesses(window, category),
+    queryFn: async () => {
+      const payload = await api.get<unknown>(`/api/weaknesses?window=${window}&category=${category}`);
+      if (!isWeaknessProfile(payload)) {
+        throw new Error("The weaknesses API returned an incompatible response. Restart the backend and retry.");
+      }
+      return payload;
+    },
+    placeholderData: keepPreviousData,
   });
+}
+
+function isWeaknessProfile(value: unknown): value is WeaknessProfile {
+  if (!value || typeof value !== "object") return false;
+  const profile = value as Partial<WeaknessProfile>;
+  const windowInfo = profile.window;
+  if (
+    !windowInfo ||
+    !["30d", "90d", "all"].includes(windowInfo.key) ||
+    typeof windowInfo.gamesAnalyzed !== "number" ||
+    !Number.isFinite(windowInfo.gamesAnalyzed) ||
+    !Array.isArray(profile.weaknesses)
+  ) return false;
+
+  return profile.weaknesses.every((item) =>
+    Boolean(item) &&
+    typeof item.concept === "string" &&
+    typeof item.label === "string" &&
+    typeof item.category === "string" &&
+    typeof item.estEloCost === "number" &&
+    typeof item.momentCount === "number" &&
+    typeof item.gamesAffected === "number",
+  );
 }
 
 /** Every moment behind one weakness — the "see those 152 moments" drill-down. */
@@ -280,17 +317,48 @@ export function useWeaknessMoments(tag: string | undefined, limit = 50, offset =
   });
 }
 
+export function useConceptDetail(
+  concept: string | undefined,
+  filters: { window: WeaknessWindowKey; result: MomentResultFilter; phase: MomentPhaseFilter },
+) {
+  return useInfiniteQuery({
+    queryKey: qk.conceptDetail(concept ?? "", filters.window, filters.result, filters.phase),
+    enabled: Boolean(concept),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({
+        window: filters.window,
+        result: filters.result,
+        phase: filters.phase,
+        offset: String(pageParam),
+        limit: "12",
+      });
+      return api.get<ConceptDetailResponse>(`/api/weaknesses/${encodeURIComponent(concept ?? "")}?${params}`);
+    },
+    getNextPageParam: (lastPage) =>
+      lastPage.pageInfo.hasMore ? lastPage.pageInfo.offset + lastPage.pageInfo.limit : undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Training
 // ---------------------------------------------------------------------------
 
 export function useTrainQueue(concept: string, count = 10, source: TrainSource = "db") {
+  const pageParams = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const concepts = pageParams.get("concepts");
+  const moment = pageParams.get("moment");
+  const requestedCount = Number(pageParams.get("count"));
+  const effectiveCount = concepts && Number.isInteger(requestedCount) && requestedCount > 0 ? requestedCount : count;
   return useQuery({
-    queryKey: qk.trainQueue(concept, count, source),
-    queryFn: () =>
-      api.get<TrainQueue>(
-        `/api/train/queue?concept=${encodeURIComponent(concept)}&count=${count}&source=${source}`,
-      ),
+    queryKey: qk.trainQueue(concept, effectiveCount, source, concepts, moment),
+    queryFn: () => {
+      const params = new URLSearchParams({ concept, count: String(effectiveCount), source });
+      if (concepts) params.set("concepts", concepts);
+      if (moment) params.set("moment", moment);
+      return api.get<TrainQueue>(`/api/train/queue?${params.toString()}`);
+    },
     staleTime: Infinity,
     retry: 1,
   });

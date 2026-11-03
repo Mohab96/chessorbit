@@ -116,6 +116,46 @@ func (s *Store) WeaknessMoments(ctx context.Context, userID, tag string, windowD
 	return out, total, rows.Err()
 }
 
+// WeaknessMomentsByPrimaryTags lists only moments primarily attributed to any
+// of the supplied stored tags. It is used by the profile's public slug links.
+func (s *Store) WeaknessMomentsByPrimaryTags(ctx context.Context, userID string, tags []string, windowDays, limit, offset int) ([]MomentItem, int, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	where := `g.user_id = $1 AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2) AND cm.primary_tag = ANY($3::text[])`
+	args := []any{userID, windowDays, tags}
+	var total int
+	if err := s.pool.QueryRow(ctx,
+		`SELECT COUNT(*)::int FROM critical_moments cm JOIN games g ON g.id = cm.game_id WHERE `+where,
+		args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	args = append(args, limit, offset)
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+		SELECT %s
+		FROM critical_moments cm
+		JOIN games g ON g.id = cm.game_id
+		WHERE %s
+		ORDER BY cm.cp_loss DESC, COALESCE(g.played_at, g.created_at) DESC
+		LIMIT $%d OFFSET $%d`, momentListCols, where, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []MomentItem
+	for rows.Next() {
+		m, err := scanMomentItem(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, *m)
+	}
+	return out, total, rows.Err()
+}
+
 // WeaknessMomentCount is the number of moments for a tag in the window; it
 // powers the "your moments (N)" training toggle without loading the list.
 func (s *Store) WeaknessMomentCount(ctx context.Context, userID, tag string, windowDays int) (int, error) {

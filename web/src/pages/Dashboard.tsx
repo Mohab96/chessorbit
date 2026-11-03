@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useDashboard, useGames, useTrainProgress, type GamesParams } from "../api/hooks";
+import { useDashboard, useGames, useMe, useTrainProgress, type GamesParams } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { GameTable } from "../components/GameTable";
 import { PatternDeck } from "../components/PatternDeck";
@@ -98,6 +98,7 @@ function phaseInsight(phases: {
 export function DashboardPage() {
   const navigate = useNavigate();
   const dashboard = useDashboard();
+  const me = useMe();
   const progress = useTrainProgress();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<NonNullable<GamesParams["sort"]>>("date_desc");
@@ -202,7 +203,7 @@ export function DashboardPage() {
           {data.patterns.length > 0 && (
             <section aria-label="Pattern spotlight">
               <Card className="border-emerald-500/25 bg-emerald-500/5">
-                <PatternDeck patterns={data.patterns} onTrainConcept={trainConcept} />
+                <PatternDeck patterns={data.patterns} onTrainConcept={trainConcept} scope={me.data?.id ?? "unknown-user"} />
               </Card>
             </section>
           )}

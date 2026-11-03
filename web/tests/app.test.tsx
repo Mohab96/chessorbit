@@ -70,24 +70,45 @@ describe("pages render offline with mock data", () => {
     expect((await screen.findAllByText("bob")).length).toBeGreaterThan(0);
   });
 
-  it("weaknesses page lists every pattern with example moments", async () => {
+  it("weaknesses page prioritizes the biggest leak and expands ranked moments", async () => {
     renderApp("/weaknesses");
     expect(await screen.findByRole("heading", { name: "Weakness profile" })).toBeTruthy();
-    expect((await screen.findAllByText("Pin")).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText(/See all \d+ moments/)).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText("Worst moment")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("BIGGEST LEAK")).toBeTruthy();
+    expect(await screen.findByText("+38 est. ELO")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /See all 9 moments/ })).toBeTruthy();
+    const expand = await screen.findByRole("button", { name: "Expand Rook activation weakness details" });
+    await act(async () => fireEvent.click(expand));
+    expect(await screen.findByText("WORST MOMENT")).toBeTruthy();
     const links = await screen.findAllByRole("link", { name: "Open in game →" });
     expect(links.some((a) => (a.getAttribute("href") ?? "").includes("?ply="))).toBe(true);
   });
 
-  it("weakness drill-down lists the underlying moments", async () => {
+  it("keeps the hero inside the currently selected category", async () => {
+    renderApp("/weaknesses?window=90d&category=positional");
+    expect(await screen.findByText("BIGGEST LEAK")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Rook activation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Positional" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("concept detail shows primary-tag moments, breakdowns and filters", async () => {
     renderApp("/weaknesses/pin");
     expect(await screen.findByRole("heading", { name: "Pin" })).toBeTruthy();
-    expect(await screen.findByText(/9 moments in your analyzed games/)).toBeTruthy();
-    expect(await screen.findByText("Rd8")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /Train these 9 positions/ })).toBeTruthy();
-    const links = await screen.findAllByRole("link", { name: "Open in game →" });
-    expect(links.some((a) => a.getAttribute("href") === "/games/g1?ply=23")).toBe(true);
+    expect(await screen.findByText("9")).toBeTruthy();
+    expect(await screen.findByText("When it happens")).toBeTruthy();
+    expect(await screen.findByText("Which color")).toBeTruthy();
+    expect((await screen.findAllByText("Rd8")).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("link", { name: "Drill 10 of your mistakes" })).toBeTruthy();
+    const links = await screen.findAllByRole("link", { name: "Open in game" });
+    expect(links.some((a) => (a.getAttribute("href") ?? "").includes("?ply="))).toBe(true);
+    expect(await screen.findAllByRole("link", { name: "Practice this →" })).toHaveLength(9);
+  });
+
+  it("shows the filtered-empty state and can clear the filters", async () => {
+    renderApp("/weaknesses/pin?window=90d&result=win&phase=opening");
+    expect(await screen.findByText("No moments match these filters.")).toBeTruthy();
+    expect(screen.getByText("9")).toBeTruthy(); // summary stays window-wide while the list is filtered
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clear filters" })));
+    expect(await screen.findAllByRole("link", { name: "Open in game" })).toHaveLength(9);
   });
 
   it("dashboard survives a fresh account with all-null metrics", async () => {

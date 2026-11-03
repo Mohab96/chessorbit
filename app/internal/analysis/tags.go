@@ -33,9 +33,9 @@ const (
 // (first match wins). Tunable.
 var TagPriority = []string{
 	TagMissedMate, TagHangingPiece, TagFork, TagPin, TagSkewer, TagDiscoveredAttack,
-	TagBackRank, TagKingSafety, TagOutpost, TagIsolatedPawns, TagDoubledPawns,
-	TagBackwardPawns, TagTrappedPiece, TagRookActivation, TagTempoLoss,
-	TagDevelopmentLag, TagTimePressure,
+	TagBackRank, TagKingSafety, TagIsolatedPawns, TagDoubledPawns, TagBackwardPawns,
+	TagTrappedPiece, TagRookActivation, TagOutpost, TagTempoLoss, TagDevelopmentLag,
+	TagTimePressure,
 }
 
 // TacticalTags marks the tags that make a moment type "tactical".

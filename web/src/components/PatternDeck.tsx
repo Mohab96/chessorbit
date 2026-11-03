@@ -6,10 +6,12 @@
  */
 import { useEffect, useState } from "react";
 import type { Pattern } from "../api/types";
+import { formatDate } from "../lib/weaknessFormat";
 
 export interface PatternDeckProps {
   patterns: Pattern[];
   onTrainConcept: (tag: string) => void;
+  scope?: string;
 }
 
 const navButton =
@@ -17,8 +19,47 @@ const navButton =
   "bg-slate-800/80 text-base leading-none text-slate-200 transition-colors hover:bg-slate-700 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
 
-export function PatternDeck({ patterns, onTrainConcept }: PatternDeckProps) {
+const noticeStorageKey = (scope: string) => `postmortem.dashboard.pattern-notices.v1:${scope}`;
+
+interface StoredPatternNotices {
+  firstSeenAt: Record<string, string>;
+}
+
+function patternKey(pattern: Pattern): string {
+  const stableHeadline = pattern.headline.replace(/\d+(?:\.\d+)?%/g, "#");
+  return `${pattern.kind}:${stableHeadline}`;
+}
+
+function readStoredNotices(scope: string): StoredPatternNotices | null {
+  try {
+    const raw = window.localStorage.getItem(noticeStorageKey(scope));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const stored = parsed as Partial<StoredPatternNotices>;
+    if (
+      !stored.firstSeenAt ||
+      typeof stored.firstSeenAt !== "object"
+    ) return null;
+    return { firstSeenAt: stored.firstSeenAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredNotices(scope: string, notices: StoredPatternNotices): void {
+  try {
+    window.localStorage.setItem(noticeStorageKey(scope), JSON.stringify(notices));
+  } catch {
+    // The deck still works when browser storage is unavailable.
+  }
+}
+
+export function PatternDeck({ patterns, onTrainConcept, scope = "default" }: PatternDeckProps) {
   const [index, setIndex] = useState(0);
+  const [notices, setNotices] = useState<
+    Record<string, { firstSeenAt: string; isNew: boolean }>
+  >({});
   const count = patterns.length;
 
   // The deck can shrink or reorder between data refreshes — keep the index sane.
@@ -26,9 +67,34 @@ export function PatternDeck({ patterns, onTrainConcept }: PatternDeckProps) {
     if (count > 0 && index >= count) setIndex(count - 1);
   }, [count, index]);
 
+  useEffect(() => {
+    if (patterns.length === 0) return;
+    const stored = readStoredNotices(scope);
+    const now = new Date().toISOString();
+    const keys = patterns.map(patternKey);
+    const firstSeenAt = { ...(stored?.firstSeenAt ?? {}) };
+    const addedKeys = stored ? keys.filter((key) => !firstSeenAt[key]) : [];
+    for (const key of keys) firstSeenAt[key] ??= now;
+
+    setNotices((current) => {
+      const next = { ...current };
+      for (const key of keys) {
+        next[key] = {
+          firstSeenAt: firstSeenAt[key],
+          // Keep the badge through this visit; first-seen history makes it
+          // an existing insight on later visits, even if it temporarily drops out.
+          isNew: Boolean(current[key]?.isNew || addedKeys.includes(key)),
+        };
+      }
+      return next;
+    });
+    writeStoredNotices(scope, { firstSeenAt });
+  }, [patterns, scope]);
+
   if (count === 0) return null;
   const i = Math.min(index, count - 1);
   const p = patterns[i];
+  const patternNotice = notices[patternKey(p)];
   const step = (delta: number) => setIndex((v) => (v + delta + count) % count);
   const evidence = p.evidence ?? [];
 
@@ -62,6 +128,16 @@ export function PatternDeck({ patterns, onTrainConcept }: PatternDeckProps) {
       </div>
 
       <div key={p.kind} className="animate-card-in">
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          {patternNotice?.isNew && (
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 font-semibold tracking-wide text-emerald-300">
+              NEW
+            </span>
+          )}
+          <span title="When this browser first saw this insight">
+            First seen on this device {formatDate(patternNotice?.firstSeenAt ?? new Date().toISOString())}
+          </span>
+        </div>
         <h3 className="mt-1.5 text-lg font-semibold tracking-tight text-slate-50">
           {p.headline}
         </h3>
@@ -109,11 +185,15 @@ export function PatternDeck({ patterns, onTrainConcept }: PatternDeckProps) {
           <button
             key={pattern.kind}
             type="button"
-            title={pattern.headline}
-            aria-label={`Go to pattern ${n + 1}: ${pattern.headline}`}
+            title={`${pattern.headline}${notices[patternKey(pattern)]?.isNew ? " · New" : ""}`}
+            aria-label={`Go to pattern ${n + 1}: ${pattern.headline}${notices[patternKey(pattern)]?.isNew ? " (new)" : ""}`}
             onClick={() => setIndex(n)}
             className={`h-1.5 flex-1 rounded-full transition-colors ${
-              n === i ? "bg-emerald-400" : "bg-slate-700 hover:bg-slate-600"
+              n === i
+                ? "bg-emerald-400"
+                : notices[patternKey(pattern)]?.isNew
+                  ? "bg-emerald-700 hover:bg-emerald-600"
+                  : "bg-slate-700 hover:bg-slate-600"
             }`}
           />
         ))}

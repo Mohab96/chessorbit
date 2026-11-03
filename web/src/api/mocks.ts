@@ -15,9 +15,11 @@ import {
   mockPuzzles,
   mockWeaknessMoments,
   mockWeaknesses,
+  mockWeaknessProfile,
 } from "./mockData";
 import type {
   Dashboard,
+  ConceptDetailResponse,
   Game,
   GameDetail,
   Paginated,
@@ -27,13 +29,17 @@ import type {
   User,
   WeaknessMoments,
   WeaknessProfile,
+  WeaknessProfileMoment,
+  WeaknessCategory,
 } from "./types";
 
 // ---------------------------------------------------------------------------
 // Mutable mock state
 // ---------------------------------------------------------------------------
 
-let currentUser: User | null = { ...MOCK_USER };
+// The built-in offline account represents an already verified demo profile;
+// registration and login flows still create their own verification states.
+let currentUser: User | null = { ...MOCK_USER, email_verified: true };
 let games: Game[] = mockGames.map((g) => ({ ...g }));
 let progress: ProgressRow[] = mockProgress.map((p) => ({ ...p }));
 const runningSince: Record<string, number> = {};
@@ -50,7 +56,7 @@ const mockSettings = { signup_enabled: true, require_email_verification: false, 
 if (import.meta.env.DEV) {
   // Expose a reset hook for manual testing in the console.
   (window as unknown as Record<string, unknown>).__postmortemMockReset = () => {
-    currentUser = { ...MOCK_USER };
+    currentUser = { ...MOCK_USER, email_verified: true };
     games = mockGames.map((g) => ({ ...g }));
     progress = mockProgress.map((p) => ({ ...p }));
     uploadedCount = 0;
@@ -414,10 +420,77 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
   // ---- weaknesses (full profile + moment drill-down) ---------------------
   if (p === "/api/weaknesses" && method === "GET") {
     requireUser();
+    const windowKey = (url.searchParams.get("window") || "90d") as WeaknessProfile["window"]["key"];
+    const category = (url.searchParams.get("category") || "all") as WeaknessCategory;
+    const weaknesses = mockWeaknessProfile.weaknesses
+      .filter((item) => category === "all" || item.category === category)
+      .sort((a, b) => b.estEloCost - a.estEloCost)
+      .map((item, index, items) => ({
+        ...item,
+        rank: index + 1,
+        impactRelative: items[0]?.estEloCost ? item.estEloCost / items[0].estEloCost : 0,
+      }));
     return {
-      window_days: mockDashboard.window_days,
-      weaknesses: mockWeaknesses,
+      ...mockWeaknessProfile,
+      window: { ...mockWeaknessProfile.window, key: windowKey },
+      weaknesses,
     } satisfies WeaknessProfile as unknown as T;
+  }
+
+  const conceptDetailMatch = p.match(/^\/api\/weaknesses\/([^/]+)$/);
+  if (conceptDetailMatch && method === "GET") {
+    requireUser();
+    const concept = decodeURIComponent(conceptDetailMatch[1]);
+    const weakness = mockWeaknessProfile.weaknesses.find((item) => item.concept === concept);
+    if (!weakness) throw new ApiError(404, "unknown concept");
+    const fallbackMoment = mockWeaknessProfile.weaknesses.find((item) => item.worstMoment)?.worstMoment;
+    const source = weakness.worstMoment ?? fallbackMoment;
+    if (!source) throw new ApiError(500, "missing mock moment");
+    const rows: WeaknessProfileMoment[] = Array.from({ length: weakness.momentCount }, (_, index) => {
+      const playedAt = new Date(Date.UTC(2026, 9, 8 + (index % 24), 12 + index % 10)).toISOString();
+      return {
+        ...source,
+        id: `mock-${concept}-${index}`,
+        gameId: index % 2 === 0 ? "g1" : "g3",
+        ply: 17 + index * 2,
+        moveNumber: 9 + index,
+        result: (["loss", "win", "draw"] as const)[index % 3],
+        playedAt,
+        phase: (["opening", "middlegame", "endgame"] as const)[index % 3],
+        primaryTag: concept,
+        tags: [concept, ...source.tags.filter((tag) => tag !== concept)],
+      };
+    });
+    const result = url.searchParams.get("result") || "all";
+    const phase = url.searchParams.get("phase") || "all";
+    const allWindowMoments = rows;
+    const filtered = allWindowMoments.filter((item) =>
+      (result === "all" || item.result === result) && (phase === "all" || item.phase === phase),
+    );
+    filtered.sort((a, b) => Math.abs(b.swing.kind === "cp" ? b.swing.pawns : 10) - Math.abs(a.swing.kind === "cp" ? a.swing.pawns : 10) || b.playedAt.localeCompare(a.playedAt));
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 12)));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
+    const windowKey = (url.searchParams.get("window") || "90d") as WeaknessProfile["window"]["key"];
+    const matchingRows = filtered.slice(offset, offset + limit);
+    const countBy = (selector: (item: WeaknessProfileMoment) => string) => allWindowMoments.reduce<Record<string, number>>((out, item) => {
+      const key = selector(item);
+      out[key] = (out[key] ?? 0) + 1;
+      return out;
+    }, {});
+    return {
+      concept: { slug: concept, label: weakness.label, category: weakness.category, description: weakness.description },
+      window: { key: windowKey, from: windowKey === "all" ? null : "2026-08-05T00:00:00Z", to: new Date().toISOString() },
+      summary: {
+        momentCount: weakness.momentCount,
+        gamesAffected: weakness.gamesAffected,
+        estEloCost: weakness.estEloCost,
+        solve: weakness.solve,
+        byPhase: { opening: countBy((item) => item.phase).opening ?? 0, middlegame: countBy((item) => item.phase).middlegame ?? 0, endgame: countBy((item) => item.phase).endgame ?? 0 },
+        byColor: { white: countBy((item) => item.userColor).white ?? 0, black: countBy((item) => item.userColor).black ?? 0 },
+      },
+      moments: matchingRows,
+      pageInfo: { offset, limit, totalMatching: filtered.length, hasMore: offset + matchingRows.length < filtered.length },
+    } satisfies ConceptDetailResponse as unknown as T;
   }
 
   const momentsMatch = p.match(/^\/api\/weaknesses\/([^/]+)\/moments$/);
@@ -443,6 +516,31 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     const count = Math.min(20, Math.max(1, Number(url.searchParams.get("count") ?? 10)));
     const source = url.searchParams.get("source") === "moments" ? "moments" : "db";
     const momentsAvailable = mockMomentCounts[concept] ?? mockMomentCounts.mixed;
+    const momentID = url.searchParams.get("moment");
+    if (momentID) {
+      const moment = mockWeaknessProfile.weaknesses.map((item) => item.worstMoment).find((item) => item?.id === momentID);
+      if (!moment) throw new ApiError(404, "unknown moment");
+      const puzzle: Puzzle = {
+        id: `moment:${moment.gameId}:${moment.ply}`,
+        fen: moment.fenBefore,
+        solution_uci: [moment.bestUci],
+        user_moves: [0],
+        rating: 1450,
+        themes: [moment.primaryTag],
+        appeared_in: {
+          game_id: moment.gameId,
+          opponent: moment.opponent.name,
+          result: moment.result,
+          move_number: moment.moveNumber,
+          ply: moment.ply,
+          played_move_san: moment.playedSan,
+          best_move_san: moment.bestSan,
+          cp_loss: Math.round(Math.abs(moment.swing.kind === "cp" ? moment.swing.pawns : 10) * 100),
+          title: `${moment.primaryTag}: ${moment.playedSan}`,
+        },
+      };
+      return { concept: "mixed", source: "moments", moments_available: 1, puzzles: [puzzle] } satisfies TrainQueue as unknown as T;
+    }
     if (source === "moments") {
       let picks = mockMomentPuzzles;
       if (concept !== "mixed") {

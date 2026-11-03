@@ -352,9 +352,70 @@ export interface WeaknessItem extends Weakness {
   example: MomentItem | null;
 }
 
+export type WeaknessWindowKey = "30d" | "90d" | "all";
+export type WeaknessCategory = "all" | "tactical" | "positional" | "opening";
+
+export interface WeaknessProfileMoment {
+  id: string;
+  gameId: string;
+  ply: number;
+  moveNumber: number;
+  userColor: PlayerColor;
+  opponent: { name: string | null; rating: number | null };
+  result: GameResult;
+  playedAt: string;
+  phase: Phase;
+  fenBefore: string;
+  playedSan: string;
+  playedUci: string;
+  bestSan: string;
+  bestUci: string;
+  swing: { kind: "cp"; pawns: number } | { kind: "mate"; movesToMate: number };
+  primaryTag: string;
+  tags: string[];
+}
+
+export interface WeaknessProfileEntry {
+  concept: string;
+  label: string;
+  category: Exclude<WeaknessCategory, "all">;
+  description: string;
+  rank: number;
+  estEloCost: number;
+  impactRelative: number;
+  momentCount: number;
+  gamesAffected: number;
+  trend: null | { direction: "worse" | "better" | "flat"; deltaPct: number };
+  solve: null | { rate: number; attempts: number };
+  worstMoment: WeaknessProfileMoment | null;
+}
+
 export interface WeaknessProfile {
-  window_days: number;
-  weaknesses: WeaknessItem[];
+  window: { key: WeaknessWindowKey; from: string | null; to: string; gamesAnalyzed: number };
+  weaknesses: WeaknessProfileEntry[];
+}
+
+export type MomentResultFilter = "all" | GameResult;
+export type MomentPhaseFilter = "all" | Phase;
+
+export interface ConceptDetailResponse {
+  concept: {
+    slug: string;
+    label: string;
+    category: Exclude<WeaknessCategory, "all">;
+    description: string;
+  };
+  window: { key: WeaknessWindowKey; from: string | null; to: string };
+  summary: {
+    momentCount: number;
+    gamesAffected: number;
+    estEloCost: number;
+    solve: null | { rate: number; attempts: number };
+    byPhase: { opening: number; middlegame: number; endgame: number };
+    byColor: { white: number; black: number };
+  };
+  moments: WeaknessProfileMoment[];
+  pageInfo: { offset: number; limit: number; totalMatching: number; hasMore: boolean };
 }
 
 /** `GET /api/weaknesses/:tag/moments` */

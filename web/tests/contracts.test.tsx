@@ -22,6 +22,7 @@ import {
   useTrainQueue,
   useWeaknesses,
   useWeaknessMoments,
+  useConceptDetail,
 } from "../src/api/hooks";
 import { __setDataModeForTests } from "../src/api/dataSource";
 
@@ -147,47 +148,61 @@ describe("API wire contracts (captured from the real Go backend)", () => {
     expect(result.current.data?.patterns[0].evidence).toBeUndefined();
   });
 
-  it("useWeaknesses consumes the full profile envelope incl. the example moment", async () => {
+  it("useWeaknesses consumes the filtered primary-tag profile envelope", async () => {
     stubJson({
-      window_days: 30,
+      window: { key: "90d", from: "2026-08-05T00:00:00Z", to: "2026-11-03T00:00:00Z", gamesAnalyzed: 12 },
       weaknesses: [
         {
-          rank: 1,
-          tag: "fork",
+          concept: "fork",
           label: "Fork",
-          occurrences: 152,
-          elo_cost: 124,
-          description: "One move attacks two valuable pieces at the same time.",
-          train_theme: "fork",
-          example: {
-            game_id: "686045e3-0225-443b-bc00-efe5f33f1bbb",
-            opponent: "horihoron",
-            result: "loss",
-            player_color: "black",
-            played_at: "2026-09-26T17:31:02Z",
+          category: "tactical",
+          description: "One move attacks two valuable pieces at once.",
+          rank: 1,
+          estEloCost: 124,
+          impactRelative: 1,
+          momentCount: 152,
+          gamesAffected: 18,
+          trend: null,
+          solve: null,
+          worstMoment: {
+            id: "m_123",
+            gameId: "686045e3-0225-443b-bc00-efe5f33f1bbb",
             ply: 31,
-            move_number: 16,
-            side: "black",
-            played_move_san: "axb5",
-            best_move_san: "Qxe5",
-            cp_loss: 1000,
+            moveNumber: 16,
+            userColor: "black",
+            opponent: { name: "horihoron", rating: 1231 },
+            result: "loss",
+            playedAt: "2026-09-26T17:31:02Z",
             phase: "middlegame",
-            title: "Missed Qxe5!",
-            explanation:
-              "You played axb5. Qxe5 was stronger — one move attacks two valuable pieces at the same time. Estimated cost: 10.0 pawns.",
-            primary_tag: "fork",
+            fenBefore: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            playedSan: "axb5",
+            playedUci: "a7b5",
+            bestSan: "Qxe5",
+            bestUci: "d6e5",
+            swing: { kind: "mate", movesToMate: 3 },
+            primaryTag: "fork",
+            tags: ["fork"],
           },
         },
       ],
     });
 
-    const { result } = renderWithClient(() => useWeaknesses());
+    const { result } = renderWithClient(() => useWeaknesses("90d", "all"));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.weaknesses[0].occurrences).toBe(152);
-    expect(result.current.data?.weaknesses[0].example?.ply).toBe(31);
-    expect(result.current.data?.weaknesses[0].example?.game_id).toBe(
+    expect(result.current.data?.window.gamesAnalyzed).toBe(12);
+    expect(result.current.data?.weaknesses[0].momentCount).toBe(152);
+    expect(result.current.data?.weaknesses[0].worstMoment?.ply).toBe(31);
+    expect(result.current.data?.weaknesses[0].worstMoment?.swing).toEqual({ kind: "mate", movesToMate: 3 });
+    expect(result.current.data?.weaknesses[0].worstMoment?.gameId).toBe(
       "686045e3-0225-443b-bc00-efe5f33f1bbb",
     );
+  });
+
+  it("rejects a legacy weaknesses payload with a clear API-version error", async () => {
+    stubJson({ window_days: 30, weaknesses: [] });
+    const { result } = renderWithClient(() => useWeaknesses());
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error?.message).toMatch(/incompatible response/i);
   });
 
   it("useWeaknessMoments consumes the moment drill-down envelope", async () => {
@@ -223,6 +238,26 @@ describe("API wire contracts (captured from the real Go backend)", () => {
     expect(result.current.data?.tag).toBe("fork");
     expect(result.current.data?.total).toBe(152);
     expect(result.current.data?.items[0].played_move_san).toBe("Bxa1");
+  });
+
+  it("useConceptDetail requests the filtered paginated endpoint", async () => {
+    stubJson({
+      concept: { slug: "fork", label: "Fork", category: "tactical", description: "A fork." },
+      window: { key: "90d", from: "2026-08-05T00:00:00Z", to: "2026-11-03T00:00:00Z" },
+      summary: {
+        momentCount: 1, gamesAffected: 1, estEloCost: 5, solve: null,
+        byPhase: { opening: 0, middlegame: 1, endgame: 0 }, byColor: { white: 0, black: 1 },
+      },
+      moments: [],
+      pageInfo: { offset: 0, limit: 12, totalMatching: 0, hasMore: false },
+    });
+    const { result } = renderWithClient(() => useConceptDetail("fork", { window: "90d", result: "loss", phase: "middlegame" }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.pages[0].summary.momentCount).toBe(1);
+    const request = vi.mocked(fetch).mock.calls[0][0];
+    expect(String(request)).toContain("/api/weaknesses/fork?");
+    expect(String(request)).toContain("result=loss");
+    expect(String(request)).toContain("phase=middlegame");
   });
 
   it("useTrainQueue consumes source, moments_available and moment provenance", async () => {
@@ -261,5 +296,16 @@ describe("API wire contracts (captured from the real Go backend)", () => {
       "08c2c3a7-aa3f-4428-8540-afcbd84be390",
     );
     expect(result.current.data?.puzzles[0].appeared_in?.ply).toBe(60);
+  });
+
+  it("useTrainQueue requests a single position by moment id", async () => {
+    stubJson({ concept: "fork", source: "moments", moments_available: 1, puzzles: [] });
+    const previousURL = `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState({}, "", "/train?moment=moment-123");
+
+    const { result } = renderWithClient(() => useTrainQueue("fork", 10, "moments"));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain("moment=moment-123");
+    window.history.replaceState({}, "", previousURL);
   });
 });

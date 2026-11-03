@@ -2,12 +2,19 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"postmortem/internal/auth"
 	"postmortem/internal/model"
+	"postmortem/internal/store"
 	"postmortem/internal/training"
 )
 
@@ -33,12 +40,44 @@ func (h *Handler) trainQueue(w http.ResponseWriter, r *http.Request) {
 		count = v
 	}
 
+	conceptSlugs := q.Get("concepts")
+	if conceptSlugs == "" && concept != "mixed" {
+		if _, ok := weaknessConceptBySlug(concept); ok {
+			conceptSlugs = concept
+		}
+	}
+
 	rating, err := h.Store.UserSkillRating(ctx, u.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
 	}
 	bandMin, bandMax := rating-300, rating+150
+	if momentID := q.Get("moment"); momentID != "" {
+		moment, err := h.Store.MomentPuzzleByID(ctx, u.ID, momentID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, "unknown moment")
+			return
+		}
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"concept": "mixed", "source": "moments", "moments_available": 1,
+			"puzzles": []map[string]any{momentPuzzleJSON(fmt.Sprintf("moment:%s:%d", moment.GameID, moment.Ply), *moment, rating)},
+		})
+		return
+	}
+	if conceptSlugs != "" {
+		slugs, err := parseWeaknessConceptSlugs(conceptSlugs)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		h.weaknessConceptQueue(w, r, u.ID, concept, source, count, rating, bandMin, bandMax, slugs)
+		return
+	}
 
 	// How many of the user's own moments this concept has — drives the
 	// "your moments (N)" toggle and the honest db-mode provenance line.
@@ -216,13 +255,209 @@ func (h *Handler) trainAttempt(w http.ResponseWriter, r *http.Request) {
 	if req.Concept == "" {
 		req.Concept = "mixed"
 	}
-	if err := h.Store.InsertAttempt(r.Context(), u.ID, req.PuzzleID, req.Concept, req.Solved); err != nil {
+	puzzleID, concept := resolveAttemptAttribution(req.PuzzleID, req.Concept)
+	if strings.HasPrefix(req.PuzzleID, "moment:") {
+		parts := strings.Split(req.PuzzleID, ":")
+		if len(parts) == 3 {
+			ply, parseErr := strconv.Atoi(parts[2])
+			if parseErr == nil {
+				if tag, lookupErr := h.Store.MomentPrimaryTag(r.Context(), parts[1], ply); lookupErr == nil && tag != "" {
+					concept = weaknessSlugForTag(tag)
+				}
+			}
+		}
+	}
+	if err := h.Store.InsertAttempt(r.Context(), u.ID, puzzleID, concept, req.Solved); err != nil {
 		writeErr(w, http.StatusInternalServerError, "could not record attempt")
 		return
 	}
 	h.track(r.Context(), &u.ID, "train_attempt", "/train",
 		map[string]any{"concept": req.Concept, "solved": req.Solved})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) weaknessConceptQueue(w http.ResponseWriter, r *http.Request, userID, responseConcept, source string, count, rating, bandMin, bandMax int, slugs []string) {
+	selected := make([]weaknessConcept, 0, len(slugs))
+	sources := make([]store.WeaknessConceptSource, 0, len(slugs))
+	for _, slug := range slugs {
+		concept, _ := weaknessConceptBySlug(slug)
+		selected = append(selected, concept)
+		sources = append(sources, store.WeaknessConceptSource{Slug: slug, Tags: conceptAliases(concept)})
+	}
+	to := time.Now().UTC()
+	from := to.AddDate(0, 0, -h.Cfg.WeaknessWindowDays)
+	previous := from.AddDate(0, 0, -h.Cfg.WeaknessWindowDays)
+	aggregates, err := h.Store.WeaknessProfileAggregates(r.Context(), userID, &from, &previous, to, sources)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	weights := make([]int, len(slugs))
+	aggBySlug := make(map[string]int, len(aggregates))
+	for _, a := range aggregates {
+		aggBySlug[a.Concept] = a.WeightedLoss
+	}
+	for i, slug := range slugs {
+		weights[i] = aggBySlug[slug]
+	}
+	quotas := distributeConceptCounts(weights, count)
+
+	var totalMoments int
+	for _, concept := range selected {
+		available, err := h.Store.WeaknessPrimaryMomentCount(r.Context(), userID, concept.Tags, h.Cfg.WeaknessWindowDays)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		totalMoments += available
+	}
+
+	seen := map[string]bool{}
+	out := make([]map[string]any, 0, count)
+	for i, concept := range selected {
+		quota := quotas[i]
+		if quota <= 0 {
+			continue
+		}
+		ownAdded := 0
+		if source == "moments" {
+			moments, err := h.Store.MomentPuzzlesByPrimaryTags(r.Context(), userID, concept.Tags, h.Cfg.WeaknessWindowDays, quota)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, "database error")
+				return
+			}
+			for _, moment := range moments {
+				id := fmt.Sprintf("moment:%s:%d", moment.GameID, moment.Ply)
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				out = append(out, momentPuzzleJSON(id, moment, rating))
+				ownAdded++
+				if len(out) >= count {
+					break
+				}
+			}
+		}
+		remaining := quota - ownAdded
+		for _, tag := range concept.Tags {
+			if remaining <= 0 || len(out) >= count {
+				break
+			}
+			puzzles, err := h.themedPuzzles(r.Context(), tag, bandMin, bandMax, remaining)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, "database error")
+				return
+			}
+			for _, puzzle := range puzzles {
+				if seen[puzzle.ID] {
+					continue
+				}
+				prepared, err := training.PreparePuzzle(puzzle.FEN, puzzle.Moves)
+				if err != nil {
+					continue
+				}
+				seen[puzzle.ID] = true
+				out = append(out, puzzleJSON(fmt.Sprintf("concept:%s:%s", concept.Slug, puzzle.ID), puzzle, prepared, rating))
+				remaining--
+			}
+		}
+	}
+	if len(out) < count {
+		extra, err := h.Store.SelectPuzzlesAny(r.Context(), bandMin, bandMax, count-len(out)+10)
+		if err == nil {
+			for _, puzzle := range extra {
+				if seen[puzzle.ID] {
+					continue
+				}
+				prepared, err := training.PreparePuzzle(puzzle.FEN, puzzle.Moves)
+				if err != nil {
+					continue
+				}
+				seen[puzzle.ID] = true
+				out = append(out, puzzleJSON(fmt.Sprintf("concept:%s:%s", slugs[0], puzzle.ID), puzzle, prepared, rating))
+				if len(out) >= count {
+					break
+				}
+			}
+		}
+	}
+	if responseConcept == "" {
+		responseConcept = "mixed"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"concept": responseConcept, "source": source,
+		"moments_available": totalMoments, "puzzles": out,
+	})
+}
+
+func momentPuzzleJSON(id string, moment store.MomentPuzzle, rating int) map[string]any {
+	return map[string]any{
+		"id": id, "fen": moment.FEN, "solution_uci": []string{moment.SolutionUCI},
+		"rating": rating, "themes": moment.Themes, "user_moves": []int{0},
+		"appeared_in": map[string]any{
+			"game_id": moment.GameID, "opponent": moment.Opponent, "result": moment.Result,
+			"move_number": moment.MoveNumber, "ply": moment.Ply,
+			"played_move_san": moment.PlayedMoveSAN, "best_move_san": moment.BestMoveSAN,
+			"cp_loss": moment.CpLoss, "title": moment.Title,
+		},
+	}
+}
+
+func puzzleJSON(id string, puzzle model.Puzzle, prepared *training.Prepared, rating int) map[string]any {
+	return map[string]any{
+		"id": id, "fen": prepared.FEN, "solution_uci": prepared.Solution,
+		"rating": puzzle.Rating, "themes": puzzle.Themes, "user_moves": prepared.UserMoves,
+	}
+}
+
+func distributeConceptCounts(weights []int, count int) []int {
+	if len(weights) == 0 || count <= 0 {
+		return make([]int, len(weights))
+	}
+	positive := make([]float64, len(weights))
+	total := 0.0
+	for i, weight := range weights {
+		positive[i] = float64(max(0, weight))
+		total += positive[i]
+	}
+	if total == 0 {
+		for i := range positive {
+			positive[i] = 1
+			total++
+		}
+	}
+	out := make([]int, len(weights))
+	remainders := make([]float64, len(weights))
+	allocated := 0
+	for i, weight := range positive {
+		quota := float64(count) * weight / total
+		out[i] = int(math.Floor(quota))
+		remainders[i] = quota - float64(out[i])
+		allocated += out[i]
+	}
+	for allocated < count {
+		best := 0
+		for i := 1; i < len(remainders); i++ {
+			if remainders[i] > remainders[best] {
+				best = i
+			}
+		}
+		out[best]++
+		remainders[best] = -1
+		allocated++
+	}
+	return out
+}
+
+func resolveAttemptAttribution(puzzleID, concept string) (string, string) {
+	if strings.HasPrefix(puzzleID, "concept:") {
+		parts := strings.SplitN(puzzleID, ":", 3)
+		if len(parts) == 3 {
+			return parts[2], parts[1]
+		}
+	}
+	return puzzleID, concept
 }
 
 func (h *Handler) trainProgress(w http.ResponseWriter, r *http.Request) {
