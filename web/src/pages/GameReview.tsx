@@ -16,7 +16,6 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingBlock,
-  PageHeader,
   Spinner,
 } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -51,9 +50,6 @@ export function GameReviewPage() {
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
   const [engineEnabled, setEngineEnabled] = useState(false);
-  // The eval curve is the map of the game — keep the diagnosis to one paragraph
-  // unless the reader asks for the full story.
-  const [narrativeOpen, setNarrativeOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const deepLinkRaw = searchParams.get("ply");
   const deepLinkPly =
@@ -326,52 +322,43 @@ export function GameReviewPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4">
         <Link className="btn btn-ghost min-h-9 px-2.5 py-1 text-sm" to="/games">
           ← All games
         </Link>
-        {status === "done" && (
-          <button
-            type="button"
-            className="btn btn-primary ml-auto text-xs"
-            onClick={() => navigate(`/games/${g.id}/documentary`)}
-          >
-            ▶ Watch documentary — {documentaryMinutes(evals, moments.length)} min
-          </button>
-        )}
-      </div>
-
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="col-span-2 row-start-2 min-w-0 text-left md:col-span-1 md:col-start-2 md:row-start-1 md:text-center">
+          <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-bold text-slate-50 md:justify-center md:text-2xl">
             <span>
               {userColor === "white"
                 ? `${playerLabel} vs ${g.opponent_username ?? "opponent"}`
                 : `${g.opponent_username ?? "opponent"} vs ${playerLabel}`}
             </span>
-            <span className="text-base font-medium text-slate-400 tabular-nums">
+            <span className="text-sm font-medium text-slate-400 tabular-nums">
               {userColor === "white"
                 ? `(${g.user_rating ?? "?"} vs ${g.opponent_rating ?? "?"})`
                 : `(${g.opponent_rating ?? "?"} vs ${g.user_rating ?? "?"})`}
             </span>
             <span className={`pill ${resultBadgeClass(g.result)}`}>{resultLabel(g.result)}</span>
-          </span>
-        }
-        subtitle={
-          <span className="flex flex-wrap gap-x-2 gap-y-1">
-            <span>
-              {formatOpeningName(g.opening_name)}
-            </span>
+          </h1>
+          <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-sm text-slate-400 md:justify-center">
+            <span>{formatOpeningName(g.opening_name)}</span>
             <span aria-hidden>·</span>
             <span>{formatDate(g.played_at)}</span>
             <span aria-hidden>·</span>
-            <span>
-              {g.num_moves ?? evals.length / 2} moves · {g.time_control ?? "?"} (
-              {timeClassLabel(g.time_class)})
-            </span>
-          </span>
-        }
-      />
+            <span>{g.num_moves ?? evals.length / 2} moves · {g.time_control ?? "?"} ({timeClassLabel(g.time_class)})</span>
+          </p>
+        </div>
+        {status === "done" && (
+          <button
+            type="button"
+            className="btn btn-primary justify-self-end text-xs"
+            onClick={() => navigate(`/games/${g.id}/documentary`)}
+          >
+            ▶ Watch documentary — {documentaryMinutes(evals, moments.length)} min
+          </button>
+        )}
+        {status !== "done" && <span className="hidden md:block" aria-hidden="true" />}
+      </header>
 
       {busy && (
         <Card className="flex items-center gap-3 border-sky-500/25 bg-sky-500/10">
@@ -683,7 +670,7 @@ export function GameReviewPage() {
             {paragraphs.length > 0 ? (
               <div className="mt-3">
                 <div className="flex flex-col gap-3">
-                  {(narrativeOpen ? paragraphs : paragraphs.slice(0, 1)).map((p, i) => (
+                  {paragraphs.map((p, i) => (
                     <p
                       key={i}
                       className={`prose-app border-l-2 pl-3 ${
@@ -708,16 +695,6 @@ export function GameReviewPage() {
                     </p>
                   ))}
                 </div>
-                {paragraphs.length > 1 && (
-                  <button
-                    type="button"
-                    aria-expanded={narrativeOpen}
-                    className="mt-2 text-xs font-medium text-emerald-300/90 hover:text-emerald-200"
-                    onClick={() => setNarrativeOpen((v) => !v)}
-                  >
-                    {narrativeOpen ? "Show less ↑" : "Read more ↓"}
-                  </button>
-                )}
                 <p className="mt-3 text-xs text-slate-500 italic">
                   Hover a highlighted move to preview it on the board — click to jump there.
                 </p>
@@ -836,7 +813,7 @@ function MoveExplanationPanel({
           {explanation.isFetching && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
           {explanation.isError && <span className="text-amber-200">Could not explain this move. Use the button to retry.</span>}
           {explanation.data && <>
-            <p className="line-clamp-3"><MoveText text={explanation.data.explanation} replay={replay} moments={moments} onPreview={onPreview} onSelect={onSelect} /></p>
+            <p><MoveText text={explanation.data.explanation} replay={replay} moments={moments} onPreview={onPreview} onSelect={onSelect} /></p>
             <AnalysisReportButton gameId={gameId} ply={ply} explanation={explanation.data.explanation} />
           </>}
         </div>
