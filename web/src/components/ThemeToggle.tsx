@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Theme = "dark" | "light";
 
@@ -13,12 +13,21 @@ function setTheme(theme: Theme) {
     "content",
     theme === "light" ? "#f8fafc" : "#020617",
   );
+  window.dispatchEvent(new CustomEvent("postmortem-theme-change", { detail: theme }));
 }
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const [theme, setCurrentTheme] = useState<Theme>(
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
+  useEffect(() => {
+    const syncTheme = (event: Event) => {
+      const next = (event as CustomEvent<Theme>).detail;
+      if (next === "light" || next === "dark") setCurrentTheme(next);
+    };
+    window.addEventListener("postmortem-theme-change", syncTheme);
+    return () => window.removeEventListener("postmortem-theme-change", syncTheme);
+  }, []);
   const nextTheme = theme === "light" ? "dark" : "light";
   const label = `Switch to ${nextTheme} mode`;
   const modeLabel = theme === "light" ? "Light mode" : "Dark mode";

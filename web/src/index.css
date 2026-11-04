@@ -311,6 +311,60 @@ body {
   color: #7e22ce;
 }
 
+/* The weakness pages and shell use a few product palette hex utilities rather
+   than Tailwind slate classes. Keep those surfaces readable in light mode too. */
+:root[data-theme="light"] body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+:root[data-theme="light"] [class*="bg-[#030712]"],
+:root[data-theme="light"] [class*="bg-[#080d17]"] {
+  background-color: #f8fafc !important;
+}
+:root[data-theme="light"] [class*="bg-[#0b1220]"],
+:root[data-theme="light"] [class*="bg-[#0b1420]"] {
+  background-color: #ffffff !important;
+}
+:root[data-theme="light"] [class*="bg-[#080e1a]"],
+:root[data-theme="light"] [class*="bg-[#111827]"],
+:root[data-theme="light"] [class*="bg-[#1a2333]"],
+:root[data-theme="light"] [class*="bg-[#161f2e]"],
+:root[data-theme="light"] [class*="bg-[#151e2c]"] {
+  background-color: #f1f5f9 !important;
+}
+:root[data-theme="light"] [class*="bg-[linear-gradient(135deg,#071a17_0%,#0b1220_55%)]"] {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f8fafc 70%) !important;
+}
+:root[data-theme="light"] [class*="border-[#1a2333]"],
+:root[data-theme="light"] [class*="border-[#1a2535]"],
+:root[data-theme="light"] [class*="border-[#17202f]"],
+:root[data-theme="light"] [class*="border-[#26364d]"],
+:root[data-theme="light"] [class*="border-[#1f2937]"] {
+  border-color: #cbd5e1 !important;
+}
+:root[data-theme="light"] [class*="text-[#e6edf3]"] {
+  color: #0f172a !important;
+}
+:root[data-theme="light"] [class*="text-[#8b949e]"],
+:root[data-theme="light"] [class*="text-[#9fb0c3]"] {
+  color: #475569 !important;
+}
+:root[data-theme="light"] [class*="text-[#6e7b8c]"],
+:root[data-theme="light"] [class*="text-[#566274]"] {
+  color: #64748b !important;
+}
+:root[data-theme="light"] [class*="text-[#d9b95c]"] {
+  color: #92400e !important;
+}
+:root[data-theme="light"] [class*="text-[#f0a09a]"] {
+  color: #b91c1c !important;
+}
+:root[data-theme="light"] .weakness-secondary {
+  border-color: #cbd5e1 !important;
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+}
+
 :root[data-theme="light"] [class*="bg-red-950"].text-red-100,
 :root[data-theme="light"] [class*="bg-emerald-950"].text-emerald-100 {
   color: #f1f5f9;

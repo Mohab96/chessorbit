@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useExplainGameMove, useExplainPosition, useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
+import { useEngineEval, useExplainGameMove, useExplainPosition, useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
 import { BoardView, type BoardBadge } from "../components/BoardView";
@@ -50,6 +50,7 @@ export function GameReviewPage() {
 
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
+  const [engineEnabled, setEngineEnabled] = useState(false);
   // The eval curve is the map of the game — keep the diagnosis to one paragraph
   // unless the reader asks for the full story.
   const [narrativeOpen, setNarrativeOpen] = useState(false);
@@ -66,7 +67,7 @@ export function GameReviewPage() {
   const moveByPly = useMemo(() => new Map(replay.moves.map((m) => [m.ply, m])), [replay]);
 
   // Live line explorer: any legal move on the board branches off the game.
-  const explore = useExploration();
+  const explore = useExploration(engineEnabled);
   const exploreLine = explore.line;
   const stopExplore = explore.stop;
   const popExplore = explore.pop;
@@ -131,6 +132,8 @@ export function GameReviewPage() {
   const gameFen = positionForCursor(replay.fens, boardCursor);
   const displayedFen = explore.currentFen ?? gameFen;
   const canExplore = game.data?.game.analysis_status === "done" && evals.length > 0;
+  const mainlineEngineFen = positionForCursor(replay.fens, cursor);
+  const mainlineEngine = useEngineEval(engineEnabled && canExplore && !exploreLine ? mainlineEngineFen : null);
 
   const handlePlay = (from: string, to: string, promotion?: string): boolean => {
     if (!canExplore) return false;
@@ -143,17 +146,6 @@ export function GameReviewPage() {
       to,
       promotion,
     });
-  };
-
-  const analyzeMainlineMove = (ply: number) => {
-    const move = replay.moves.find((item) => item.ply === ply);
-    if (!move) return;
-    const baseFen = positionForCursor(replay.fens, ply);
-    const baseEvalWhite = positionEvalWhite(evals, ply) ?? 0;
-    stopExplore();
-    setPreview(null);
-    setCursor(ply);
-    explore.play({ basePly: ply, baseFen, baseEvalWhite, from: move.from, to: move.to, promotion: move.uci.slice(4, 5) || undefined });
   };
 
   const boardInput = useBoardInput({
@@ -247,6 +239,9 @@ export function GameReviewPage() {
   }
   if (exploredLast && explore.bestMove) {
     arrows.push({ from: explore.bestMove.from, to: explore.bestMove.to, color: "#3fb950" });
+  } else if (engineEnabled && !effectivePreview && !activeMoment && mainlineEngine.data?.fen === gameFen) {
+    const best = parseUci(mainlineEngine.data.best_uci);
+    if (best) arrows.push({ from: best.from, to: best.to, color: "#3fb950" });
   }
 
   // The move-quality badge rides on the piece that just moved on the board:
@@ -280,7 +275,9 @@ export function GameReviewPage() {
     ? exploredLast
       ? exploredLast.evalWhiteAfter
       : exploreLine.baseEvalWhite
-    : positionEvalWhite(evals, boardCursor);
+    : engineEnabled && mainlineEngine.data?.fen === gameFen
+      ? mainlineEngine.data.eval_white
+      : positionEvalWhite(evals, boardCursor);
 
   const goTo = (ply: number) => {
     setPreview(null);
@@ -578,6 +575,21 @@ export function GameReviewPage() {
             </button>
           </div>
 
+          <div className="mx-auto mt-2 flex w-full max-w-[620px] justify-center">
+            <button
+              type="button"
+              className={`btn min-h-10 px-3 text-xs ${engineEnabled ? "border border-emerald-400/40 bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20" : "btn-secondary"}`}
+              aria-pressed={engineEnabled}
+              aria-label={`Turn engine analysis ${engineEnabled ? "off" : "on"}`}
+              title={canExplore ? "Live engine evaluation and best-move arrow for the current position" : "Available after this game has been analyzed"}
+              disabled={!canExplore}
+              onClick={() => setEngineEnabled((enabled) => !enabled)}
+            >
+              <span aria-hidden="true">{engineEnabled ? "●" : "○"}</span>
+              Engine analysis: {engineEnabled ? "On" : "Off"}{engineEnabled && (mainlineEngine.isFetching || explore.evalPending) ? " · Evaluating…" : ""}
+            </button>
+          </div>
+
           {/* Scrubber */}
           <div className="mx-auto mt-2 w-full max-w-[620px]">
             <input
@@ -597,13 +609,15 @@ export function GameReviewPage() {
                 <p className="min-w-0 text-sm text-slate-300">
                   Selected: <span className="font-mono font-normal text-slate-100" title={`Preview ${selectedMainlineMove.san} on the board`}>{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
                 </p>
-                <button
-                    type="button"
-                    className="btn btn-primary min-h-10 px-3 py-1.5 text-xs"
-                    onClick={() => analyzeMainlineMove(selectedMainlineMove.ply)}
-                  >
-                    Analyze this move
-                </button>
+                <MoveExplanationPanel
+                  key={`${g.id}-${selectedMainlineMove.ply}`}
+                  gameId={g.id}
+                  ply={selectedMainlineMove.ply}
+                  replay={replay}
+                  moments={moments}
+                  onPreview={(ref) => setPreview(ref ? ref.moment ? { kind: "moment", moment: ref.moment } : { kind: "move", ref } : null)}
+                  onSelect={jumpTo}
+                />
               </div>
             </section>
           )}
@@ -644,21 +658,9 @@ export function GameReviewPage() {
             </div>
           )}
 
-          {!exploreLine && selectedMainlineMove && (
-            <MoveExplanationPanel
-              key={`${g.id}-${selectedMainlineMove.ply}`}
-              gameId={g.id}
-              ply={selectedMainlineMove.ply}
-              replay={replay}
-              moments={moments}
-              onPreview={(ref) => setPreview(ref ? ref.moment ? { kind: "moment", moment: ref.moment } : { kind: "move", ref } : null)}
-              onSelect={jumpTo}
-            />
-          )}
-
           {canExplore && !exploreLine && (
             <p className="mx-auto mt-1 w-full max-w-[620px] text-xs text-slate-500 italic">
-              Drag or click any piece to explore a different line — the engine scores each move live.
+              Drag or click any piece to explore a different line. Turn on engine analysis for live evaluations and best-move arrows.
             </p>
           )}
         </div>
@@ -814,20 +816,18 @@ function MoveExplanationPanel({
   const requested = explainMove.variables?.ply === ply;
 
   return (
-    <section className="mx-auto w-full max-w-[620px] rounded-xl border border-slate-800 bg-slate-900/70 p-3" aria-label="Selected move explanation">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-300">Want to understand this move?</p>
+    <>
         <button
           type="button"
           className="btn btn-secondary min-h-10 px-3 py-1.5 text-xs"
           onClick={() => { explainMove.reset(); explainMove.mutate({ game_id: gameId, ply }); }}
           disabled={explainMove.isPending}
+          aria-label="Explain selected move"
         >
           {explainMove.isPending ? "Explaining…" : "Explain move"}
         </button>
-      </div>
       {requested && (
-        <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">
+        <div className="mt-2 w-full rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">Why this move?</p>
           {explainMove.isPending && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
           {explainMove.isError && <span className="text-amber-200">Could not explain this move. Try again.</span>}
@@ -837,6 +837,6 @@ function MoveExplanationPanel({
           </>}
         </div>
       )}
-    </section>
+    </>
   );
 }

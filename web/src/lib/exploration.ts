@@ -74,7 +74,7 @@ export function lastMoveCpLoss(line: ExploreLine | null): number | null {
   return cpLossBetween(before, line.moves[i].evalWhiteAfter, moverOfPly(line.basePly + i) === "white");
 }
 
-export function useExploration(): Exploration {
+export function useExploration(enabled = true): Exploration {
   // The ref is the synchronous source of truth (a move's legality must be
   // answered before React re-renders); state mirrors it for rendering.
   const lineRef = useRef<ExploreLine | null>(null);
@@ -86,8 +86,8 @@ export function useExploration(): Exploration {
   }, []);
 
   const lastFen = line && line.moves.length > 0 ? line.moves[line.moves.length - 1].fenAfter : null;
-  const engine = useEngineEval(lastFen);
-  const currentEngineEval = engine.data?.fen === lastFen ? engine.data : undefined;
+  const engine = useEngineEval(enabled ? lastFen : null);
+  const currentEngineEval = enabled && engine.data?.fen === lastFen ? engine.data : undefined;
   const bestMove = useMemo<ExploreBestMove | null>(() => {
     if (!lastFen || !currentEngineEval?.best_uci) return null;
     const uci = currentEngineEval.best_uci.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -109,6 +109,7 @@ export function useExploration(): Exploration {
 
   // Latch the engine's verdict into the move it belongs to.
   useEffect(() => {
+    if (!enabled) return;
     const data = engine.data;
     const cur = lineRef.current;
     if (!data || !cur || cur.moves.length === 0) return;
@@ -116,7 +117,7 @@ export function useExploration(): Exploration {
     if (last.fenAfter !== data.fen || last.evalWhiteAfter === data.eval_white) return;
     const moves = cur.moves.slice(0, -1).concat({ ...last, evalWhiteAfter: data.eval_white });
     commit({ ...cur, moves });
-  }, [engine.data, commit]);
+  }, [enabled, engine.data, commit]);
 
   const play = useCallback(
     (args: PlayArgs): boolean => {
@@ -182,8 +183,8 @@ export function useExploration(): Exploration {
     currentFen: last?.fenAfter ?? null,
     currentEvalWhite: last ? currentEngineEval?.eval_white ?? last.evalWhiteAfter : null,
     bestMove,
-    evalPending: Boolean(last && !currentEngineEval && !engine.isError),
-    evalFailed: engine.isError,
+    evalPending: Boolean(enabled && last && !currentEngineEval && !engine.isError),
+    evalFailed: enabled && engine.isError,
     lastMove: last ? { san: last.san, from: last.from, to: last.to } : null,
     play,
     pop,
