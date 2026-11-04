@@ -50,6 +50,8 @@ export function GameReviewPage() {
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
   const [engineEnabled, setEngineEnabled] = useState(false);
+  const [diagnosisOpen, setDiagnosisOpen] = useState(true);
+  const [momentIndex, setMomentIndex] = useState(0);
   const [searchParams] = useSearchParams();
   const deepLinkRaw = searchParams.get("ply");
   const deepLinkPly =
@@ -292,6 +294,12 @@ export function GameReviewPage() {
     displayMoments.sort((a, b) => a.ply - b.ply);
   }
 
+  const activeMomentIndex = Math.min(momentIndex, Math.max(0, displayMoments.length - 1));
+  const activeDisplayMoment = displayMoments[activeMomentIndex];
+  const stepMoment = (delta: number) => {
+    setMomentIndex((index) => (index + delta + displayMoments.length) % displayMoments.length);
+  };
+
   const paragraphs = (detail.narrative?.text ?? "").split(/\n{2,}/).filter(Boolean);
 
   const jumpTo = (ref: MoveRef) => {
@@ -345,7 +353,7 @@ export function GameReviewPage() {
             <span aria-hidden>·</span>
             <span>{formatDate(g.played_at)}</span>
             <span aria-hidden>·</span>
-            <span>{g.num_moves ?? evals.length / 2} moves · {g.time_control ?? "?"} ({timeClassLabel(g.time_class)})</span>
+            <span>{g.num_moves ?? evals.length / 2} moves · {timeClassLabel(g.time_class)}</span>
           </p>
         </div>
         {status === "done" && (
@@ -638,11 +646,11 @@ export function GameReviewPage() {
                     <h3 className="text-sm font-semibold text-slate-200">Move quality</h3>
                     <span className="text-xs text-slate-500">Your moves</span>
                   </div>
-                  <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3">
+                  <div className="grid min-w-0 grid-cols-2 gap-2">
                     {([ ["Blunders", "blunder", "text-red-300"], ["Mistakes", "mistake", "text-orange-300"], ["Inaccuracies", "inaccuracy", "text-amber-300"], ["Good", "good", "text-sky-300"], ["Best", "best", "text-emerald-300"] ] as const).map(([label, kind, tone]) => {
                       const count = evals.reduce((total, move) => total + Number(move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind), 0);
                       return <div key={kind} className="flex min-w-0 flex-col items-start gap-1 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
-                        <span className={`whitespace-normal break-words text-xs leading-snug ${tone}`}>{label}</span><span className="text-sm font-semibold tabular-nums text-slate-100">{count}</span>
+                        <span className={`w-full min-w-0 whitespace-normal break-words text-xs leading-snug ${tone}`}>{label}</span><span className="text-sm font-semibold tabular-nums text-slate-100">{count}</span>
                       </div>;
                     })}
                   </div>
@@ -654,20 +662,33 @@ export function GameReviewPage() {
           <Card>
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Game diagnosis</CardTitle>
-              {status === "done" && (
+              <div className="flex items-center gap-2">
+                {status === "done" && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
+                    onClick={handleRegenerate}
+                    disabled={regenerate.isPending}
+                    title="Ask the coach to write a fresh diagnosis"
+                  >
+                    {regenerate.isPending ? "Regenerating…" : "↻ Regenerate"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary min-h-9 px-3 py-1.5 text-xs"
-                  onClick={handleRegenerate}
-                  disabled={regenerate.isPending}
-                  title="Ask the coach to write a fresh diagnosis"
+                  aria-expanded={diagnosisOpen}
+                  aria-controls="game-diagnosis-content"
+                  onClick={() => setDiagnosisOpen((open) => !open)}
                 >
-                  {regenerate.isPending ? "Regenerating…" : "↻ Regenerate"}
+                  {diagnosisOpen ? "Collapse" : "Expand"} <span aria-hidden>{diagnosisOpen ? "⌃" : "⌄"}</span>
                 </button>
-              )}
+              </div>
             </div>
 
-            {paragraphs.length > 0 ? (
+            {diagnosisOpen && (
+              <div id="game-diagnosis-content">
+                {paragraphs.length > 0 ? (
               <div className="mt-3">
                 <div className="flex flex-col gap-3">
                   {paragraphs.map((p, i) => (
@@ -711,6 +732,8 @@ export function GameReviewPage() {
                   Retry
                 </button>
               </div>
+                )}
+              </div>
             )}
           </Card>
 
@@ -734,15 +757,19 @@ export function GameReviewPage() {
 
           {displayMoments.length > 0 && (
             <section className="flex flex-col gap-3" aria-label="Key moments in this game">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <CardTitle>Key moments in this game</CardTitle>
-                <span className="text-xs text-slate-500 italic">top {displayMoments.length} by cost</span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs tabular-nums text-slate-500" aria-label="Key moment position">{activeMomentIndex + 1} / {displayMoments.length}</span>
+                  <button type="button" className="btn btn-secondary h-9 min-h-9 w-9 rounded-full px-0" aria-label="Previous key moment" onClick={() => stepMoment(-1)} disabled={displayMoments.length < 2}>‹</button>
+                  <button type="button" className="btn btn-secondary h-9 min-h-9 w-9 rounded-full px-0" aria-label="Next key moment" onClick={() => stepMoment(1)} disabled={displayMoments.length < 2}>›</button>
+                </div>
               </div>
-              {displayMoments.map((m) => (
-                <div key={m.ply} id={`moment-${m.ply}`}>
+              {activeDisplayMoment && (
+                <div key={activeDisplayMoment.ply} id={`moment-${activeDisplayMoment.ply}`}>
                   <MomentCard
                     gameId={g.id}
-                    moment={m}
+                    moment={activeDisplayMoment}
                     userColor={userColor}
                     replay={replay}
                     moments={moments}
@@ -761,7 +788,7 @@ export function GameReviewPage() {
                     onTrainConcept={(tag) => navigate(`/train?concept=${encodeURIComponent(tag)}`)}
                   />
                 </div>
-              ))}
+              )}
             </section>
           )}
 
