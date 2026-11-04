@@ -410,7 +410,9 @@ func momentPuzzleJSON(id string, moment store.MomentPuzzle, rating int) map[stri
 func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
 	var req struct {
-		PuzzleID string `json:"puzzle_id"`
+		PuzzleID  string `json:"puzzle_id"`
+		PlayedUCI string `json:"played_uci"`
+		MoveIndex *int   `json:"move_index"`
 	}
 	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.PuzzleID) == "" {
 		writeErr(w, http.StatusBadRequest, "puzzle_id is required")
@@ -439,12 +441,19 @@ func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "database error")
 			return
 		}
-		if text := strings.TrimSpace(moment.Commentary); text != "" {
-			writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
-			return
-		}
 		fen, moves, themes = moment.FEN, moment.SolutionUCI, moment.Themes
 		playedSAN, cpLoss = moment.PlayedMoveSAN, moment.CpLoss
+		if req.PlayedUCI != "" {
+			if req.MoveIndex != nil && *req.MoveIndex != 0 {
+				writeErr(w, http.StatusBadRequest, "move_index is invalid for this position")
+				return
+			}
+			playedSAN, err = sanForUCI(fen, req.PlayedUCI)
+			if err != nil {
+				writeErr(w, http.StatusUnprocessableEntity, "played move is not legal in this position")
+				return
+			}
+		}
 	} else {
 		id := req.PuzzleID
 		if strings.HasPrefix(id, "concept:") {
@@ -470,6 +479,28 @@ func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fen, moves, themes = prepared.FEN, strings.Join(prepared.Solution, " "), puzzle.Themes
+		if req.PlayedUCI != "" {
+			index := 0
+			if req.MoveIndex != nil {
+				index = *req.MoveIndex
+			}
+			if index < 0 || index >= len(prepared.Solution) || !containsMoveIndex(prepared.UserMoves, index) {
+				writeErr(w, http.StatusBadRequest, "move_index is invalid for this puzzle")
+				return
+			}
+			prefix := prepared.Solution[:index]
+			fen, err = puzzlePositionAt(prepared.FEN, prefix)
+			if err != nil {
+				writeErr(w, http.StatusUnprocessableEntity, "puzzle line is invalid")
+				return
+			}
+			playedSAN, err = sanForUCI(fen, req.PlayedUCI)
+			if err != nil {
+				writeErr(w, http.StatusUnprocessableEntity, "played move is not legal in this position")
+				return
+			}
+			moves = strings.Join(prepared.Solution[index:], " ")
+		}
 	}
 	client := narrative.NewClient(h.Cfg.LLMProvider, h.Cfg.LLMAPIKey, h.Cfg.LLMModel, h.Cfg.LLMBaseURL)
 	if !client.Available() {
@@ -483,14 +514,116 @@ func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
 	}
 	priorMove := ""
 	if playedSAN != "" {
-		if cpLoss > 990 {
+		if req.PlayedUCI != "" {
+			priorMove = fmt.Sprintf("The player tried %s in this position. Explain the concrete consequence of that move, then compare it with the verified engine continuation.", playedSAN)
+		} else if cpLoss > 990 {
 			priorMove = fmt.Sprintf("The player originally played %s; the supplied line is the stronger mating continuation.", playedSAN)
 		} else {
 			priorMove = fmt.Sprintf("The player originally played %s; engine analysis found this line better by %.1f pawns.", playedSAN, float64(cpLoss)/100)
 		}
 	}
-	prompt := fmt.Sprintf("Position FEN: %s\nPuzzle theme: %s\nVerified best-play line in SAN: %s\n%s\n\nExplain why the first move is correct and how the line proves it, for a 1200-2000 rated club player. Be concrete about the actual pieces, threats, and resulting material or king safety visible in this position. Use only facts supported by the FEN and supplied line; do not invent variations. Do not define the theme generically. Keep it under 90 words.", fen, strings.Join(themes, ", "), line, priorMove)
-	text, _, err := client.GenerateText(r.Context(), "You are a precise chess coach. Explain this exact position and solution line. If the supplied line does not support a claim, omit it.", prompt, 180)
+	prompt := fmt.Sprintf("Position FEN: %s\nPuzzle theme: %s\nVerified engine continuation in SAN: %s\n%s\n\nGive useful coaching feedback about this exact move and position for a 1200-2000 rated club player. Explain the concrete tactical or positional reason the engine move works, what the played move misses or allows when one is supplied, and how the continuation demonstrates that. Refer to actual pieces and squares where useful. Use only facts supported by the FEN and verified continuation; do not invent lines or give a generic definition of the theme. Keep it concise but informative (2-4 sentences).", fen, strings.Join(themes, ", "), line, priorMove)
+	text, _, err := client.GenerateText(r.Context(), "You are a precise chess coach. Analyze the exact position and verified engine continuation. Your explanation must be specific to this board position, and must not merely define a chess concept.", prompt, 240)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
+}
+
+func containsMoveIndex(indexes []int, target int) bool {
+	for _, index := range indexes {
+		if index == target {
+			return true
+		}
+	}
+	return false
+}
+
+func puzzlePositionAt(fen string, moves []string) (string, error) {
+	option, err := chess.FEN(fen)
+	if err != nil {
+		return "", err
+	}
+	g := chess.NewGame(option)
+	for _, uci := range moves {
+		if _, err := playUCIMove(g, uci); err != nil {
+			return "", err
+		}
+	}
+	return g.Position().String(), nil
+}
+
+func sanForUCI(fen, uci string) (string, error) {
+	option, err := chess.FEN(fen)
+	if err != nil {
+		return "", err
+	}
+	g := chess.NewGame(option)
+	return playUCIMove(g, uci)
+}
+
+func playUCIMove(g *chess.Game, uci string) (string, error) {
+	for _, move := range g.ValidMoves() {
+		candidate := strings.ToLower(move.S1().String() + move.S2().String())
+		if move.Promo() != chess.NoPieceType {
+			candidate += strings.ToLower(move.Promo().String()[:1])
+		}
+		if candidate == strings.ToLower(uci) {
+			san := chess.AlgebraicNotation{}.Encode(g.Position(), move)
+			if err := g.Move(move); err != nil {
+				return "", err
+			}
+			return san, nil
+		}
+	}
+	return "", fmt.Errorf("illegal UCI move %q", uci)
+}
+
+func (h *Handler) explainGameMove(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	var req struct {
+		GameID string `json:"game_id"`
+		Ply    int    `json:"ply"`
+	}
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.GameID) == "" || req.Ply < 0 {
+		writeErr(w, http.StatusBadRequest, "game_id and a valid ply are required")
+		return
+	}
+	game, err := h.Store.GetGame(r.Context(), u.ID, req.GameID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	if game == nil {
+		writeErr(w, http.StatusNotFound, "game not found")
+		return
+	}
+	move, err := h.Store.MoveEvalForExplanation(r.Context(), req.GameID, req.Ply)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusNotFound, "move analysis not found")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	if move.BestMoveSAN == nil || strings.TrimSpace(*move.BestMoveSAN) == "" {
+		writeErr(w, http.StatusUnprocessableEntity, "the engine did not record a best move for this position")
+		return
+	}
+	client := narrative.NewClient(h.Cfg.LLMProvider, h.Cfg.LLMAPIKey, h.Cfg.LLMModel, h.Cfg.LLMBaseURL)
+	if !client.Available() {
+		writeErr(w, http.StatusServiceUnavailable, "move explanations are unavailable until an AI coach is configured")
+		return
+	}
+	cpLoss := math.Max(0, float64(move.CpLoss)) / 100
+	comparison := fmt.Sprintf("The engine selected %s. The played move was %s and its verified engine loss is %.1f pawns compared with the engine choice.", *move.BestMoveSAN, move.MoveSAN, cpLoss)
+	if move.CpLoss <= 10 {
+		comparison = fmt.Sprintf("The engine selected %s. The played move was %s and the recorded evaluation difference is only %.2f pawns, so explain whether the moves are practically equivalent and what each one does.", *move.BestMoveSAN, move.MoveSAN, cpLoss)
+	}
+	prompt := fmt.Sprintf("Position before the move (FEN): %s\nPlayer's move: %s\nEngine's best move: %s\nEngine evaluation comparison: %s\n\nExplain this exact move to a 1200-2000 rated club player. State what the played move changes in this position, why the engine prefers its move, and the concrete consequence or plan that distinguishes them. Use the actual pieces and squares when relevant. Keep the explanation useful and specific; do not define a chess term, repeat a tag, or invent a continuation that was not supplied. If the evaluation difference is negligible, say so plainly rather than calling the move a mistake.", move.FenBefore, move.MoveSAN, *move.BestMoveSAN, comparison)
+	text, _, err := client.GenerateText(r.Context(), "You are a careful chess coach. Give position-specific, actionable feedback supported by the supplied FEN, played move, best move, and engine evaluation.", prompt, 260)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
 		return

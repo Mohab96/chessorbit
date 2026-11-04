@@ -36,6 +36,7 @@ export const qk = {
   conceptDetail: (concept: string, window: WeaknessWindowKey, result: MomentResultFilter, phase: MomentPhaseFilter) =>
     ["conceptDetail", concept, window, result, phase] as const,
   engineEval: (fen: string) => ["engineEval", fen] as const,
+  gameMoveExplanation: (gameId: string, ply: number) => ["gameMoveExplanation", gameId, ply] as const,
 };
 
 export interface GamesParams {
@@ -386,8 +387,25 @@ export function useRecordAttempt() {
 
 export function useExplainPuzzle() {
   return useMutation({
-    mutationFn: (puzzle_id: string) =>
-      api.post<{ explanation: string }>("/api/train/explain", { puzzle_id }),
+    mutationFn: (input: { puzzle_id: string; played_uci?: string; move_index?: number }) =>
+      api.post<{ explanation: string }>("/api/train/explain", input),
+  });
+}
+
+export function useExplainGameMove() {
+  return useMutation({
+    mutationFn: (input: { game_id: string; ply: number }) =>
+      api.post<{ explanation: string }>("/api/games/explain-move", input),
+  });
+}
+
+export function useGameMoveExplanation(gameId: string, ply: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.gameMoveExplanation(gameId, ply),
+    queryFn: () => api.post<{ explanation: string }>("/api/games/explain-move", { game_id: gameId, ply }),
+    enabled: Boolean(gameId) && Number.isInteger(ply) && ply >= 0 && enabled,
+    staleTime: Infinity,
+    retry: false,
   });
 }
 

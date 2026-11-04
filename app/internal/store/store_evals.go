@@ -58,6 +58,24 @@ func (s *Store) GetMoveEvals(ctx context.Context, gameID string) ([]model.MoveEv
 	return out, rows.Err()
 }
 
+// MoveEvalForExplanation returns the stored position and engine verdict for
+// one move. Callers must first scope the game to the authenticated user.
+func (s *Store) MoveEvalForExplanation(ctx context.Context, gameID string, ply int) (*model.MoveEval, error) {
+	var e model.MoveEval
+	err := s.pool.QueryRow(ctx, `
+		SELECT ply, move_number, side, fen_before, move_uci, move_san,
+		       best_move_uci, best_move_san, eval_white_before, eval_white_after,
+		       cp_loss, phase
+		FROM move_evals WHERE game_id=$1 AND ply=$2`, gameID, ply).Scan(
+		&e.Ply, &e.MoveNumber, &e.Side, &e.FenBefore, &e.MoveUCI, &e.MoveSAN,
+		&e.BestMoveUCI, &e.BestMoveSAN, &e.EvalWhiteBefore, &e.EvalWhiteAfter,
+		&e.CpLoss, &e.Phase)
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
 // ---- critical moments ----
 
 func (s *Store) InsertMoments(ctx context.Context, gameID string, moments []model.Moment) error {

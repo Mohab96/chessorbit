@@ -177,6 +177,7 @@ export function PuzzleBoard({
 
       // legal but wrong
       setWrong((w) => w + 1);
+      setShowExplanation(false);
       setWrongAttempt({ fenBefore, from, to, promotion, san });
       flashFor("red");
       setSelected(null);
@@ -354,6 +355,46 @@ export function PuzzleBoard({
         />
       )}
 
+      {!exploreMode && (
+        <div className="rounded-lg border border-slate-700 bg-slate-900/70 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-300">
+              {wrongAttempt
+                ? <>Want to understand why <span className="font-mono font-semibold text-red-300">{wrongAttempt.san}</span> was wrong?</>
+                : "Want to understand why the engine's move works?"}
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary min-h-10 px-3 py-2 text-sm"
+              aria-expanded={showExplanation}
+              disabled={explain.isPending}
+              onClick={() => {
+                setShowExplanation(true);
+                explain.reset();
+                explain.mutate({
+                  puzzle_id: puzzle.id,
+                  ...(wrongAttempt ? {
+                    played_uci: `${wrongAttempt.from}${wrongAttempt.to}${wrongAttempt.promotion ?? ""}`,
+                    move_index: idx,
+                  } : {}),
+                });
+              }}
+            >
+              {explain.isPending ? "Building explanation…" : wrongAttempt ? "Explain my move" : "Explain the best move"}
+            </button>
+          </div>
+          {showExplanation && (
+            <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
+              {explain.data?.explanation}
+              {explain.isPending && "Building an explanation from the position and engine line…"}
+              {explain.isError && (
+                <span className="block text-amber-200">A position-specific explanation is unavailable right now. Try again in a moment.</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {!exploreMode && wrongAttempt && !solved && !failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 p-3 text-sm text-violet-100">
           <span>
@@ -396,30 +437,6 @@ export function PuzzleBoard({
             {solved ? "Solved! 🎉" : "Solution shown"}
           </p>
           <ConceptPillRow className="mt-2" tags={puzzle.themes} onTagClick={onTrainConcept} />
-          <div className="mt-3">
-            <button
-              type="button"
-              className="btn btn-secondary min-h-10 px-3 py-2 text-sm"
-              aria-expanded={showExplanation}
-              onClick={() => {
-                const next = !showExplanation;
-                setShowExplanation(next);
-                if (next && !puzzle.commentary && !explain.data && !explain.isPending) {
-                  explain.mutate(puzzle.id);
-                }
-              }}
-            >
-              {showExplanation ? "Hide explanation" : "Explain this position"}
-            </button>
-            {showExplanation && (
-              <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
-                {puzzle.commentary || explain.data?.explanation || (explain.isPending ? "Building an explanation from the actual solution line…" : null)}
-                {explain.isError && (
-                  <span className="block text-amber-200">A position-specific explanation is unavailable right now. Try again in a moment.</span>
-                )}
-              </div>
-            )}
-          </div>
           {puzzle.appeared_in && (
             <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
               <p className="text-xs font-bold tracking-widest text-amber-300 uppercase">

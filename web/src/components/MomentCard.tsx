@@ -1,6 +1,6 @@
 /** Critical-moment card for the game review page (spec §5.3). */
 import type { Moment, PlayerColor } from "../api/types";
-import { useState } from "react";
+import { useGameMoveExplanation } from "../api/hooks";
 import type { GameReplay } from "../lib/chess";
 import type { MoveRef } from "../lib/moveRefs";
 import { ConceptPill } from "./ConceptPill";
@@ -16,6 +16,7 @@ const MOMENT_BAR: Record<string, string> = {
 };
 
 export interface MomentCardProps {
+  gameId: string;
   moment: Moment;
   userColor?: PlayerColor | null;
   /** replay/moments enable the interactive move mentions inside the text */
@@ -32,6 +33,7 @@ export interface MomentCardProps {
 }
 
 export function MomentCard({
+  gameId,
   moment,
   replay,
   moments,
@@ -40,7 +42,7 @@ export function MomentCard({
   onShowOnBoard,
   onTrainConcept,
 }: MomentCardProps) {
-  const [explanationOpen, setExplanationOpen] = useState(false);
+  const explanation = useGameMoveExplanation(gameId, moment.ply);
   return (
     <article className="relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 p-4 pb-16 pl-5">
       <span
@@ -79,28 +81,24 @@ export function MomentCard({
         <ConceptPill tag={moment.tag} onClick={onTrainConcept} />
         <span className="text-xs text-slate-500">{moment.severity} · {moment.responsible_player}</span>
       </div>
-      <div className="mt-3">
-        <button
-          type="button"
-          className="min-h-10 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
-          aria-expanded={explanationOpen}
-          onClick={() => setExplanationOpen((open) => !open)}
-        >
-          {explanationOpen ? "Hide explanation" : "Explain this move"}
-        </button>
-        {explanationOpen && moment.commentary && (
-          <p className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200">
-            <MoveText
-              text={moment.commentary}
-              replay={replay}
-              moments={moments}
-              onPreview={onPreviewMove}
-              onSelect={onSelectMove}
-            />
-          </p>
+      <div className="mt-3 rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
+        {explanation.data?.explanation && (
+          <MoveText
+            text={explanation.data.explanation}
+            replay={replay}
+            moments={moments}
+            onPreview={onPreviewMove}
+            onSelect={onSelectMove}
+          />
         )}
-        {explanationOpen && !moment.commentary && (
-          <p className="mt-2 text-sm text-slate-400">A position-specific explanation is not available for this move.</p>
+        {explanation.isPending && <span className="text-slate-400">Generating a position-specific coach explanation…</span>}
+        {explanation.isError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-amber-200">
+            <span>The coach could not explain this move right now.</span>
+            <button type="button" className="underline underline-offset-2" onClick={() => void explanation.refetch()}>
+              Retry explanation
+            </button>
+          </div>
         )}
       </div>
       {onShowOnBoard && (

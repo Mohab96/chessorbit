@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
+import { useExplainGameMove, useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
 import { BoardView, type BoardBadge } from "../components/BoardView";
@@ -44,6 +44,7 @@ export function GameReviewPage() {
   const game = useGame(id);
   const retry = useRetryAnalysis(id ?? "");
   const regenerate = useRegenerateNarrative(id ?? "");
+  const explainMove = useExplainGameMove();
 
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
@@ -562,7 +563,7 @@ export function GameReviewPage() {
                     const active =
                       cursor === mv.ply + 1 || (cursor === mv.ply && activeMoment?.ply === mv.ply);
                     return (
-                      <li key={mv.ply} className="flex items-center gap-1 text-sm">
+                      <li key={mv.ply} className="flex min-w-0 items-center gap-1 text-sm">
                         {isWhiteMove && (
                           <span className="w-6 shrink-0 text-right text-xs text-slate-500 tabular-nums">
                             {Math.floor(mv.ply / 2) + 1}.
@@ -572,7 +573,7 @@ export function GameReviewPage() {
                         <button
                           type="button"
                           onClick={() => goTo(mv.ply + 1)}
-                          className={`flex min-h-8 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-sm font-medium ${
+                          className={`flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-sm font-medium ${
                             active
                               ? "bg-slate-700/80 text-emerald-200"
                               : "text-slate-300 hover:bg-slate-800"
@@ -582,16 +583,38 @@ export function GameReviewPage() {
                           {moment && (
                             <span
                               aria-hidden
-                              className={`inline-block h-1.5 w-1.5 rounded-full ${MOMENT_COLORS[moment.moment_type]}`}
+                              className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${MOMENT_COLORS[moment.moment_type]}`}
                             />
                           )}
-                          {mv.san}
+                          <span className="truncate">{mv.san}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Explain ${Math.floor(mv.ply / 2) + 1}${isWhiteMove ? "." : "..."} ${mv.san}`}
+                          title="Explain why this move was played and what the engine preferred"
+                          className="min-h-8 min-w-8 rounded text-xs font-semibold text-sky-300 hover:bg-slate-800 hover:text-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                          onClick={() => {
+                            explainMove.reset();
+                            explainMove.mutate({ game_id: g.id, ply: mv.ply });
+                          }}
+                        >
+                          ?
                         </button>
                       </li>
                     );
                   })}
                 </ol>
               </div>
+              {explainMove.variables && (
+                <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">
+                    Why this move?
+                  </p>
+                  {explainMove.isPending && "Building an explanation from the position and engine evaluation…"}
+                  {explainMove.isError && <span className="text-amber-200">Could not build a position-specific explanation. Try again.</span>}
+                  {explainMove.data && explainMove.variables.ply < replay.moves.length && explainMove.data.explanation}
+                </div>
+              )}
             </div>
           )}
 
@@ -704,6 +727,7 @@ export function GameReviewPage() {
               {displayMoments.map((m) => (
                 <div key={m.ply} id={`moment-${m.ply}`}>
                   <MomentCard
+                    gameId={g.id}
                     moment={m}
                     userColor={userColor}
                     replay={replay}
