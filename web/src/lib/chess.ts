@@ -7,6 +7,7 @@ export interface PlyMove {
   san: string;
   from: string;
   to: string;
+  uci: string;
 }
 
 export interface GameReplay {
@@ -29,7 +30,7 @@ export function replayGame(evals: MoveEval[]): GameReplay {
       const mv = chess.move(ev.move_san);
       if (!mv) throw new Error("null move");
       fens.push(chess.fen());
-      moves.push({ ply: ev.ply, san: mv.san, from: mv.from, to: mv.to });
+      moves.push({ ply: ev.ply, san: mv.san, from: mv.from, to: mv.to, uci: `${mv.from}${mv.to}${mv.promotion ?? ""}` });
     } catch {
       complete = false;
       break;
@@ -96,7 +97,7 @@ export function applyUci(chess: Chess, uci: string): PlyMove | null {
   try {
     const mv = chess.move({ from: sq.from, to: sq.to, promotion: sq.promotion ?? "q" });
     if (!mv) return null;
-    return { ply: 0, san: mv.san, from: mv.from, to: mv.to };
+    return { ply: 0, san: mv.san, from: mv.from, to: mv.to, uci: `${mv.from}${mv.to}${mv.promotion ?? ""}` };
   } catch {
     return null;
   }

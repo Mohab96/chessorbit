@@ -108,6 +108,7 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 			r.Get("/train/progress", h.trainProgress)
 
 			r.Get("/engine/eval", h.engineEval)
+			r.Post("/moves/explain", h.explainPosition)
 		})
 
 		r.Route("/admin", func(r chi.Router) {
@@ -117,6 +118,7 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 			r.Get("/timeseries", h.adminTimeseries)
 			r.Get("/users", h.adminUsers)
 			r.Patch("/users/{id}", h.adminUpdateUser)
+			r.Post("/users/{id}/analyze-all", h.adminAnalyzeAllUserGames)
 			r.Delete("/users/{id}", h.adminDeleteUser)
 			r.Get("/audit", h.adminAudit)
 

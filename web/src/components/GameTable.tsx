@@ -8,7 +8,6 @@ import type { GamesParams } from "../api/hooks";
 import { ConceptPill } from "./ConceptPill";
 import { Spinner } from "./ui";
 import {
-  colorLabel,
   formatAccuracy,
   formatDate,
   formatOpeningName,
@@ -57,6 +56,11 @@ function StatusCell({ game }: { game: Game }) {
     case "skipped":
       return <span className="text-slate-500">skipped</span>;
   }
+}
+
+function ColorSquare({ color }: { color: Game["player_color"] }) {
+  const isWhite = color === "white";
+  return <span role="img" aria-label={isWhite ? "White" : "Black"} title={isWhite ? "White" : "Black"} className={`inline-block h-4 w-4 rounded-[4px] border shadow-sm ${isWhite ? "border-slate-400 bg-white" : "border-slate-400 bg-[#111827]"}`} />;
 }
 
 function dateSortFor(sort: GameTableProps["sort"]): NonNullable<GamesParams["sort"]> {
@@ -150,7 +154,7 @@ export function GameTable({
                   </span>
                 )}
               </td>
-              <td className="px-3 py-2 text-slate-300">{colorLabel(game.player_color)}</td>
+              <td className="px-3 py-2 text-center"><ColorSquare color={game.player_color} /></td>
               <td className="px-3 py-2">
                 <span className={`pill ${resultBadgeClass(game.result)}`}>
                   {resultLabel(game.result)}
@@ -211,8 +215,8 @@ export function GameTable({
                   </span>
                 )}
               </span>
-              <span className="text-sm text-slate-400">
-                {colorLabel(game.player_color)} · {timeClassLabel(game.time_class)}
+              <span className="inline-flex items-center gap-2 text-sm text-slate-400">
+                <ColorSquare color={game.player_color} /> · {timeClassLabel(game.time_class)}
               </span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-2 text-sm text-slate-400">

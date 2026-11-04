@@ -63,11 +63,6 @@ export function App() {
         <Route path="/terms" element={<LegalPage kind="terms" />} />
         <Route path="/feedback" element={<FeedbackPage />} />
 
-        {/* Full-screen documentary (auth required, no app chrome) */}
-        <Route element={<RequireAuth />}>
-          <Route path="/admin/*" element={<AdminPage />} />
-        </Route>
-
         <Route element={<RequireAuth />}>
           <Route path="/games/:id/documentary" element={<DocumentaryPage />} />
         </Route>
@@ -82,6 +77,7 @@ export function App() {
             <Route path="/train" element={<TrainPage />} />
             <Route path="/train/summary" element={<TrainSummaryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/admin/*" element={<AdminPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Route>

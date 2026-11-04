@@ -8,7 +8,7 @@ import type { Square } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Puzzle } from "../api/types";
-import { useEngineEval, useExplainPuzzle } from "../api/hooks";
+import { useEngineEval, useExplainPosition, useExplainPuzzle } from "../api/hooks";
 import { BoardView } from "./BoardView";
 import { EvalBar } from "./EvalBar";
 import { ConceptPillRow } from "./ConceptPill";
@@ -52,6 +52,7 @@ export function PuzzleBoard({
   ownMoments,
 }: PuzzleBoardProps) {
   const explain = useExplainPuzzle();
+  const explainPosition = useExplainPosition();
   const [showExplanation, setShowExplanation] = useState(false);
   const gameRef = useRef(new Chess(puzzle.fen));
   const resultSentRef = useRef(false);
@@ -122,13 +123,14 @@ export function PuzzleBoard({
 
   // Auto-play opponent replies (and the whole line after "Show solution").
   useEffect(() => {
+    if (exploreMode) return;
     if (phase !== "playing" && phase !== "solution") return;
     if (idx >= len) return;
     if (phase === "playing" && puzzle.user_moves.includes(idx)) return;
     const delay = phase === "solution" ? 900 : 600;
     const timer = window.setTimeout(() => advance(solution[idx]), delay);
     return () => window.clearTimeout(timer);
-  }, [idx, phase, len, puzzle.user_moves, solution, advance]);
+  }, [idx, phase, len, puzzle.user_moves, solution, advance, exploreMode]);
 
   // Completion.
   useEffect(() => {
@@ -218,6 +220,17 @@ export function PuzzleBoard({
     setWrongAttempt(null);
     setSelected(null);
   }, [explore.play, puzzle.appeared_in?.ply, puzzleEvalWhite, wrongAttempt]);
+
+  const beginPositionExploration = useCallback(() => {
+    if (puzzleEvalWhite == null) return;
+    setAnalysisBase({
+      fen,
+      ply: (puzzle.appeared_in?.ply ?? (new Chess(fen).turn() === "w" ? 0 : 1)) + idx,
+      evalWhite: puzzleEvalWhite,
+    });
+    setSelected(null);
+    setExploreMode(true);
+  }, [fen, idx, puzzle.appeared_in?.ply, puzzleEvalWhite]);
 
   const returnToPuzzle = useCallback(() => {
     explore.stop();
@@ -350,10 +363,19 @@ export function PuzzleBoard({
           evalFailed={explore.evalFailed}
           userColor={sideToMove === "w" ? "white" : "black"}
           onPlayBest={(move) => playExploreMove(move.from, move.to, move.promotion)}
+          onExplainMove={(positionFen, uci) => { explainPosition.reset(); explainPosition.mutate({ fen: positionFen, played_uci: uci }); }}
+          explanation={explainPosition.data?.explanation}
+          explanationPending={explainPosition.isPending}
+          explanationError={explainPosition.isError}
           onBack={returnToPuzzle}
           backLabel="Back to puzzle"
         />
       )}
+
+      {!exploreMode && <button type="button" className="btn btn-secondary mx-auto min-h-10 w-full max-w-[640px]" onClick={beginPositionExploration} disabled={puzzleEvalWhite == null} title={puzzleEvalWhite == null ? "Waiting for the position evaluation" : undefined}>
+        {puzzleEvalWhite == null ? "Evaluating position…" : "Explore this position"}
+      </button>}
+      {exploreMode && !explore.line && <div className="mx-auto flex w-full max-w-[640px] flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-2 text-sm text-slate-300"><span>Play any move to see its evaluation and best continuation.</span><button type="button" className="btn btn-secondary min-h-9 px-3 text-xs" onClick={returnToPuzzle}>Back to puzzle</button></div>}
 
       {!exploreMode && (
         <div className="rounded-lg border border-slate-700 bg-slate-900/70 p-3">

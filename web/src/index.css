@@ -3,6 +3,40 @@
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 
 @theme {
+  /* Shared Postmortem palette used by player and admin surfaces. */
+  --color-slate-50: #f0f6fc;
+  --color-slate-100: #e6edf3;
+  --color-slate-200: #c9d1d9;
+  --color-slate-300: #b1bac4;
+  --color-slate-400: #8b949e;
+  --color-slate-500: #6e7b8c;
+  --color-slate-600: #566274;
+  --color-slate-700: #26364d;
+  --color-slate-800: #1a2333;
+  --color-slate-900: #0b1220;
+  --color-slate-950: #030712;
+  --color-emerald-100: #b7f7e5;
+  --color-emerald-200: #83efd0;
+  --color-emerald-300: #32d9b0;
+  --color-emerald-400: #00c896;
+  --color-emerald-500: #00b386;
+  --color-emerald-600: #009c75;
+  --color-emerald-700: #08785f;
+  --color-emerald-800: #125e4d;
+  --color-emerald-900: #104c40;
+  --color-emerald-950: #092d28;
+  --color-red-300: #ff8178;
+  --color-red-400: #f85149;
+  --color-red-500: #f85149;
+  --color-red-600: #da3633;
+  --color-amber-300: #f7d774;
+  --color-amber-400: #f0b429;
+  --color-amber-500: #d99b16;
+  --color-orange-400: #f0883e;
+  --color-blue-300: #79c0ff;
+  --color-blue-400: #58a6ff;
+  --color-sky-300: #79c0ff;
+  --color-sky-400: #58a6ff;
   /*
    * Self-hosted variable fonts. Space Grotesk carries the interface and prose —
    * a geometric grotesque with real character (and a tight, technical feel that
@@ -185,6 +219,26 @@ body {
     @apply font-semibold text-slate-50;
   }
 }
+
+/* Shared logo treatment for the public site, player app, and admin pages. */
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: .55rem;
+  background: #00c896;
+}
+.brand-mark img {
+  width: 150%;
+  height: 150%;
+  flex: none;
+  object-fit: contain;
+}
+.brand-mark-light { display: none; }
+:root[data-theme="light"] .brand-mark-dark { display: none; }
+:root[data-theme="light"] .brand-mark-light { display: block; }
 
 /* Flash overlays for puzzle feedback */
 @keyframes flash-green {

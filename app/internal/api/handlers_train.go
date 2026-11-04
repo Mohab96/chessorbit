@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/notnil/chess"
 
+	"postmortem/internal/analysis"
 	"postmortem/internal/auth"
 	"postmortem/internal/model"
 	"postmortem/internal/narrative"
@@ -522,13 +523,13 @@ func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
 			priorMove = fmt.Sprintf("The player originally played %s; engine analysis found this line better by %.1f pawns.", playedSAN, float64(cpLoss)/100)
 		}
 	}
-	prompt := fmt.Sprintf("Position FEN: %s\nPuzzle theme: %s\nVerified engine continuation in SAN: %s\n%s\n\nGive useful coaching feedback about this exact move and position for a 1200-2000 rated club player. Explain the concrete tactical or positional reason the engine move works, what the played move misses or allows when one is supplied, and how the continuation demonstrates that. Refer to actual pieces and squares where useful. Use only facts supported by the FEN and verified continuation; do not invent lines or give a generic definition of the theme. Keep it concise but informative (2-4 sentences).", fen, strings.Join(themes, ", "), line, priorMove)
-	text, _, err := client.GenerateText(r.Context(), "You are a precise chess coach. Analyze the exact position and verified engine continuation. Your explanation must be specific to this board position, and must not merely define a chess concept.", prompt, 240)
+	prompt := fmt.Sprintf("Position FEN: %s\nPuzzle theme: %s\nVerified engine continuation in SAN: %s\n%s\n\nGive useful coaching feedback about this exact move and position for a 1200-2000 rated club player. Explain the concrete tactical or positional reason the engine move works, what the played move misses or allows when one is supplied, and how the continuation demonstrates that. Refer to actual pieces and squares where useful. Use only facts supported by the FEN and verified continuation; do not invent lines or give a generic definition of the theme. Use no more than 2 short sentences and 45 words. Get directly to the move's consequence; do not add an introduction or recap.", fen, strings.Join(themes, ", "), line, priorMove)
+	text, _, err := client.GenerateText(r.Context(), "You are a precise chess coach. Analyze the exact position and verified engine continuation. Your explanation must be specific to this board position, concise, and not merely define a chess concept.", prompt, 110)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": conciseMoveExplanation(text)})
 }
 
 func containsMoveIndex(indexes []int, target int) bool {
@@ -619,16 +620,27 @@ func (h *Handler) explainGameMove(w http.ResponseWriter, r *http.Request) {
 	}
 	cpLoss := math.Max(0, float64(move.CpLoss)) / 100
 	comparison := fmt.Sprintf("The engine selected %s. The played move was %s and its verified engine loss is %.1f pawns compared with the engine choice.", *move.BestMoveSAN, move.MoveSAN, cpLoss)
-	if move.CpLoss <= 10 {
+	moverSign := 1
+	if move.Side == "black" {
+		moverSign = -1
+	}
+	bestForMover := move.EvalWhiteBefore * moverSign
+	playedForMover := move.EvalWhiteAfter * moverSign
+	if bestForMover >= analysis.MateThreshold && playedForMover < analysis.MateThreshold {
+		mateIn := (analysis.MateBase - bestForMover) / 10
+		comparison = fmt.Sprintf("The engine's best move %s forces mate in %d. After %s, the evaluation is %s.", *move.BestMoveSAN, mateIn, move.MoveSAN, formatWhiteScore(move.EvalWhiteAfter))
+	} else if move.CpLoss >= 995 {
+		comparison = fmt.Sprintf("The engine selected %s. The played move %s loses roughly 10 pawns or more of engine evaluation.", *move.BestMoveSAN, move.MoveSAN)
+	} else if move.CpLoss <= 10 {
 		comparison = fmt.Sprintf("The engine selected %s. The played move was %s and the recorded evaluation difference is only %.2f pawns, so explain whether the moves are practically equivalent and what each one does.", *move.BestMoveSAN, move.MoveSAN, cpLoss)
 	}
-	prompt := fmt.Sprintf("Position before the move (FEN): %s\nPlayer's move: %s\nEngine's best move: %s\nEngine evaluation comparison: %s\n\nExplain this exact move to a 1200-2000 rated club player. State what the played move changes in this position, why the engine prefers its move, and the concrete consequence or plan that distinguishes them. Use the actual pieces and squares when relevant. Keep the explanation useful and specific; do not define a chess term, repeat a tag, or invent a continuation that was not supplied. If the evaluation difference is negligible, say so plainly rather than calling the move a mistake.", move.FenBefore, move.MoveSAN, *move.BestMoveSAN, comparison)
-	text, _, err := client.GenerateText(r.Context(), "You are a careful chess coach. Give position-specific, actionable feedback supported by the supplied FEN, played move, best move, and engine evaluation.", prompt, 260)
+	prompt := fmt.Sprintf("Position before the move (FEN): %s\nPlayer's move: %s\nEngine's best move: %s\nEngine evaluation comparison: %s\n\nExplain this exact move to a 1200-2000 rated club player. State the concrete reason the engine prefers its move and the practical consequence of the played move. Use actual pieces or squares only when useful. Do not define a term, repeat a tag, or invent a continuation. If the evaluation difference is negligible, say so plainly. Use at most 2 short sentences and 45 words with no introduction.", move.FenBefore, move.MoveSAN, *move.BestMoveSAN, comparison)
+	text, _, err := client.GenerateText(r.Context(), "You are a careful chess coach. Give brief, position-specific feedback supported by the supplied FEN, played move, best move, and engine evaluation.", prompt, 110)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": conciseMoveExplanation(text)})
 }
 
 func puzzleSANLine(fen, moves string) (string, error) {

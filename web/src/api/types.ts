@@ -482,6 +482,7 @@ export interface Dashboard {
   };
   /** the pattern deck: strongest insight first, one card shown at a time */
   patterns: Pattern[];
+  pattern_status?: "available" | "no_signal" | "unavailable";
   trend?: Array<{ date: string; accuracy: number }>;
 }
 

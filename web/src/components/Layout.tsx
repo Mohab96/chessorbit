@@ -7,6 +7,7 @@ import { useMe, useLogout, useAuthConfig, useResendVerification } from "../api/h
 import { isMockMode } from "../api/dataSource";
 import { useToast } from "./Toast";
 import { ThemeToggle } from "./ThemeToggle";
+import { BrandMark } from "./BrandMark";
 
 const navIcons: Record<string, string> = {
   "/dashboard": "M3 10.5 12 3l9 7.5M5 9v12h14V9M9 21v-7h6v7",
@@ -65,8 +66,8 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
   return (
     <div className="min-h-full md:flex">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[212px] flex-col border-r border-slate-800/90 bg-[#080d17] px-3 py-5 md:flex">
-        <Link to="/dashboard" className="mb-9 flex items-center gap-2.5 px-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-400 text-xl font-bold text-[#07120f]">♞</span>
+        <Link to="/" aria-label={`${BRAND_NAME} home`} className="mb-9 flex items-center gap-2.5 px-2.5">
+          <BrandMark className="h-9 w-9" />
           <span className="text-[17px] font-bold tracking-tight text-slate-100">{BRAND_NAME}</span>
         </Link>
         <nav className="flex flex-col gap-1.5" aria-label="Main navigation">
@@ -94,7 +95,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
 
       <div className="flex min-h-full min-w-0 flex-1 flex-col md:ml-[212px]">
         <div className="flex items-center justify-between border-b border-slate-800 bg-[#080d17] px-4 py-2.5 md:hidden">
-          <Link to="/dashboard" className="flex items-center gap-2 font-bold text-slate-100"><span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-400 text-[#07120f]">♞</span>{BRAND_NAME}</Link>
+          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-7 w-7" />{BRAND_NAME}</Link>
           <div className="flex items-center gap-2"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
         </div>
 

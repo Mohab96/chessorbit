@@ -402,6 +402,13 @@ export function useExplainGameMove() {
   });
 }
 
+export function useExplainPosition() {
+  return useMutation({
+    mutationFn: (input: { fen: string; played_uci: string }) =>
+      api.post<{ explanation: string }>("/api/moves/explain", input),
+  });
+}
+
 export function useGameMoveExplanation(gameId: string, ply: number, enabled = true) {
   return useQuery({
     queryKey: qk.gameMoveExplanation(gameId, ply),

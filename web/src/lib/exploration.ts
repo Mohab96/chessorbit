@@ -16,6 +16,7 @@ export interface ExploreMove {
   san: string;
   from: string;
   to: string;
+  uci: string;
   fenAfter: string;
   /** White-POV eval of the position after the move; null while the engine thinks */
   evalWhiteAfter: number | null;
@@ -141,6 +142,7 @@ export function useExploration(): Exploration {
         san: mv.san,
         from: mv.from,
         to: mv.to,
+        uci: `${mv.from}${mv.to}${mv.promotion ?? ""}`,
         fenAfter: chess.fen(),
         evalWhiteAfter: null,
       };

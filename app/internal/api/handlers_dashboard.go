@@ -2,16 +2,32 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"postmortem/internal/analysis"
 	"postmortem/internal/auth"
+	"postmortem/internal/narrative"
 	"postmortem/internal/store"
 )
+
+var patternCopyCache = struct {
+	sync.Mutex
+	items map[string]cachedPatternCopy
+}{items: make(map[string]cachedPatternCopy)}
+
+type cachedPatternCopy struct {
+	expires time.Time
+	items   []patternCandidate
+	status  string
+}
 
 type weaknessDTO struct {
 	Rank        int    `json:"rank"`
@@ -89,6 +105,7 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	patterns, patternStatus := h.patternDeck(ctx, u.ID, stats, statsDays)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"window":         map[string]any{"key": fmt.Sprintf("%dd", statsDays), "days": statsDays},
 		"window_days":    statsDays,
@@ -96,7 +113,8 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 		"weaknesses":     weaknesses,
 		"phase_accuracy": phaseAcc,
 		"trend":          trend,
-		"patterns":       h.patternDeck(ctx, u.ID, stats, statsDays),
+		"patterns":       patterns,
+		"pattern_status": patternStatus,
 	})
 }
 
@@ -121,17 +139,94 @@ type patternCandidate struct {
 
 // patternDeck evaluates every detector and returns the strongest insights,
 // best-supported first. The dashboard shows them one card at a time.
-func (h *Handler) patternDeck(ctx context.Context, userID string, stats *store.WindowStats, days int) []patternCandidate {
+func (h *Handler) patternDeck(ctx context.Context, userID string, stats *store.WindowStats, days int) ([]patternCandidate, string) {
 	cands := h.patternCandidates(ctx, userID, stats, days)
 	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
-	const maxCards = 8
+	const maxCards = 3
 	if len(cands) > maxCards {
 		cands = cands[:maxCards]
 	}
-	if cands == nil {
-		cands = []patternCandidate{}
+	if len(cands) == 0 {
+		return []patternCandidate{}, "no_signal"
 	}
-	return cands
+	return h.generatePatternCopy(ctx, userID, days, cands)
+}
+
+// generatePatternCopy turns measured detector output into individualized
+// coaching notes. With no configured coach it returns no synthetic insight.
+func (h *Handler) generatePatternCopy(ctx context.Context, userID string, days int, candidates []patternCandidate) ([]patternCandidate, string) {
+	if len(candidates) == 0 {
+		return []patternCandidate{}, "no_signal"
+	}
+	fingerprint, _ := json.Marshal(candidates)
+	sum := sha256.Sum256(fingerprint)
+	key := fmt.Sprintf("%s:%d:%x", userID, days, sum[:8])
+	patternCopyCache.Lock()
+	if item, ok := patternCopyCache.items[key]; ok && time.Now().Before(item.expires) {
+		patternCopyCache.Unlock()
+		return item.items, item.status
+	}
+	patternCopyCache.Unlock()
+	client := narrative.NewClient(h.Cfg.LLMProvider, h.Cfg.LLMAPIKey, h.Cfg.LLMModel, h.Cfg.LLMBaseURL)
+	if !client.Available() {
+		return []patternCandidate{}, "unavailable"
+	}
+	type evidenceInput struct {
+		Kind     string            `json:"kind"`
+		Evidence []patternEvidence `json:"evidence"`
+	}
+	input := make([]evidenceInput, 0, len(candidates))
+	for _, candidate := range candidates {
+		input = append(input, evidenceInput{candidate.Kind, candidate.Evidence})
+	}
+	data, _ := json.Marshal(input)
+	prompt := fmt.Sprintf("Write one individualized chess-coach insight for each measured pattern below. These measurements were computed from this player's games in the same selected period. Interpret only the supplied pattern kind and evidence. Do not invent games, percentages, moves, or causes, and do not claim correlation proves causation. Keep numerical facts exactly as supplied. Avoid generic chess advice and canned slogans. For each item, describe what this player's evidence shows and give one concrete next step connected to it. Return only a JSON array with fields kind, headline (max 9 words), finding (1-2 concise sentences), action (one concise sentence). Keep the same kind values and order.\n\nMeasured patterns:\n%s", string(data))
+	text, _, err := client.GenerateText(ctx, "You are a careful chess coach. Write grounded, concise feedback from the supplied measurements only.", prompt, 900)
+	if err != nil {
+		return []patternCandidate{}, "unavailable"
+	}
+	text = strings.TrimSpace(text)
+	text = strings.TrimPrefix(strings.TrimPrefix(text, "```json"), "```")
+	text = strings.TrimSuffix(text, "```")
+	text = strings.TrimSpace(text)
+	var generated []struct {
+		Kind     string `json:"kind"`
+		Headline string `json:"headline"`
+		Finding  string `json:"finding"`
+		Action   string `json:"action"`
+	}
+	if json.Unmarshal([]byte(text), &generated) != nil {
+		return []patternCandidate{}, "unavailable"
+	}
+	byKind := make(map[string]struct{ Headline, Finding, Action string }, len(generated))
+	for _, item := range generated {
+		if len(item.Headline) > 120 || len(item.Finding) > 520 || len(item.Action) > 240 || strings.TrimSpace(item.Headline) == "" || strings.TrimSpace(item.Finding) == "" || strings.TrimSpace(item.Action) == "" {
+			continue
+		}
+		byKind[item.Kind] = struct{ Headline, Finding, Action string }{item.Headline, item.Finding, item.Action}
+	}
+	out := make([]patternCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		copy, ok := byKind[candidate.Kind]
+		if !ok {
+			continue
+		}
+		candidate.Headline, candidate.Finding, candidate.Action = copy.Headline, copy.Finding, copy.Action
+		out = append(out, candidate)
+	}
+	status := "available"
+	if len(out) == 0 {
+		status = "unavailable"
+	}
+	patternCopyCache.Lock()
+	for cachedKey, item := range patternCopyCache.items {
+		if time.Now().After(item.expires) {
+			delete(patternCopyCache.items, cachedKey)
+		}
+	}
+	patternCopyCache.items[key] = cachedPatternCopy{expires: time.Now().Add(15 * time.Minute), items: out, status: status}
+	patternCopyCache.Unlock()
+	return out, status
 }
 
 // patternCandidates runs every detector; each returns zero or one candidate
@@ -264,6 +359,7 @@ func (h *Handler) patternCandidates(ctx context.Context, userID string, stats *s
 						Action:  fmt.Sprintf("Pick one line in the %s and play it for your next 10 games — learn the plans, not the moves.", o.Name),
 						Concept: "mixed",
 						Evidence: []patternEvidence{
+							{Label: "Opening", Value: o.Name},
 							{Label: "Games", Value: fmt.Sprintf("%d", o.Games)},
 							{Label: "Score", Value: fmt.Sprintf("%.0f%%", wr)},
 							{Label: "Your average", Value: fmt.Sprintf("%.0f%%", overall)},
@@ -351,6 +447,11 @@ func (h *Handler) patternCandidates(ctx context.Context, userID string, stats *s
 				Headline: "Your games have a danger window",
 				Finding: fmt.Sprintf("Your serious mistakes cluster in %s. That is the stretch where the opening plan runs out and the middlegame has not been claimed yet — the position goes quiet for a few moves, and quiet is where attention slips.",
 					where),
+				Action: "Review the moments in this move range and compare what changed in the position before each one.",
+				Evidence: []patternEvidence{
+					{Label: "Most frequent range", Value: where},
+					{Label: "Serious moments", Value: fmt.Sprintf("%d of %d", best.n, bands.Total)},
+				},
 				score: share * 0.5,
 			})
 		}

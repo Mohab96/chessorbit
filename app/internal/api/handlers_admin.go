@@ -202,6 +202,26 @@ func (h *Handler) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func (h *Handler) adminAnalyzeAllUserGames(w http.ResponseWriter, r *http.Request) {
+	target, err := h.Store.GetUserByID(r.Context(), chiURLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	if target == nil {
+		writeErr(w, http.StatusNotFound, "user not found")
+		return
+	}
+	queued, active, err := h.Store.QueueFullUserAnalysis(r.Context(), target.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not queue full-history analysis")
+		return
+	}
+	actor := auth.UserFrom(r.Context())
+	_ = h.Store.AddAudit(r.Context(), actor.ID, "user_analyze_all_games", &target.ID, map[string]any{"queued": queued, "already_active": active})
+	writeJSON(w, http.StatusAccepted, map[string]int{"queued": queued, "already_active": active})
+}
+
 func (h *Handler) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	actor := auth.UserFrom(r.Context())
 	target, err := h.Store.GetUserByID(r.Context(), chiURLParam(r, "id"))

@@ -104,11 +104,8 @@ export function PatternDeck({ patterns, onTrainConcept, scope = "default", windo
     <div>
       <div key={p.kind} className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_310px] xl:gap-6">
         <div className="flex min-w-0 gap-4 sm:gap-5">
-          <div className="relative hidden w-[125px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-emerald-400/[.035] xl:flex" aria-hidden="true">
-            <span className="absolute left-0 top-0 h-10 w-10 bg-emerald-400/[.06]" />
-            <span className="absolute right-0 top-8 h-10 w-10 bg-emerald-400/[.06]" />
-            <span className="absolute bottom-0 left-9 h-10 w-10 bg-emerald-400/[.06]" />
-            <span className="relative -mt-1 text-7xl text-emerald-300 drop-shadow-[0_0_22px_rgba(16,217,154,.55)]">♞</span>
+          <div className="hidden w-[148px] shrink-0 items-start justify-center xl:flex" aria-hidden="true">
+            <img src="/assets/pattern-spotlight-knight.png" alt="" className="aspect-square w-full rounded-xl object-cover" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">

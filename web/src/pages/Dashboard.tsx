@@ -232,7 +232,7 @@ export function DashboardPage() {
             <div className="flex min-h-[125px] flex-col items-center justify-center text-center">
               <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300"><Icon name="spark" /></span>
               <h2 className="text-base font-semibold text-slate-100">Pattern Spotlight</h2>
-              <p className="mt-1 max-w-lg text-sm text-slate-400">No recurring pattern stands out in the last {days} days. More analyzed games will give us enough evidence to surface one.</p>
+              <p className="mt-1 max-w-lg text-sm text-slate-400">{data.pattern_status === "unavailable" ? "Personalized pattern coaching is unavailable right now. Your measured game statistics and weaknesses remain available." : `No recurring pattern stands out in the last ${days} days. More analyzed games may provide enough evidence to surface one.`}</p>
             </div>
           )}
         </Card>

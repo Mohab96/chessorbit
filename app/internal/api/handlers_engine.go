@@ -2,12 +2,16 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/notnil/chess"
 	"postmortem/internal/analysis"
+	"postmortem/internal/auth"
+	"postmortem/internal/narrative"
 )
 
 // Full FEN: piece placement, side to move, castling (KQkq in order), en
@@ -63,4 +67,94 @@ func (h *Handler) engineEval(w http.ResponseWriter, r *http.Request) {
 		"eval_white": cp,
 		"best_uci":   best,
 	})
+}
+
+// explainPosition evaluates a move supplied from an arbitrary mainline or
+// explored variation, then generates concise coaching from those engine facts.
+func (h *Handler) explainPosition(w http.ResponseWriter, r *http.Request) {
+	_ = auth.UserFrom(r.Context()) // Route requires a valid session.
+	var req struct {
+		FEN       string `json:"fen"`
+		PlayedUCI string `json:"played_uci"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	req.FEN = strings.TrimSpace(req.FEN)
+	req.PlayedUCI = strings.ToLower(strings.TrimSpace(req.PlayedUCI))
+	if len(req.FEN) > 100 || !fenRe.MatchString(req.FEN) || !regexp.MustCompile(`^[a-h][1-8][a-h][1-8][qrbn]?$`).MatchString(req.PlayedUCI) {
+		writeErr(w, http.StatusBadRequest, "a valid FEN and UCI move are required")
+		return
+	}
+	client := narrative.NewClient(h.Cfg.LLMProvider, h.Cfg.LLMAPIKey, h.Cfg.LLMModel, h.Cfg.LLMBaseURL)
+	if !client.Available() {
+		writeErr(w, http.StatusServiceUnavailable, "move explanations are unavailable until an AI coach is configured")
+		return
+	}
+	if h.EnginePool == nil {
+		writeErr(w, http.StatusServiceUnavailable, "engine unavailable")
+		return
+	}
+	if !engineLimiter.Allow(clientIP(r)) {
+		writeErr(w, http.StatusTooManyRequests, "too many evaluations — slow down")
+		return
+	}
+	option, err := chess.FEN(req.FEN)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid FEN")
+		return
+	}
+	position := chess.NewGame(option)
+	playedSAN, err := playUCIMove(position, req.PlayedUCI)
+	if err != nil {
+		writeErr(w, http.StatusUnprocessableEntity, "move is not legal in this position")
+		return
+	}
+	playedFEN := position.Position().String()
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	e, err := h.EnginePool.Acquire(ctx)
+	if err != nil {
+		writeErr(w, http.StatusServiceUnavailable, "engine busy — try again")
+		return
+	}
+	before, err := e.EvalFEN(req.FEN)
+	h.EnginePool.Release(e)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "engine could not evaluate this position")
+		return
+	}
+	e, err = h.EnginePool.Acquire(ctx)
+	if err != nil {
+		writeErr(w, http.StatusServiceUnavailable, "engine busy — try again")
+		return
+	}
+	after, err := e.EvalFEN(playedFEN)
+	h.EnginePool.Release(e)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "engine could not evaluate the played move")
+		return
+	}
+	bestSAN := ""
+	if before.BestMove != "" {
+		bestSAN, _ = sanForUCI(req.FEN, before.BestMove)
+	}
+	beforeCP := before.CP
+	if before.HasMate {
+		beforeCP = analysis.MateToCP(before.Mate)
+	}
+	afterCP := after.CP
+	if after.HasMate {
+		afterCP = analysis.MateToCP(after.Mate)
+	}
+	beforeWhite := analysis.ToWhite(beforeCP, strings.Fields(req.FEN)[1] == "w")
+	afterWhite := analysis.ToWhite(afterCP, strings.Fields(playedFEN)[1] == "w")
+	prompt := fmt.Sprintf("Position before move (FEN): %s\nSide to move: %s\nMove played: %s\nEngine's best move: %s\nEngine score before move (White POV): %s\nEngine score after the played move (White POV): %s\n\nExplain this exact move to a 1200-2000 rated club player. State the concrete positional or tactical reason the engine prefers its move and what the played move changes. Use only the board and evaluations provided. If the scores are close, say the moves are practically equivalent. Do not define a chess term or invent a continuation. Use at most two short sentences and 45 words.", req.FEN, strings.Fields(req.FEN)[1], playedSAN, bestSAN, formatWhiteScore(beforeWhite), formatWhiteScore(afterWhite))
+	text, _, err := client.GenerateText(ctx, "You are a concise, position-specific chess coach. Give useful feedback supported by the exact FEN and engine evaluations.", prompt, 110)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": conciseMoveExplanation(text)})
 }

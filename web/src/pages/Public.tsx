@@ -5,20 +5,25 @@ import { errorMessage } from "../api/errors";
 import { BRAND_NAME, BRAND_TAGLINE } from "../brand";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { Layout } from "../components/Layout";
+import { BrandMark } from "../components/BrandMark";
 
 function PublicHeader() {
+  const me = useMe();
   return (
     <header className="relative z-10 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
         <Link to="/" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400 text-2xl font-bold text-slate-950">♞</span>
+          <BrandMark className="h-10 w-10" />
           <span><strong className="block text-base text-white">{BRAND_NAME}</strong><span className="text-xs text-slate-400">{BRAND_TAGLINE}</span></span>
         </Link>
         <nav className="flex items-center gap-2 sm:gap-4" aria-label="Public navigation">
           <ThemeToggle />
           <a className="hidden text-sm text-slate-300 hover:text-white sm:inline" href="#how-it-works">How it works</a>
-          <Link className="btn btn-ghost min-h-10 px-3 text-xs sm:text-sm" to="/login">Log in</Link>
-          <Link className="btn btn-primary min-h-10 px-3 text-xs sm:text-sm" to="/register">Get started</Link>
+          {me.isLoading ? <span className="px-3 text-xs text-slate-500" role="status">Checking session…</span> : me.data ? (
+            <Link className="btn btn-primary min-h-10 px-3 text-xs sm:text-sm" to="/dashboard">Go to my account</Link>
+          ) : (
+            <><Link className="btn btn-ghost min-h-10 px-3 text-xs sm:text-sm" to="/login">Log in</Link><Link className="btn btn-primary min-h-10 px-3 text-xs sm:text-sm" to="/register">Create account</Link></>
+          )}
         </nav>
       </div>
     </header>
@@ -42,6 +47,7 @@ function PublicFooter() {
 }
 
 export function LandingPage() {
+  const me = useMe();
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <PublicHeader />
@@ -54,8 +60,8 @@ export function LandingPage() {
               <h1 className="mt-6 max-w-2xl text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-6xl">Don’t just see the blunder. <span className="text-emerald-300">Understand the game.</span></h1>
               <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">Postmortem turns your chess games into a clear account of what shifted, why it mattered, and what to practice next.</p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link className="btn btn-primary px-5" to="/register">Review your first game <span aria-hidden>→</span></Link>
-                <Link className="btn btn-secondary px-5" to="/login">Explore the demo</Link>
+                {me.isLoading ? <span className="btn btn-primary cursor-wait px-5 opacity-70">Checking your account…</span> : <Link className="btn btn-primary px-5" to={me.data ? "/dashboard" : "/register"}>{me.data ? "Go to my account" : "Create your account"} <span aria-hidden>→</span></Link>}
+                {!me.data && !me.isLoading && <Link className="btn btn-secondary px-5" to="/login">Explore the demo</Link>}
               </div>
               <p className="mt-4 text-xs text-slate-500">Free during beta · Import from Lichess or Chess.com · No card required</p>
             </div>

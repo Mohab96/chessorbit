@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useExplainGameMove, useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
+import { useExplainGameMove, useExplainPosition, useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
 import { BoardView, type BoardBadge } from "../components/BoardView";
@@ -45,6 +45,7 @@ export function GameReviewPage() {
   const retry = useRetryAnalysis(id ?? "");
   const regenerate = useRegenerateNarrative(id ?? "");
   const explainMove = useExplainGameMove();
+  const explainPosition = useExplainPosition();
 
   const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>(null);
@@ -141,6 +142,17 @@ export function GameReviewPage() {
       to,
       promotion,
     });
+  };
+
+  const analyzeMainlineMove = (ply: number) => {
+    const move = replay.moves.find((item) => item.ply === ply);
+    if (!move) return;
+    const baseFen = positionForCursor(replay.fens, ply);
+    const baseEvalWhite = positionEvalWhite(evals, ply) ?? 0;
+    stopExplore();
+    setPreview(null);
+    setCursor(ply);
+    explore.play({ basePly: ply, baseFen, baseEvalWhite, from: move.from, to: move.to, promotion: move.uci.slice(4, 5) || undefined });
   };
 
   const boardInput = useBoardInput({
@@ -361,30 +373,30 @@ export function GameReviewPage() {
       />
 
       {status === "done" && (
-        <Card className="border-emerald-500/20 bg-[linear-gradient(120deg,rgba(16,185,129,.08),rgba(15,23,42,.8))]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle className="text-base">Performance overview</CardTitle>
-              <p className="mt-1 text-sm text-slate-400">Move quality across the game, independent of the result.</p>
+        <Card className="border-emerald-500/20 bg-slate-900/80 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-400/20 bg-emerald-400/10 text-emerald-300" aria-hidden="true"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7" /></svg></span>
+              <div><CardTitle>Performance overview</CardTitle><p className="text-xs text-slate-500">Move quality, regardless of the result</p></div>
             </div>
             <span className={`pill ${resultBadgeClass(g.result)}`}>{resultLabel(g.result)}</span>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-6">
             {[
-              ["Accuracy", g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`],
-              ["Opening", g.acc_opening == null ? "—" : `${g.acc_opening.toFixed(1)}%`],
-              ["Middlegame", g.acc_middlegame == null ? "—" : `${g.acc_middlegame.toFixed(1)}%`],
-              ["Endgame", g.acc_endgame == null ? "—" : `${g.acc_endgame.toFixed(1)}%`],
-              ["Mistakes", String(moments.filter((m) => m.event_type === "mistake").length)],
-              ["Missed chances", String(moments.filter((m) => m.event_type === "missed_opportunity").length)],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-slate-700/60 bg-slate-950/50 px-3 py-2.5">
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-100">{value}</p>
+              ["Accuracy", g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`, "M12 3v3m0 12v3M3 12h3m12 0h3m-4.2-4.2-1.4 1.4m-4.8 4.8-1.4 1.4m0-7.6 1.4 1.4m4.8 4.8 1.4 1.4"],
+              ["Opening", g.acc_opening == null ? "—" : `${g.acc_opening.toFixed(1)}%`, "M4 20 12 4l8 16M7 14h10"],
+              ["Middlegame", g.acc_middlegame == null ? "—" : `${g.acc_middlegame.toFixed(1)}%`, "M4 7h16M4 12h16M4 17h16"],
+              ["Endgame", g.acc_endgame == null ? "—" : `${g.acc_endgame.toFixed(1)}%`, "M4 20h16M6 16l6-11 6 11"],
+              ["Mistakes", String(moments.filter((m) => m.event_type === "mistake").length), "M12 8v5m0 3h.01M10 3h4l7 17H3z"],
+              ["Missed chances", String(moments.filter((m) => m.event_type === "missed_opportunity").length), "M5 12h14m-6-6 6 6-6 6"],
+            ].map(([label, value, icon]) => (
+              <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-700/60 bg-slate-950/55 px-2.5 py-2">
+                <svg className="h-4 w-4 shrink-0 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
+                <div className="min-w-0"><p className="truncate text-[11px] text-slate-500">{label}</p><p className="text-sm font-semibold tabular-nums text-slate-100">{value}</p></div>
               </div>
             ))}
           </div>
-          <p className="mt-3 text-sm text-slate-400">{displayMoments.length} notable move{displayMoments.length === 1 ? "" : "s"} identified · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
+          <p className="mt-2 text-xs text-slate-500">{displayMoments.length} notable moves · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
         </Card>
       )}
 
@@ -464,6 +476,10 @@ export function GameReviewPage() {
                   evalFailed={explore.evalFailed}
                   userColor={userColor ?? "white"}
                   onPlayBest={(move) => handlePlay(move.from, move.to, move.promotion)}
+                  onExplainMove={(fen, uci) => { explainPosition.reset(); explainPosition.mutate({ fen, played_uci: uci }); }}
+                  explanation={explainPosition.data?.explanation}
+                  explanationPending={explainPosition.isPending}
+                  explanationError={explainPosition.isError}
                   onBack={stopExplore}
                   backLabel="Back to game (Esc)"
                 />
@@ -599,6 +615,15 @@ export function GameReviewPage() {
                           }}
                         >
                           ?
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Analyze move ${Math.floor(mv.ply / 2) + 1} ${mv.san}`}
+                          title="Show the evaluation and best continuation after this move"
+                          className="min-h-8 rounded px-2 text-[11px] font-semibold text-emerald-300 hover:bg-slate-800 hover:text-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                          onClick={() => analyzeMainlineMove(mv.ply)}
+                        >
+                          Analyze
                         </button>
                       </li>
                     );

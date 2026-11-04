@@ -88,6 +88,65 @@ func (s *Store) AdminListUsers(ctx context.Context, query, status string, page, 
 	return out, total, rows.Err()
 }
 
+// QueueFullUserAnalysis refreshes every imported game, including games outside
+// the normal latest-50 analysis window. Existing queued/running analyses are
+// left alone; completed/failed games have their derived analysis rebuilt.
+func (s *Store) QueueFullUserAnalysis(ctx context.Context, userID string) (queued, alreadyActive int, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `SELECT id::text FROM games WHERE user_id=$1 AND COALESCE(pgn,'') <> '' ORDER BY COALESCE(played_at,created_at),id`, userID)
+	if err != nil {
+		return 0, 0, err
+	}
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, 0, err
+	}
+	rows.Close()
+	for _, gameID := range ids {
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE type='analyze_game' AND payload->>'game_id'=$1 AND status IN ('pending','running'))`, gameID).Scan(&active); err != nil {
+			return 0, 0, err
+		}
+		if active {
+			alreadyActive++
+			continue
+		}
+		for _, q := range []string{
+			`DELETE FROM move_evals WHERE game_id=$1`,
+			`DELETE FROM critical_moments WHERE game_id=$1`,
+			`DELETE FROM game_narratives WHERE game_id=$1`,
+		} {
+			if _, err := tx.Exec(ctx, q, gameID); err != nil {
+				return 0, 0, err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE games SET analysis_status='pending',analysis_error=NULL,user_accuracy=NULL,acc_opening=NULL,acc_middlegame=NULL,acc_endgame=NULL WHERE id=$1`, gameID); err != nil {
+			return 0, 0, err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs(type,payload,run_after,owner_user_id) VALUES ('analyze_game',jsonb_build_object('game_id',$1),now(),$2)`, gameID, userID); err != nil {
+			return 0, 0, err
+		}
+		queued++
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, 0, err
+	}
+	return queued, alreadyActive, nil
+}
+
 func (s *Store) OpenAbuseCount(ctx context.Context) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM abuse_flags WHERE status='open'`).Scan(&n)
