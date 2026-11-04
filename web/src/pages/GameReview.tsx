@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEngineEval, useExplainPosition, useGame, useGameMoveExplanation, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
@@ -41,6 +42,7 @@ export function GameReviewPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { push } = useToast();
+  const queryClient = useQueryClient();
   const me = useMe();
   const game = useGame(id);
   const retry = useRetryAnalysis(id ?? "");
@@ -52,6 +54,7 @@ export function GameReviewPage() {
   const [engineEnabled, setEngineEnabled] = useState(false);
   const [diagnosisOpen, setDiagnosisOpen] = useState(true);
   const [momentIndex, setMomentIndex] = useState(0);
+  const previousAnalysisStatus = useRef<string | null>(null);
   const [searchParams] = useSearchParams();
   const deepLinkRaw = searchParams.get("ply");
   const deepLinkPly =
@@ -61,6 +64,22 @@ export function GameReviewPage() {
 
   const evals = game.data?.evals ?? [];
   const moments = game.data?.moments ?? [];
+  useEffect(() => {
+    const current = game.data?.game.analysis_status;
+    if (!current) return;
+    const previous = previousAnalysisStatus.current;
+    if (current === "done" && (previous === "pending" || previous === "running")) {
+      // These endpoints aggregate analyzed games, so refresh them when this
+      // one-game analysis finishes and becomes part of the user's profile.
+      for (const queryKey of [
+        ["games"], ["dashboard"], ["weaknesses"], ["weaknessMoments"],
+        ["conceptDetail"], ["trainProgress"], ["trainQueue"],
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }
+    previousAnalysisStatus.current = current;
+  }, [game.data?.game.analysis_status, queryClient]);
   const replay = useMemo(() => replayGame(evals), [evals]);
   const moveByPly = useMemo(() => new Map(replay.moves.map((m) => [m.ply, m])), [replay]);
 
@@ -323,7 +342,7 @@ export function GameReviewPage() {
 
   const handleRetry = () => {
     retry.mutate(undefined, {
-      onSuccess: () => push("Re-analysis queued — hang tight.", "success"),
+      onSuccess: () => push(status === "skipped" ? "Analysis queued for this game." : "Re-analysis queued — hang tight.", "success"),
       onError: (err) => push(`Retry failed: ${errorMessage(err)}`, "error"),
     });
   };
@@ -400,10 +419,15 @@ export function GameReviewPage() {
       )}
 
       {status === "skipped" && (
-        <Card>
-          <p className="text-sm text-slate-300">
-            This game was skipped (variant or unsupported rules) — nothing to review.
-          </p>
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-500/25 bg-amber-500/5">
+          <div className="min-w-0">
+            <p className="font-medium text-slate-100">This game hasn’t been analyzed yet.</p>
+            <p className="mt-1 text-sm text-slate-400">Analyze this game on its own to unlock the full review and include it in your statistics.</p>
+            {g.analysis_error && <p className="mt-1 text-xs text-slate-500">{g.analysis_error}</p>}
+          </div>
+          <button type="button" className="btn btn-primary shrink-0" onClick={handleRetry} disabled={retry.isPending}>
+            {retry.isPending ? <Spinner className="border-slate-500 border-t-slate-100" /> : "Analyze this game"}
+          </button>
         </Card>
       )}
 
