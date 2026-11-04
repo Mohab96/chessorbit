@@ -27,7 +27,7 @@ export const qk = {
   me: ["me"] as const,
   games: (params: GamesParams) => ["games", params] as const,
   game: (id: string) => ["game", id] as const,
-  dashboard: ["dashboard"] as const,
+  dashboard: (window: "30d" | "90d") => ["dashboard", window] as const,
   trainQueue: (concept: string, count: number, source: TrainSource, concepts?: string | null, moment?: string | null) =>
     ["trainQueue", concept, count, source, concepts ?? "", moment ?? ""] as const,
   trainProgress: ["trainProgress"] as const,
@@ -48,6 +48,7 @@ export interface GamesParams {
   opponent?: string;
   color?: "white" | "black";
   opening?: string;
+  window_days?: number;
 }
 
 function gamesQueryString(params: GamesParams): string {
@@ -60,6 +61,7 @@ function gamesQueryString(params: GamesParams): string {
   if (params.opponent) qs.set("opponent", params.opponent);
   if (params.color) qs.set("color", params.color);
   if (params.opening) qs.set("opening", params.opening);
+  if (params.window_days) qs.set("window_days", String(params.window_days));
   return qs.toString();
 }
 
@@ -160,7 +162,7 @@ export function useUpdateMe() {
     onSuccess: (user) => {
       qc.setQueryData(qk.me, user);
       qc.invalidateQueries({ queryKey: ["games"] });
-      qc.invalidateQueries({ queryKey: qk.dashboard });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["weaknesses"] });
     },
   });
@@ -215,7 +217,7 @@ export function useImportGames() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["games"] });
       qc.invalidateQueries({ queryKey: qk.me });
-      qc.invalidateQueries({ queryKey: qk.dashboard });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 }
@@ -243,7 +245,7 @@ export function useUploadPgn() {
       api.post<{ imported: number; game_ids: string[] }>("/api/games/upload", { pgn }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["games"] });
-      qc.invalidateQueries({ queryKey: qk.dashboard });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 }
@@ -272,10 +274,11 @@ export function useRegenerateNarrative(gameId: string) {
 // Dashboard
 // ---------------------------------------------------------------------------
 
-export function useDashboard() {
+export function useDashboard(window: "30d" | "90d" = "30d") {
   return useQuery({
-    queryKey: qk.dashboard,
-    queryFn: () => api.get<Dashboard>("/api/dashboard"),
+    queryKey: qk.dashboard(window),
+    queryFn: () => api.get<Dashboard>(`/api/dashboard?window=${window}`),
+    placeholderData: keepPreviousData,
   });
 }
 

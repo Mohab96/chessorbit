@@ -28,6 +28,8 @@ export interface GameTableProps {
   onPageChange: (page: number) => void;
   /** optional concept-pill click (train) */
   onTagClick?: (tag: string) => void;
+  /** dashboard copy emphasizes the classified event, including successes */
+  dashboardMode?: boolean;
 }
 
 function StatusCell({ game }: { game: Game }) {
@@ -75,6 +77,7 @@ export function GameTable({
   onSortChange,
   onPageChange,
   onTagClick,
+  dashboardMode = false,
 }: GameTableProps) {
   const pageCount = Math.max(1, Math.ceil(total / perPage));
   const dateArrow = sort === "date_asc" ? "↑" : "↓";
@@ -129,7 +132,7 @@ export function GameTable({
                 <span aria-hidden>{sort.startsWith("accuracy") ? accArrow : ""}</span>
               </button>
             </th>
-            <th className="px-3 py-2">Weakness</th>
+            <th className="px-3 py-2">{dashboardMode ? "Key insight" : "Weakness"}</th>
             <th className="px-3 py-2 text-right">Review</th>
           </tr>
         </thead>
@@ -160,7 +163,9 @@ export function GameTable({
                 <StatusCell game={game} />
               </td>
               <td className="px-3 py-2">
-                {game.primary_tag ? (
+                {dashboardMode ? (
+                  <KeyInsight game={game} onTagClick={onTagClick} />
+                ) : game.primary_tag ? (
                   <ConceptPill tag={game.primary_tag} label={game.primary_insight ?? undefined} onClick={onTagClick} />
                 ) : (
                   <span className="text-slate-500">Clean game</span>
@@ -217,7 +222,9 @@ export function GameTable({
               </span>
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              {game.primary_tag ? (
+              {dashboardMode ? (
+                <KeyInsight game={game} onTagClick={onTagClick} />
+              ) : game.primary_tag ? (
                 <ConceptPill tag={game.primary_tag} label={game.primary_insight ?? undefined} onClick={onTagClick} />
               ) : (
                 <span className="text-xs text-slate-500">Clean game</span>
@@ -257,4 +264,17 @@ export function GameTable({
       </div>
     </div>
   );
+}
+
+function KeyInsight({ game, onTagClick }: { game: Game; onTagClick?: (tag: string) => void }) {
+  if (!game.primary_tag || !game.primary_insight) return <span className="text-xs text-slate-500">Clean game</span>;
+  const eventType = game.primary_event_type;
+  const tone = eventType === "success"
+    ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
+    : eventType === "mistake" || eventType === "missed_opportunity"
+      ? "border-red-400/20 bg-red-400/10 text-red-300"
+      : "border-slate-700 bg-slate-800 text-slate-300";
+  const className = `inline-flex max-w-full items-center truncate rounded-full border px-2.5 py-1 text-xs font-medium ${tone}`;
+  if (onTagClick) return <button type="button" className={`${className} hover:brightness-125`} onClick={() => onTagClick(game.primary_tag!)}>{game.primary_insight}</button>;
+  return <span className={className}>{game.primary_insight}</span>;
 }

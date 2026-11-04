@@ -19,6 +19,34 @@ type WindowStats struct {
 	AccEndgame      *float64 `json:"acc_endgame"`
 }
 
+type AccuracyTrendPoint struct {
+	Date     string  `json:"date"`
+	Accuracy float64 `json:"accuracy"`
+}
+
+func (s *Store) AccuracyTrend(ctx context.Context, userID string, days int) ([]AccuracyTrendPoint, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT to_char(date_trunc('day', COALESCE(played_at, created_at)), 'YYYY-MM-DD'),
+		       AVG(user_accuracy::float8)
+		FROM games
+		WHERE user_id=$1 AND analysis_status='done' AND user_accuracy IS NOT NULL
+		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)
+		GROUP BY 1 ORDER BY 1`, userID, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	points := make([]AccuracyTrendPoint, 0)
+	for rows.Next() {
+		var point AccuracyTrendPoint
+		if err := rows.Scan(&point.Date, &point.Accuracy); err != nil {
+			return nil, err
+		}
+		points = append(points, point)
+	}
+	return points, rows.Err()
+}
+
 func (s *Store) windowStats(ctx context.Context, userID string, days int, offsetWindows int) (games int, winRate float64, avgAcc *float64, err error) {
 	// offsetWindows=0 → current window; =1 → previous window of the same size.
 	err = s.pool.QueryRow(ctx, `

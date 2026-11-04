@@ -1,4 +1,4 @@
-/** App shell: sticky top bar (desktop nav) + thumb-reachable bottom tabs (mobile). */
+/** Shared app shell with a fixed desktop sidebar and thumb-reachable mobile tabs. */
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLayoutEffect } from "react";
 import type { ReactNode } from "react";
@@ -8,29 +8,36 @@ import { isMockMode } from "../api/dataSource";
 import { useToast } from "./Toast";
 import { ThemeToggle } from "./ThemeToggle";
 
+const navIcons: Record<string, string> = {
+  "/dashboard": "M3 10.5 12 3l9 7.5M5 9v12h14V9M9 21v-7h6v7",
+  "/games": "M6 7h12v10H6zM9 7V4h6v3M9 17v3h6v-3M3 10v4M21 10v4",
+  "/weaknesses": "M12 3 21 12 12 21 3 12 12 3Zm0 5v8m-4-4h8",
+  "/train": "M7 4 3 8l4 4M17 4l4 4-4 4M7 20l5-5 5 5M12 15V4",
+  "/settings": "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm0-6v2m0 15v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64",
+};
+
+function Icon({ path, className = "" }: { path: string; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={path} />
+    </svg>
+  );
+}
+
 function NavItem({ to, label, compact = false }: { to: string; label: string; compact?: boolean }) {
-  const mobileIcon: Record<string, string> = {
-    "/dashboard": "⌂",
-    "/games": "▤",
-    "/weaknesses": "◈",
-    "/train": "♞",
-    "/settings": "⚙",
-  };
   return (
     <NavLink
       to={to}
-      className={({ isActive }) =>
-        [
-          "inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors",
-          compact ? "min-h-12 w-full min-w-0 flex-1 flex-col gap-0.5 overflow-hidden px-0.5 py-1 text-[10px] leading-tight" : "min-h-10 px-3.5",
-          isActive
-            ? "bg-slate-800 text-emerald-300"
-            : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100",
-        ].join(" ")
-      }
+      className={({ isActive }) => [
+        "group flex items-center rounded-xl font-medium transition-colors",
+        compact ? "min-h-12 min-w-0 flex-1 flex-col justify-center gap-1 px-1 text-[11px]" : "min-h-11 gap-3 px-3 text-sm",
+        isActive
+          ? "border border-emerald-400/25 bg-emerald-400/10 text-emerald-300 shadow-[inset_0_0_18px_rgba(16,185,129,.05)]"
+          : "border border-transparent text-slate-400 hover:bg-slate-800/70 hover:text-slate-100",
+      ].join(" ")}
     >
-      {compact && <span aria-hidden="true" className="text-base leading-none">{mobileIcon[to]}</span>}
-      <span className={compact ? "max-w-full truncate" : undefined}>{compact && to === "/weaknesses" ? "Weakness" : label}</span>
+      <Icon path={navIcons[to] ?? navIcons["/dashboard"]} className={compact ? "h-5 w-5" : "h-[18px] w-[18px]"} />
+      <span className={compact ? "max-w-full truncate" : undefined}>{label}</span>
     </NavLink>
   );
 }
@@ -56,85 +63,60 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
   };
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-        <div className="container-app flex w-full items-center gap-3 py-2.5">
-          <NavLink to="/dashboard" className="flex min-w-0 items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-base font-bold text-slate-950">
-              ♞
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-base font-bold tracking-tight text-slate-50">
-                {BRAND_NAME}
-              </span>
-              <span className="hidden truncate text-xs text-slate-500 sm:block">
-                {BRAND_TAGLINE}
-              </span>
-            </span>
-          </NavLink>
-
-          <nav className="ml-4 hidden items-center gap-1 sm:flex" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => (
-              <NavItem key={item.to} to={item.to} label={item.label} />
-            ))}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-2">
-            <Link className="btn btn-secondary min-h-9 px-2.5 py-1.5 text-xs" to="/feedback">
-              Feedback
-            </Link>
+    <div className="min-h-full md:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[212px] flex-col border-r border-slate-800/90 bg-[#080d17] px-3 py-5 md:flex">
+        <Link to="/dashboard" className="mb-9 flex items-center gap-2.5 px-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-400 text-xl font-bold text-[#07120f]">♞</span>
+          <span className="text-[17px] font-bold tracking-tight text-slate-100">{BRAND_NAME}</span>
+        </Link>
+        <nav className="flex flex-col gap-1.5" aria-label="Main navigation">
+          {NAV_ITEMS.map((item) => <NavItem key={item.to} to={item.to} label={item.label} />)}
+        </nav>
+        <div className="mt-auto border-t border-slate-800 pt-4">
+          <Link to="/feedback" className="mb-2 flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-slate-400 hover:bg-slate-800/70 hover:text-slate-100">
+            <Icon path="M4 5h16v11H8l-4 4V5Zm4 4h8m-8 4h5" className="h-[18px] w-[18px]" />Feedback
+          </Link>
+          <div className="flex items-center gap-2 px-3 py-2 text-slate-400">
             <ThemeToggle />
-            {me.data?.is_admin && <NavLink className="btn btn-ghost min-h-9 px-2.5 py-1.5 text-xs" to="/admin">Admin</NavLink>}
-            <span className="hidden max-w-48 truncate text-xs text-slate-500 md:block">
-              {me.data?.email}
+            {me.data?.is_admin && <Link className="text-xs hover:text-slate-100" to="/admin">Admin</Link>}
+          </div>
+          <div className="mt-1 flex items-center gap-2 rounded-xl bg-slate-900/80 p-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-sm font-semibold text-emerald-200">
+              {me.data?.email?.charAt(0).toUpperCase() ?? "P"}
             </span>
-            <button
-              type="button"
-              className="btn btn-ghost min-h-9 px-2.5 py-1.5 text-xs"
-              onClick={handleLogout}
-              disabled={logout.isPending}
-            >
-              {logout.isPending ? "…" : "Log out"}
+            <span className="min-w-0 flex-1 truncate text-xs text-slate-300" title={me.data?.email}>{me.data?.email ?? BRAND_TAGLINE}</span>
+            <button type="button" className="rounded-md px-1.5 py-1 text-xs text-slate-500 hover:bg-slate-800 hover:text-slate-100" onClick={handleLogout} disabled={logout.isPending} aria-label="Log out" title="Log out">
+              {logout.isPending ? "…" : "↗"}
             </button>
           </div>
         </div>
-        {isMockMode() && (
-          <div className="border-t border-amber-500/20 bg-amber-500/10 px-4 py-1 text-center text-xs text-amber-200">
-            Demo mode — backend offline, showing built-in sample data
+      </aside>
+
+      <div className="flex min-h-full min-w-0 flex-1 flex-col md:ml-[212px]">
+        <div className="flex items-center justify-between border-b border-slate-800 bg-[#080d17] px-4 py-2.5 md:hidden">
+          <Link to="/dashboard" className="flex items-center gap-2 font-bold text-slate-100"><span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-400 text-[#07120f]">♞</span>{BRAND_NAME}</Link>
+          <div className="flex items-center gap-2"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
+        </div>
+
+        {(isMockMode() || authConfig.data?.maintenance_mode || (me.data?.is_demo) || (authConfig.data?.require_email_verification && me.data && !me.data.email_verified && !me.data.is_demo)) && (
+          <div className="space-y-1">
+            {isMockMode() && <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-1 text-center text-xs text-amber-200">Demo mode — backend offline, showing built-in sample data</div>}
+            {authConfig.data?.maintenance_mode && <div role="status" className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-1 text-center text-xs text-amber-100">Maintenance mode is active. Some features may be unavailable.</div>}
+            {me.data?.is_demo && <div role="status" className="flex flex-wrap items-center justify-center gap-2 border-b border-sky-500/20 bg-sky-500/10 px-4 py-2 text-center text-xs text-sky-100">You’re exploring the read-only demo.<Link className="font-semibold underline underline-offset-2" to="/register">Create an account to import your own games</Link></div>}
+            {authConfig.data?.require_email_verification && me.data && !me.data.email_verified && !me.data.is_demo && <div role="status" className="flex flex-wrap items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-100">Verify your email to unlock game imports and AI reviews.<button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" onClick={() => resend.mutate()} disabled={resend.isPending}>{resend.isPending ? "Sending…" : "Resend verification email"}</button>{resend.isError && <span>{resend.error instanceof Error ? resend.error.message : "Could not send email."}</span>}{resend.isSuccess && <span>{resend.data?.already_verified ? "Already verified." : "Email sent."}</span>}</div>}
           </div>
         )}
-        {authConfig.data?.maintenance_mode && (
-          <div role="status" className="border-t border-amber-500/20 bg-amber-500/10 px-4 py-1 text-center text-xs text-amber-100">Maintenance mode is active. Some features may be unavailable.</div>
-        )}
-        {me.data?.is_demo && (
-          <div role="status" className="flex flex-wrap items-center justify-center gap-2 border-t border-sky-500/20 bg-sky-500/10 px-4 py-2 text-center text-xs text-sky-100">You’re exploring the read-only demo.<Link className="font-semibold underline underline-offset-2" to="/register">Create an account to import your own games</Link></div>
-        )}
-        {authConfig.data?.require_email_verification && me.data && !me.data.email_verified && !me.data.is_demo && (
-          <div role="status" className="flex flex-wrap items-center justify-center gap-2 border-t border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-100">Verify your email to unlock game imports and AI reviews.<button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" onClick={() => resend.mutate()} disabled={resend.isPending}>{resend.isPending ? "Sending…" : "Resend verification email"}</button>{resend.isError && <span>{resend.error instanceof Error ? resend.error.message : "Could not send email."}</span>}{resend.isSuccess && <span>{resend.data?.already_verified ? "Already verified." : "Email sent."}</span>}</div>
-        )}
-      </header>
 
-      <main
-        key={location.pathname}
-        className="container-app flex-1 py-4 pb-24 sm:py-6 sm:pb-10"
-      >
-        {children ?? <Outlet />}
-      </main>
+        <main key={location.pathname} className="container-app mx-auto w-full max-w-[1720px] flex-1 py-4 pb-24 sm:py-6 sm:pb-10">
+          {children ?? <Outlet />}
+        </main>
+        <footer className="hidden border-t border-slate-800 px-4 py-4 text-center text-xs text-slate-600 md:block">
+          {BRAND_NAME} · {BRAND_TAGLINE} · <Link className="hover:text-slate-300" to="/privacy">Privacy</Link> · <Link className="hover:text-slate-300" to="/terms">Terms</Link>
+        </footer>
+      </div>
 
-      <footer className="hidden border-t border-slate-800 px-4 py-4 text-center text-xs text-slate-600 sm:block">
-        {BRAND_NAME} · {BRAND_TAGLINE} · <Link className="hover:text-slate-300" to="/privacy">Privacy</Link> · <Link className="hover:text-slate-300" to="/terms">Terms</Link> · <Link className="hover:text-slate-300" to="/feedback">Feedback</Link>
-      </footer>
-
-      {/* Mobile bottom tabs */}
-      <nav
-        aria-label="Main navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
-      >
-        <NavItem to="/dashboard" label="Home" compact />
-        <NavItem to="/games" label="Games" compact />
-        <NavItem to="/weaknesses" label="Weaknesses" compact />
-        <NavItem to="/train" label="Train" compact />
-        <NavItem to="/settings" label="Settings" compact />
+      <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        {NAV_ITEMS.map((item) => <NavItem key={item.to} to={item.to} label={item.label} compact />)}
       </nav>
     </div>
   );

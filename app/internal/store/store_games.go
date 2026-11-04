@@ -67,16 +67,17 @@ func (s *Store) InsertGameIfNew(ctx context.Context, g *model.Game) (string, boo
 }
 
 type ListGamesParams struct {
-	UserID    string
-	Page      int
-	PerPage   int
-	Result    string // "" | win | loss | draw
-	Status    string // "" | pending | running | done | failed | skipped
-	TimeClass string
-	Opponent  string
-	Color     string
-	Opening   string
-	Sort      string // date_desc | date_asc | accuracy_desc
+	UserID     string
+	Page       int
+	PerPage    int
+	Result     string // "" | win | loss | draw
+	Status     string // "" | pending | running | done | failed | skipped
+	TimeClass  string
+	Opponent   string
+	Color      string
+	Opening    string
+	WindowDays int
+	Sort       string // date_desc | date_asc | accuracy_desc
 }
 
 func (s *Store) ListGameOpenings(ctx context.Context, userID string) ([]string, error) {
@@ -136,6 +137,9 @@ func (s *Store) ListGames(ctx context.Context, p ListGamesParams) ([]model.Game,
 		args = append(args, "%"+p.Opening+"%")
 		placeholder := len(args)
 		where = append(where, fmt.Sprintf("(COALESCE(opening_name, '') ILIKE $%d OR COALESCE(eco_code, '') ILIKE $%d)", placeholder, placeholder))
+	}
+	if p.WindowDays > 0 {
+		add("COALESCE(played_at, created_at) > now() - make_interval(days => $%d)", p.WindowDays)
 	}
 	sort := "COALESCE(played_at, created_at) DESC"
 	switch p.Sort {

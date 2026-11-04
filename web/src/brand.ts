@@ -7,8 +7,8 @@ export const BRAND_FOOTER_NOTE =
 
 export const NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard" },
-  { to: "/weaknesses", label: "Weaknesses" },
   { to: "/games", label: "Games" },
+  { to: "/weaknesses", label: "Weaknesses" },
   { to: "/train", label: "Train" },
   { to: "/settings", label: "Settings" },
 ] as const;

@@ -61,7 +61,7 @@ export function WeaknessList({
                     ({w.occurrences} moment{w.occurrences === 1 ? "" : "s"})
                   </span>
                 </div>
-                {row && (
+                {row && row.attempts >= 5 && (
                   <p className="mt-1 flex items-center gap-2 text-sm text-slate-400 tabular-nums">
                     <span
                       className="inline-block h-1.5 w-20 overflow-hidden rounded-full bg-slate-800"

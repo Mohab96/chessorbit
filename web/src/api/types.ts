@@ -460,6 +460,7 @@ export interface WeaknessMoments {
 export interface DashboardStats {
   games_analyzed: number;
   games_delta: number;
+  games_previous?: number;
   win_rate: number;
   win_rate_delta: number;
   avg_accuracy: number | null;
@@ -470,6 +471,7 @@ export interface DashboardStats {
 
 /** `GET /api/dashboard` */
 export interface Dashboard {
+  window?: { key: "30d" | "90d"; days: number };
   window_days: number;
   stats: DashboardStats;
   weaknesses: Weakness[];
@@ -480,6 +482,7 @@ export interface Dashboard {
   };
   /** the pattern deck: strongest insight first, one card shown at a time */
   patterns: Pattern[];
+  trend?: Array<{ date: string; accuracy: number }>;
 }
 
 /** Where a training puzzle came from: the Lichess database or a real moment

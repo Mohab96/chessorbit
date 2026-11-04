@@ -26,19 +26,27 @@ type weaknessDTO struct {
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
 	ctx := r.Context()
-	const statsDays = 30
+	statsDays := 30
+	switch r.URL.Query().Get("window") {
+	case "", "30d":
+	case "90d":
+		statsDays = 90
+	default:
+		writeErr(w, http.StatusBadRequest, `window must be "30d" or "90d"`)
+		return
+	}
 
 	stats, err := h.Store.DashboardStats(ctx, u.ID, statsDays)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
 	}
-	weakRows, err := h.Store.WeaknessAggregate(ctx, u.ID, h.Cfg.WeaknessWindowDays)
+	weakRows, err := h.Store.WeaknessAggregate(ctx, u.ID, statsDays)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
 	}
-	gamesInWindow, err := h.Store.GamesAnalyzed(ctx, u.ID, h.Cfg.WeaknessWindowDays)
+	gamesInWindow, err := h.Store.GamesAnalyzed(ctx, u.ID, statsDays)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
@@ -62,6 +70,7 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	statsJSON := map[string]any{
 		"games_analyzed": stats.Games,
+		"games_previous": stats.GamesPrev,
 		"games_delta":    stats.Games - stats.GamesPrev,
 		"win_rate":       round1(stats.WinRate * 100),
 		"win_rate_delta": round1((stats.WinRate - stats.WinRatePrev) * 100),
@@ -74,13 +83,20 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 		"middlegame": roundPtr(stats.AccMiddlegame),
 		"endgame":    roundPtr(stats.AccEndgame),
 	}
+	trend, err := h.Store.AccuracyTrend(ctx, u.ID, statsDays)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "database error")
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
+		"window":         map[string]any{"key": fmt.Sprintf("%dd", statsDays), "days": statsDays},
 		"window_days":    statsDays,
 		"stats":          statsJSON,
 		"weaknesses":     weaknesses,
 		"phase_accuracy": phaseAcc,
-		"patterns":       h.patternDeck(ctx, u.ID, stats),
+		"trend":          trend,
+		"patterns":       h.patternDeck(ctx, u.ID, stats, statsDays),
 	})
 }
 
@@ -105,8 +121,8 @@ type patternCandidate struct {
 
 // patternDeck evaluates every detector and returns the strongest insights,
 // best-supported first. The dashboard shows them one card at a time.
-func (h *Handler) patternDeck(ctx context.Context, userID string, stats *store.WindowStats) []patternCandidate {
-	cands := h.patternCandidates(ctx, userID, stats)
+func (h *Handler) patternDeck(ctx context.Context, userID string, stats *store.WindowStats, days int) []patternCandidate {
+	cands := h.patternCandidates(ctx, userID, stats, days)
 	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
 	const maxCards = 8
 	if len(cands) > maxCards {
@@ -120,8 +136,7 @@ func (h *Handler) patternDeck(ctx context.Context, userID string, stats *store.W
 
 // patternCandidates runs every detector; each returns zero or one candidate
 // with a score so the strongest, best-supported insight wins.
-func (h *Handler) patternCandidates(ctx context.Context, userID string, stats *store.WindowStats) []patternCandidate {
-	days := h.Cfg.WeaknessWindowDays
+func (h *Handler) patternCandidates(ctx context.Context, userID string, stats *store.WindowStats, days int) []patternCandidate {
 	var cands []patternCandidate
 
 	// 1. Conversion: reached a clearly winning position, failed to win it.
@@ -213,7 +228,7 @@ func (h *Handler) patternCandidates(ctx context.Context, userID string, stats *s
 	}
 
 	// 3. Accuracy drop under time pressure.
-	if tp, err := h.Store.TimePressureAccuracies(ctx, userID, 30, h.Cfg.TimePressureSeconds); err == nil &&
+	if tp, err := h.Store.TimePressureAccuracies(ctx, userID, days, h.Cfg.TimePressureSeconds); err == nil &&
 		tp.AccUnder != nil && tp.AccOverall != nil && tp.MovesUnder >= 20 {
 		gap := *tp.AccOverall - *tp.AccUnder
 		if gap >= 8 {

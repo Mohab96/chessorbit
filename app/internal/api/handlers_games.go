@@ -271,22 +271,28 @@ func (h *Handler) listGames(w http.ResponseWriter, r *http.Request) {
 	}
 	opponent := strings.TrimSpace(q.Get("opponent"))
 	opening := strings.TrimSpace(q.Get("opening"))
+	windowDays, _ := strconv.Atoi(q.Get("window_days"))
+	if windowDays < 0 || windowDays > 3650 {
+		writeErr(w, http.StatusBadRequest, "window_days must be between 1 and 3650")
+		return
+	}
 	if len(opponent) > 80 || len(opening) > 80 {
 		writeErr(w, http.StatusBadRequest, "search filters must be 80 characters or less")
 		return
 	}
 
 	games, total, err := h.Store.ListGames(r.Context(), store.ListGamesParams{
-		UserID:    u.ID,
-		Page:      page,
-		PerPage:   perPage,
-		Result:    q.Get("result"),
-		Status:    q.Get("status"),
-		TimeClass: q.Get("time_class"),
-		Opponent:  opponent,
-		Color:     color,
-		Opening:   opening,
-		Sort:      q.Get("sort"),
+		UserID:     u.ID,
+		Page:       page,
+		PerPage:    perPage,
+		Result:     q.Get("result"),
+		Status:     q.Get("status"),
+		TimeClass:  q.Get("time_class"),
+		Opponent:   opponent,
+		Color:      color,
+		Opening:    opening,
+		WindowDays: windowDays,
+		Sort:       q.Get("sort"),
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "database error")
