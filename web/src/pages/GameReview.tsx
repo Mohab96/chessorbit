@@ -641,8 +641,8 @@ export function GameReviewPage() {
                   <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3">
                     {([ ["Blunders", "blunder", "text-red-300"], ["Mistakes", "mistake", "text-orange-300"], ["Inaccuracies", "inaccuracy", "text-amber-300"], ["Good", "good", "text-sky-300"], ["Best", "best", "text-emerald-300"] ] as const).map(([label, kind, tone]) => {
                       const count = evals.reduce((total, move) => total + Number(move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind), 0);
-                      return <div key={kind} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
-                        <span className={`min-w-0 truncate text-xs ${tone}`}>{label}</span><span className="shrink-0 text-sm font-semibold tabular-nums text-slate-100">{count}</span>
+                      return <div key={kind} className="flex min-w-0 flex-col items-start gap-1 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
+                        <span className={`whitespace-normal break-words text-xs leading-snug ${tone}`}>{label}</span><span className="text-sm font-semibold tabular-nums text-slate-100">{count}</span>
                       </div>;
                     })}
                   </div>
