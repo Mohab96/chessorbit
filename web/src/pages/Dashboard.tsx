@@ -227,7 +227,7 @@ export function DashboardPage() {
       </section>
 
       <section aria-label="Pattern spotlight">
-        <Card className="border-emerald-400/20 bg-[linear-gradient(110deg,rgba(4,24,24,.98),rgba(10,16,29,.98)_48%,rgba(11,18,32,.98))] p-4 sm:p-5">
+        <Card className="pattern-spotlight-card border-emerald-400/20 bg-[linear-gradient(110deg,rgba(4,24,24,.98),rgba(10,16,29,.98)_48%,rgba(11,18,32,.98))] p-4 sm:p-5">
           {data.patterns.length > 0 ? <PatternDeck patterns={data.patterns} onTrainConcept={trainConcept} scope={me.data?.id ?? "unknown-user"} windowLabel={`last ${days} days`} /> : (
             <div className="flex min-h-[125px] flex-col items-center justify-center text-center">
               <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300"><Icon name="spark" /></span>

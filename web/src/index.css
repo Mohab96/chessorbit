@@ -339,6 +339,18 @@ body {
 :root[data-theme="light"] [class*="bg-[linear-gradient(135deg,#071a17_0%,#0b1220_55%)]"] {
   background: linear-gradient(135deg, #ecfdf5 0%, #f8fafc 70%) !important;
 }
+:root[data-theme="light"] .pattern-spotlight-card {
+  background: linear-gradient(110deg, #ecfdf5 0%, #f8fafc 48%, #ffffff 100%) !important;
+  border-color: #a7f3d0 !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+:root[data-theme="light"] .pattern-spotlight-card aside {
+  border-color: #a7f3d0 !important;
+  background-color: #f0fdf4 !important;
+}
+:root[data-theme="light"] .pattern-spotlight-card .text-slate-600 {
+  color: #64748b !important;
+}
 :root[data-theme="light"] [class*="border-[#1a2333]"],
 :root[data-theme="light"] [class*="border-[#1a2535]"],
 :root[data-theme="light"] [class*="border-[#17202f]"],
