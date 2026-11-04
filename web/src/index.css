@@ -328,6 +328,7 @@ body {
 :root[data-theme="light"] [class*="bg-[#080e1a]"],
 :root[data-theme="light"] [class*="bg-[#111827]"],
 :root[data-theme="light"] [class*="bg-[#1a2333]"],
+:root[data-theme="light"] [class*="bg-[#081a1b]"],
 :root[data-theme="light"] [class*="bg-[#161f2e]"],
 :root[data-theme="light"] [class*="bg-[#151e2c]"] {
   background-color: #f1f5f9 !important;
@@ -338,6 +339,7 @@ body {
 :root[data-theme="light"] [class*="border-[#1a2333]"],
 :root[data-theme="light"] [class*="border-[#1a2535]"],
 :root[data-theme="light"] [class*="border-[#17202f]"],
+:root[data-theme="light"] [class*="border-[#162132]"],
 :root[data-theme="light"] [class*="border-[#26364d]"],
 :root[data-theme="light"] [class*="border-[#1f2937]"] {
   border-color: #cbd5e1 !important;
@@ -363,6 +365,9 @@ body {
   border-color: #cbd5e1 !important;
   background-color: #f1f5f9 !important;
   color: #334155 !important;
+}
+:root[data-theme="light"] .weakness-secondary:hover {
+  background-color: #e2e8f0 !important;
 }
 
 :root[data-theme="light"] [class*="bg-red-950"].text-red-100,
