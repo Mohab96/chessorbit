@@ -231,8 +231,8 @@ body {
   background: #00c896;
 }
 .brand-mark img {
-  width: 160%;
-  height: 160%;
+  width: 220%;
+  height: 220%;
   flex: none;
   object-fit: contain;
 }

@@ -73,7 +73,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
     <div className="min-h-full md:flex">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[212px] flex-col border-r border-slate-800/90 bg-[#080d17] px-3 py-5 md:flex">
         <Link to="/" aria-label={`${BRAND_NAME} home`} className="mb-9 flex items-center gap-2.5 px-2.5">
-          <BrandMark className="h-14 w-14" />
+          <BrandMark className="h-11 w-11" />
           <span className="text-[17px] font-bold tracking-tight text-slate-100">{BRAND_NAME}</span>
         </Link>
         <nav className="flex flex-col gap-1.5" aria-label="Main navigation">
