@@ -168,6 +168,9 @@ body {
   .btn-danger {
     @apply border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20;
   }
+  .ai-explain-button {
+    @apply border border-violet-400/40 bg-violet-500/15 text-violet-200 transition-colors hover:border-violet-300/60 hover:bg-violet-500/25 hover:text-violet-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300;
+  }
   .weakness-primary {
     @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#00c896] bg-[#00c896] px-4 text-sm font-semibold text-[#04110d] transition-colors hover:border-[#12d8a6] hover:bg-[#12d8a6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00c896] disabled:cursor-not-allowed disabled:opacity-50;
   }
@@ -368,6 +371,14 @@ body {
 }
 :root[data-theme="light"] .weakness-secondary:hover {
   background-color: #e2e8f0 !important;
+}
+:root[data-theme="light"] .ai-explain-button {
+  border-color: #c4b5fd !important;
+  background-color: #f3e8ff !important;
+  color: #6b21a8 !important;
+}
+:root[data-theme="light"] .ai-explain-button:hover {
+  background-color: #e9d5ff !important;
 }
 
 :root[data-theme="light"] [class*="bg-red-950"].text-red-100,

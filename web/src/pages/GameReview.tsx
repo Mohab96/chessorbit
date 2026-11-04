@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useEngineEval, useExplainGameMove, useExplainPosition, useGame, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
+import { useEngineEval, useExplainPosition, useGame, useGameMoveExplanation, useMe, useRegenerateNarrative, useRetryAnalysis } from "../api/hooks";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Moment } from "../api/types";
 import { BoardView, type BoardBadge } from "../components/BoardView";
@@ -578,15 +578,16 @@ export function GameReviewPage() {
           <div className="mx-auto mt-2 flex w-full max-w-[620px] justify-center">
             <button
               type="button"
-              className={`btn min-h-10 px-3 text-xs ${engineEnabled ? "border border-emerald-400/40 bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20" : "btn-secondary"}`}
+              className={`btn min-h-10 w-[210px] px-3 text-xs ${engineEnabled ? "border border-emerald-400/40 bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20" : "btn-secondary"}`}
               aria-pressed={engineEnabled}
+              aria-busy={engineEnabled && (mainlineEngine.isFetching || explore.evalPending)}
               aria-label={`Turn engine analysis ${engineEnabled ? "off" : "on"}`}
               title={canExplore ? "Live engine evaluation and best-move arrow for the current position" : "Available after this game has been analyzed"}
               disabled={!canExplore}
               onClick={() => setEngineEnabled((enabled) => !enabled)}
             >
               <span aria-hidden="true">{engineEnabled ? "●" : "○"}</span>
-              Engine analysis: {engineEnabled ? "On" : "Off"}{engineEnabled && (mainlineEngine.isFetching || explore.evalPending) ? " · Evaluating…" : ""}
+              Engine analysis: {engineEnabled ? "On" : "Off"}
             </button>
           </div>
 
@@ -610,7 +611,6 @@ export function GameReviewPage() {
                   Selected: <span className="font-mono font-normal text-slate-100" title={`Preview ${selectedMainlineMove.san} on the board`}>{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
                 </p>
                 <MoveExplanationPanel
-                  key={`${g.id}-${selectedMainlineMove.ply}`}
                   gameId={g.id}
                   ply={selectedMainlineMove.ply}
                   replay={replay}
@@ -812,28 +812,35 @@ function MoveExplanationPanel({
   onPreview: (ref: MoveRef | null) => void;
   onSelect: (ref: MoveRef) => void;
 }) {
-  const explainMove = useExplainGameMove();
-  const requested = explainMove.variables?.ply === ply;
+  const [requestedPly, setRequestedPly] = useState<number | null>(null);
+  const requested = requestedPly === ply;
+  const explanation = useGameMoveExplanation(gameId, ply, requested);
 
   return (
     <>
-        <button
-          type="button"
-          className="btn btn-secondary min-h-10 px-3 py-1.5 text-xs"
-          onClick={() => { explainMove.reset(); explainMove.mutate({ game_id: gameId, ply }); }}
-          disabled={explainMove.isPending}
-          aria-label="Explain selected move"
-        >
-          {explainMove.isPending ? "Explaining…" : "Explain move"}
-        </button>
+      <button
+        type="button"
+        className="ai-explain-button btn min-h-10 gap-2 px-3 py-1.5 text-xs"
+        onClick={() => {
+          if (explanation.isError && requested) void explanation.refetch();
+          else setRequestedPly(ply);
+        }}
+        disabled={explanation.isFetching}
+        aria-label="Explain selected move with AI"
+      >
+        <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2.8 14.7 9.3 21.2 12l-6.5 2.7L12 21.2l-2.7-6.5L2.8 12l6.5-2.7L12 2.8Zm7.1 13.1.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z" />
+        </svg>
+        Explain move
+      </button>
       {requested && (
         <div className="mt-2 w-full rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">Why this move?</p>
-          {explainMove.isPending && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
-          {explainMove.isError && <span className="text-amber-200">Could not explain this move. Try again.</span>}
-          {explainMove.data && <>
-            <p className="line-clamp-3"><MoveText text={explainMove.data.explanation} replay={replay} moments={moments} onPreview={onPreview} onSelect={onSelect} /></p>
-            <AnalysisReportButton gameId={gameId} ply={ply} explanation={explainMove.data.explanation} />
+          {explanation.isFetching && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
+          {explanation.isError && <span className="text-amber-200">Could not explain this move. Use the button to retry.</span>}
+          {explanation.data && <>
+            <p className="line-clamp-3"><MoveText text={explanation.data.explanation} replay={replay} moments={moments} onPreview={onPreview} onSelect={onSelect} /></p>
+            <AnalysisReportButton gameId={gameId} ply={ply} explanation={explanation.data.explanation} />
           </>}
         </div>
       )}
