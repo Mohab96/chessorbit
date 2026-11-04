@@ -373,51 +373,6 @@ export function GameReviewPage() {
         }
       />
 
-      {status === "done" && (
-        <Card className="mx-auto w-full max-w-3xl border-emerald-500/20 bg-slate-900/80 p-3 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-400/20 bg-emerald-400/10 text-emerald-300" aria-hidden="true"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7" /></svg></span>
-              <div><CardTitle>Performance overview</CardTitle><p className="text-xs text-slate-500">Move quality, regardless of the result</p></div>
-            </div>
-            <span className={`pill ${resultBadgeClass(g.result)}`}>{resultLabel(g.result)}</span>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <section className="min-h-[208px] rounded-xl border border-slate-700/60 bg-slate-950/55 p-3" aria-label="Accuracy by game phase">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-200">Accuracy by phase</h3>
-                <span className="text-xs text-slate-500">Overall {g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`}</span>
-              </div>
-              <div className="space-y-3">
-                {([ ["Opening", g.acc_opening], ["Middlegame", g.acc_middlegame], ["Endgame", g.acc_endgame] ] as const).map(([label, value]) => {
-                  const score = value == null ? null : Math.max(0, Math.min(100, value));
-                  const color = score == null ? "bg-slate-700" : score >= 75 ? "bg-emerald-400" : score >= 55 ? "bg-amber-400" : "bg-red-400";
-                  return <div key={label}>
-                    <div className="mb-1 flex items-center justify-between text-xs"><span className="text-slate-400">{label}</span><span className="font-semibold tabular-nums text-slate-200">{value == null ? "—" : `${value.toFixed(1)}%`}</span></div>
-                    <div className="h-2 overflow-hidden rounded-full bg-slate-800"><div className={`h-full rounded-full ${color}`} style={{ width: `${score ?? 0}%` }} /></div>
-                  </div>;
-                })}
-              </div>
-            </section>
-            <section className="min-h-[208px] rounded-xl border border-slate-700/60 bg-slate-950/55 p-3" aria-label="Move quality counts">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-200">Move quality</h3>
-                <span className="text-xs text-slate-500">Your moves</span>
-              </div>
-              <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3">
-                {([ ["Blunders", "blunder", "text-red-300"], ["Mistakes", "mistake", "text-orange-300"], ["Inaccuracies", "inaccuracy", "text-amber-300"], ["Good", "good", "text-sky-300"], ["Best", "best", "text-emerald-300"] ] as const).map(([label, kind, tone]) => {
-                  const count = evals.reduce((total, move) => total + Number(move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind), 0);
-                  return <div key={kind} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
-                    <span className={`min-w-0 truncate text-xs ${tone}`}>{label}</span><span className="shrink-0 text-sm font-semibold tabular-nums text-slate-100">{count}</span>
-                  </div>;
-                })}
-              </div>
-              <p className="mt-3 text-xs text-slate-500">{displayMoments.length} notable positions · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
-            </section>
-          </div>
-        </Card>
-      )}
-
       {busy && (
         <Card className="flex items-center gap-3 border-sky-500/25 bg-sky-500/10">
           <Spinner className="border-sky-300/40 border-t-sky-100" />
@@ -533,7 +488,7 @@ export function GameReviewPage() {
             <button
               type="button"
               aria-label="First position"
-              className="btn btn-secondary min-h-11 w-12"
+              className="btn btn-secondary min-h-11 w-12 rounded-xl"
               onClick={() => goTo(0)}
               disabled={cursor === 0 && !exploreLine}
             >
@@ -542,23 +497,21 @@ export function GameReviewPage() {
             <button
               type="button"
               aria-label="Previous move"
-              className="btn btn-secondary min-h-11 w-12"
+              className="btn btn-secondary min-h-11 w-12 rounded-xl"
               onClick={() => (exploreLine ? popExplore() : goTo(cursor - 1))}
               disabled={cursor === 0 && !exploreLine}
             >
               ◀
             </button>
-            <span className="min-w-24 text-center text-sm font-medium text-slate-300 tabular-nums">
+            <span className="min-w-28 rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-center text-sm font-semibold text-slate-200 tabular-nums shadow-sm">
               {exploreLine
                 ? `Exploring · ${exploreLine.moves.length} move${exploreLine.moves.length === 1 ? "" : "s"}`
-                : `${
-                    cursor === 0 ? "Start position" : `After ${replay.moves[cursor - 1]?.san ?? ""}`
-                  } · ${completedMovesForPly(cursor)} / ${totalMovesForPlyCount(lastCursor)} full moves completed`}
+                : `Move ${completedMovesForPly(cursor)} of ${totalMovesForPlyCount(lastCursor)}`}
             </span>
             <button
               type="button"
               aria-label="Next move"
-              className="btn btn-secondary min-h-11 w-12"
+              className="btn btn-secondary min-h-11 w-12 rounded-xl"
               onClick={() => goTo(cursor + 1)}
               disabled={cursor >= lastCursor}
             >
@@ -567,7 +520,7 @@ export function GameReviewPage() {
             <button
               type="button"
               aria-label="Final position"
-              className="btn btn-secondary min-h-11 w-12"
+              className="btn btn-secondary min-h-11 w-12 rounded-xl"
               onClick={() => goTo(lastCursor)}
               disabled={cursor >= lastCursor}
             >
@@ -667,6 +620,50 @@ export function GameReviewPage() {
 
         {/* Analysis column */}
         <div className="flex min-w-0 flex-col gap-4">
+          {status === "done" && (
+            <Card className="w-full border-emerald-500/20 bg-slate-900/80 p-3 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-400/20 bg-emerald-400/10 text-emerald-300" aria-hidden="true"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7" /></svg></span>
+                  <div><CardTitle>Performance overview</CardTitle><p className="text-xs text-slate-500">Move quality, regardless of the result</p></div>
+                </div>
+                <span className={`pill ${resultBadgeClass(g.result)}`}>{resultLabel(g.result)}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <section className="min-h-[208px] rounded-xl border border-slate-700/60 bg-slate-950/55 p-3" aria-label="Accuracy by game phase">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-200">Accuracy by phase</h3>
+                    <span className="text-xs text-slate-500">Overall {g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`}</span>
+                  </div>
+                  <div className="space-y-3">
+                    {([ ["Opening", g.acc_opening], ["Middlegame", g.acc_middlegame], ["Endgame", g.acc_endgame] ] as const).map(([label, value]) => {
+                      const score = value == null ? null : Math.max(0, Math.min(100, value));
+                      const color = score == null ? "bg-slate-700" : score >= 75 ? "bg-emerald-400" : score >= 55 ? "bg-amber-400" : "bg-red-400";
+                      return <div key={label}>
+                        <div className="mb-1 flex items-center justify-between text-xs"><span className="text-slate-400">{label}</span><span className="font-semibold tabular-nums text-slate-200">{value == null ? "—" : `${value.toFixed(1)}%`}</span></div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-800"><div className={`h-full rounded-full ${color}`} style={{ width: `${score ?? 0}%` }} /></div>
+                      </div>;
+                    })}
+                  </div>
+                </section>
+                <section className="min-h-[208px] rounded-xl border border-slate-700/60 bg-slate-950/55 p-3" aria-label="Move quality counts">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-200">Move quality</h3>
+                    <span className="text-xs text-slate-500">Your moves</span>
+                  </div>
+                  <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3">
+                    {([ ["Blunders", "blunder", "text-red-300"], ["Mistakes", "mistake", "text-orange-300"], ["Inaccuracies", "inaccuracy", "text-amber-300"], ["Good", "good", "text-sky-300"], ["Best", "best", "text-emerald-300"] ] as const).map(([label, kind, tone]) => {
+                      const count = evals.reduce((total, move) => total + Number(move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind), 0);
+                      return <div key={kind} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
+                        <span className={`min-w-0 truncate text-xs ${tone}`}>{label}</span><span className="shrink-0 text-sm font-semibold tabular-nums text-slate-100">{count}</span>
+                      </div>;
+                    })}
+                  </div>
+                  <p className="mt-3 text-xs text-slate-500">{displayMoments.length} notable positions · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
+                </section>
+              </div>
+            </Card>
+          )}
           <Card>
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Game diagnosis</CardTitle>
