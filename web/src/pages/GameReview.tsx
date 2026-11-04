@@ -7,6 +7,7 @@ import { BoardView, type BoardBadge } from "../components/BoardView";
 import { EvalBar } from "../components/EvalBar";
 import { EvalCurve } from "../components/EvalCurve";
 import { MomentCard } from "../components/MomentCard";
+import { AnalysisReportButton } from "../components/AnalysisReportButton";
 import { MoveText } from "../components/MoveText";
 import { VariationPanel } from "../components/VariationPanel";
 import {
@@ -490,6 +491,8 @@ export function GameReviewPage() {
                 <VariationPanel
                   className="mt-2"
                   line={exploreLine}
+                  gameId={g.id}
+                  reportPly={exploreLine.basePly + exploreLine.moves.length - 1}
                   evalWhite={explore.currentEvalWhite}
                   bestMove={explore.bestMove}
                   evalPending={explore.evalPending}
@@ -507,7 +510,7 @@ export function GameReviewPage() {
                 <>
                   {effectivePreview?.kind === "move" && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
-                      <span className="font-mono font-semibold">{effectivePreview.ref.san}</span>
+                      <span className="font-mono font-normal">{effectivePreview.ref.san}</span>
                       <span className="text-sky-200/80">
                         move {effectivePreview.ref.moveNumber} — click the move in the text to jump here
                       </span>
@@ -592,7 +595,7 @@ export function GameReviewPage() {
             <section className="mx-auto mt-1 w-full max-w-[620px] rounded-xl border border-slate-800 bg-slate-900/70 p-3" aria-label="Selected move review actions">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 text-sm text-slate-300">
-                  Selected: <span className="font-mono font-semibold text-slate-100">{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
+                  Selected: <span className="font-mono font-normal text-slate-100">{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
                 </p>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   <button
@@ -616,7 +619,10 @@ export function GameReviewPage() {
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">Why this move?</p>
                   {explainMove.isPending && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
                   {explainMove.isError && <span className="text-amber-200">Could not explain this move. Try again.</span>}
-                  {explainMove.data && <p className="line-clamp-3">{explainMove.data.explanation}</p>}
+                  {explainMove.data && <>
+                    <p className="line-clamp-3"><MoveText text={explainMove.data.explanation} replay={replay} moments={moments} onPreview={(ref) => setPreview(ref ? ref.moment ? { kind: "moment", moment: ref.moment } : { kind: "move", ref } : null)} onSelect={jumpTo} /></p>
+                    <AnalysisReportButton gameId={g.id} ply={selectedMainlineMove.ply} explanation={explainMove.data.explanation} />
+                  </>}
                 </div>
               )}
             </section>
@@ -636,14 +642,15 @@ export function GameReviewPage() {
                       const blackMove = replay.moves[row * 2 + 1];
                       return <tr key={row} className="border-b border-slate-800/60 last:border-0">
                         <th scope="row" className="px-3 py-1.5 text-right text-xs font-normal tabular-nums text-slate-500">{row + 1}.</th>
-                        {[whiteMove, blackMove].map((mv) => {
+                        {[whiteMove, blackMove].map((mv, moveIndex) => {
                           if (!mv) return <td key="black-empty" className="px-2 py-1.5" />;
                           const moment = moments.find((m) => m.ply === mv.ply);
+                          const moveRef = { ply: mv.ply, san: mv.san, moveNumber: row + 1, side: moveIndex === 0 ? "white" as const : "black" as const, moment };
                           const active = cursor === mv.ply + 1 || (cursor === mv.ply && activeMoment?.ply === mv.ply);
                           return <td key={mv.ply} className="px-2 py-1.5">
-                            <button type="button" onClick={() => goTo(mv.ply + 1)} title={moment ? moment.title : undefined}
+                            <button type="button" onClick={() => goTo(mv.ply + 1)} onMouseEnter={() => setPreview({ kind: "move", ref: moveRef })} onMouseLeave={() => setPreview(null)} onFocus={() => setPreview({ kind: "move", ref: moveRef })} onBlur={() => setPreview(null)} title={moment ? `${moment.title} · preview on board` : `Preview ${mv.san} on board`}
                               aria-current={active ? "step" : undefined}
-                              className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded px-2 text-left font-mono text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${active ? "bg-slate-700/80 text-emerald-200" : "text-slate-300 hover:bg-slate-800"}`}>
+                              className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded px-2 text-left font-mono text-sm font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${active ? "bg-slate-700/80 text-emerald-200" : "text-slate-300 hover:bg-slate-800"}`}>
                               {moment && <span aria-label="Key moment" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${MOMENT_COLORS[moment.moment_type]}`} />}
                               <span>{mv.san}</span>
                             </button>

@@ -160,14 +160,16 @@ type AnalyticsPoint struct {
 }
 
 type Feedback struct {
-	ID        string    `json:"id"`
-	UserID    *string   `json:"user_id"`
-	Email     *string   `json:"email"`
-	Message   string    `json:"message"`
-	Page      *string   `json:"page"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string          `json:"id"`
+	UserID    *string         `json:"user_id"`
+	Email     *string         `json:"email"`
+	Kind      string          `json:"kind"`
+	Context   json.RawMessage `json:"context"`
+	Message   string          `json:"message"`
+	Page      *string         `json:"page"`
+	Status    string          `json:"status"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 type EmailLogEntry struct {

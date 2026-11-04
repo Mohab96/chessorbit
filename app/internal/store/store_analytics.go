@@ -141,11 +141,19 @@ func (s *Store) AnalyticsFunnel(ctx context.Context) (*Funnel, error) {
 // ---- feedback ----
 
 func (s *Store) CreateFeedback(ctx context.Context, userID *string, email, message, page string) (string, error) {
+	return s.CreateFeedbackWithContext(ctx, userID, email, message, page, "feedback", map[string]any{})
+}
+
+func (s *Store) CreateFeedbackWithContext(ctx context.Context, userID *string, email, message, page, kind string, context any) (string, error) {
+	body, err := json.Marshal(context)
+	if err != nil {
+		return "", err
+	}
 	var id string
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO feedback (user_id, email, message, page)
-		VALUES ($1,$2,$3,$4) RETURNING id`,
-		userID, nilIfEmpty(email), message, nilIfEmpty(page)).Scan(&id)
+	err = s.pool.QueryRow(ctx, `
+		INSERT INTO feedback (user_id, email, message, page, kind, context)
+		VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING id`,
+		userID, nilIfEmpty(email), message, nilIfEmpty(page), kind, string(body)).Scan(&id)
 	return id, err
 }
 
@@ -154,7 +162,7 @@ func (s *Store) ListFeedback(ctx context.Context, status string, limit int) ([]m
 		limit = 100
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text, user_id::text, email, message, page, status, created_at, updated_at
+		SELECT id::text, user_id::text, email, kind, context, message, page, status, created_at, updated_at
 		FROM feedback WHERE ($1 = '' OR status = $1)
 		ORDER BY created_at DESC LIMIT $2`, status, limit)
 	if err != nil {
@@ -164,10 +172,12 @@ func (s *Store) ListFeedback(ctx context.Context, status string, limit int) ([]m
 	out := make([]model.Feedback, 0, limit)
 	for rows.Next() {
 		var f model.Feedback
-		if err := rows.Scan(&f.ID, &f.UserID, &f.Email, &f.Message, &f.Page, &f.Status,
+		var context []byte
+		if err := rows.Scan(&f.ID, &f.UserID, &f.Email, &f.Kind, &context, &f.Message, &f.Page, &f.Status,
 			&f.CreatedAt, &f.UpdatedAt); err != nil {
 			return nil, err
 		}
+		f.Context = context
 		out = append(out, f)
 	}
 	return out, rows.Err()

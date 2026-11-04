@@ -136,6 +136,8 @@ export interface AdminFeedback {
   id: string;
   user_id?: string | null;
   email?: string | null;
+  kind: "feedback" | "analysis_report";
+  context?: Record<string, unknown>;
   message: string;
   page?: string | null;
   status: string;

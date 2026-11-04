@@ -89,6 +89,7 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 			r.Post("/games/import", h.importGames)
 			r.Post("/games/expansion-requests", h.requestGameExpansion)
 			r.Get("/games/expansion-requests", h.listGameExpansionRequests)
+			r.Post("/games/report-analysis", h.reportGameAnalysis)
 			r.Post("/games/upload", h.uploadGames)
 			r.Get("/games", h.listGames)
 			r.Post("/games/explain-move", h.explainGameMove)

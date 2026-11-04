@@ -9,6 +9,7 @@ import { Fragment, useMemo } from "react";
 import type { Moment } from "../api/types";
 import type { GameReplay } from "../lib/chess";
 import { tokenizeMoveText, type MoveRef } from "../lib/moveRefs";
+import { plainAIText } from "../lib/format";
 
 export interface MoveTextProps {
   text: string;
@@ -30,8 +31,9 @@ export function MoveText({
   className = "",
 }: MoveTextProps) {
   const tokens = useMemo(() => {
-    if (!replay || !moments) return [{ kind: "text" as const, text }];
-    return tokenizeMoveText(text, replay, moments);
+    const readable = plainAIText(text);
+    if (!replay || !moments) return [{ kind: "text" as const, text: readable }];
+    return tokenizeMoveText(readable, replay, moments);
   }, [text, replay, moments]);
 
   return (

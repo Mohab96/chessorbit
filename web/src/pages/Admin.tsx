@@ -174,7 +174,32 @@ function FeedbackAdminPage() {
   const qc = useQueryClient(); const [status, setStatus] = useState("open");
   const q = useAdminQuery<{ items: AdminFeedback[] }>(`/api/admin/feedback?status=${status}`, `feedback-${status}`);
   const update = useMutation({ mutationFn: ({ id, value }: { id: string; value: string }) => api.patch(`/api/admin/feedback/${id}`, { status: value }), onSuccess: () => qc.invalidateQueries({ queryKey: ["admin"] }) });
-  return <div className="space-y-4"><div className="flex justify-end"><select className="input max-w-40" aria-label="Feedback status" value={status} onChange={(e) => setStatus(e.target.value)}>{["open", "read", "closed", ""].map((s) => <option key={s} value={s}>{s || "all"}</option>)}</select></div><ErrorText error={q.error || update.error} /><div className="space-y-3">{(q.data?.items ?? []).map((f) => <article key={f.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-slate-500">{f.email || "No reply address"} · {f.page || "unknown page"} · {date(f.created_at)}</p><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-200">{f.message}</p></div><select className="input max-w-32" aria-label={`Status for feedback ${f.id}`} value={f.status} onChange={(e) => update.mutate({ id: f.id, value: e.target.value })}><option value="open">open</option><option value="read">read</option><option value="closed">closed</option></select></div></article>)}{q.data?.items.length === 0 && <p className="rounded-xl border border-slate-800 p-5 text-sm text-slate-500">No feedback in this view.</p>}</div></div>;
+  return <div className="space-y-4">
+    <div className="flex justify-end"><select className="input max-w-40" aria-label="Feedback status" value={status} onChange={(e) => setStatus(e.target.value)}>{["open", "read", "closed", ""].map((s) => <option key={s} value={s}>{s || "all"}</option>)}</select></div>
+    <ErrorText error={q.error || update.error} />
+    <div className="space-y-3">{(q.data?.items ?? []).map((f) => {
+      const context = f.context ?? {};
+      const isAnalysisReport = f.kind === "analysis_report";
+      return <article key={f.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {isAnalysisReport && <span className="pill border-amber-500/25 bg-amber-500/10 text-amber-200">Chess analysis report</span>}
+              <p className="text-xs text-slate-500">{f.email || "No reply address"} · {f.page || "unknown page"} · {date(f.created_at)}</p>
+            </div>
+            {isAnalysisReport && <div className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm">
+              <p className="font-medium text-slate-100">Game {String(context.game_id ?? "—")} · Move {String(context.move_number ?? "—")}: <span className="font-mono">{String(context.played_san ?? "—")}</span>{context.best_san ? <> · best <span className="font-mono">{String(context.best_san)}</span></> : null}</p>
+              <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Reported explanation</p>
+              <p className="mt-1 whitespace-pre-wrap text-slate-200">{String(context.explanation ?? "—")}</p>
+              {typeof context.game_pgn === "string" && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-sky-300">Inspect original game PGN</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-3 text-xs text-slate-400">{context.game_pgn}</pre></details>}
+            </div>}
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-200">{f.message}</p>
+          </div>
+          <select className="input max-w-32" aria-label={`Status for feedback ${f.id}`} value={f.status} onChange={(e) => update.mutate({ id: f.id, value: e.target.value })}><option value="open">open</option><option value="read">read</option><option value="closed">closed</option></select>
+        </div>
+      </article>;
+    })}{q.data?.items.length === 0 && <p className="rounded-xl border border-slate-800 p-5 text-sm text-slate-500">No feedback in this view.</p>}</div>
+  </div>;
 }
 
 function AbusePage() {

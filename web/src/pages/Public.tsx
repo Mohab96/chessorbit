@@ -13,7 +13,7 @@ function PublicHeader() {
     <header className="relative z-10 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
         <Link to="/" className="flex items-center gap-3">
-          <BrandMark className="h-10 w-10" />
+          <BrandMark className="h-12 w-12" />
           <span><strong className="block text-base text-white">{BRAND_NAME}</strong><span className="text-xs text-slate-400">{BRAND_TAGLINE}</span></span>
         </Link>
         <nav className="flex items-center gap-2 sm:gap-4" aria-label="Public navigation">

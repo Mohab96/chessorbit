@@ -1,6 +1,19 @@
 /** Formatting helpers shared across pages. */
 import type { GameResult, Phase, PlayerColor } from "../api/types";
 
+const exposedFen = /(?:[rnbqkp1-8]+\/){7}[rnbqkp1-8]+\s+[wb]\s+(?:-|K?Q?k?q?)\s+(?:-|[a-h][1-8])\s+\d+\s+\d+/gi;
+const technicalAiSentence = /(?:^|[.!?]\s*)[^.!?]*(?:\bfen\b|\buci\b|\bcentipawns?\b|\bengine scores?\b)[^.!?]*[.!?]?/gi;
+
+/** Render generated prose as unformatted text and hide any leaked engine notation. */
+export function plainAIText(value: string): string {
+  return value
+    .replace(exposedFen, "")
+    .replace(technicalAiSentence, " ")
+    .replace(/[*`_]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);

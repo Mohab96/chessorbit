@@ -523,13 +523,13 @@ func (h *Handler) explainPuzzle(w http.ResponseWriter, r *http.Request) {
 			priorMove = fmt.Sprintf("The player originally played %s; engine analysis found this line better by %.1f pawns.", playedSAN, float64(cpLoss)/100)
 		}
 	}
-	prompt := fmt.Sprintf("Private position data (never repeat or describe notation): %s\nPuzzle theme: %s\nVerified continuation: %s\n%s\n\nGive useful coaching feedback about this exact move for a 1200-2000 rated club player. Explain the concrete reason the move works and what the player's move misses or allows when supplied. Name pieces or squares only when useful. Use only verified facts; do not invent lines or define the theme. Do not mention FEN, UCI, centipawns, engine scores, or analysis machinery. Answer in one or two short, natural sentences, at most 28 words. Start with the move's consequence.", fen, strings.Join(themes, ", "), line, priorMove)
-	text, _, err := client.GenerateText(r.Context(), "You are a warm, precise chess coach. Explain the actual position in plain language, without exposing notation or analysis machinery.", prompt, 80)
+	prompt := fmt.Sprintf("Private position data (never repeat or describe notation): %s\nPuzzle theme: %s\nVerified continuation: %s\n%s\n\nGive useful coaching feedback for a 1200-2000 rated club player. Explain what the move changes, why the continuation matters, and what to look for next time when relevant. Use only verified facts; don't invent lines or define the theme. No markdown, FEN/UCI, centipawns, engine scores, or analysis jargon. Aim for 25 words; never exceed 35. Use one or two natural sentences and start with the chess consequence.", fen, strings.Join(themes, ", "), line, priorMove)
+	text, err := generateMoveExplanation(r.Context(), client, "You are a warm, precise chess coach. Explain the actual position in plain language without exposing notation or analysis machinery.", prompt, 25, 35)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"explanation": conciseMoveExplanation(text)})
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
 }
 
 func containsMoveIndex(indexes []int, target int) bool {
@@ -609,6 +609,10 @@ func (h *Handler) explainGameMove(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	if move.IsCritical && move.CoachExplanation != nil && strings.TrimSpace(*move.CoachExplanation) != "" {
+		writeJSON(w, http.StatusOK, map[string]string{"explanation": *move.CoachExplanation})
+		return
+	}
 	if move.BestMoveSAN == nil || strings.TrimSpace(*move.BestMoveSAN) == "" {
 		writeErr(w, http.StatusUnprocessableEntity, "the engine did not record a best move for this position")
 		return
@@ -634,13 +638,26 @@ func (h *Handler) explainGameMove(w http.ResponseWriter, r *http.Request) {
 	} else if move.CpLoss <= 10 {
 		comparison = fmt.Sprintf("The engine selected %s. The played move was %s and the recorded evaluation difference is only %.2f pawns, so explain whether the moves are practically equivalent and what each one does.", *move.BestMoveSAN, move.MoveSAN, cpLoss)
 	}
-	prompt := fmt.Sprintf("Private position data (never repeat or describe notation): %s\nPlayer's move: %s\nEngine's best move: %s\nVerified evaluation context: %s\n\nExplain this exact move to a 1200-2000 rated club player. State the concrete reason the better move helps and the practical consequence of the played move. Mention pieces or squares only when useful. Do not define terms, repeat tags, invent a continuation, or mention FEN/UCI/centipawns/engine scores. If the difference is negligible, say so plainly. Answer in one or two short, natural sentences, at most 28 words, with no introduction.", move.FenBefore, move.MoveSAN, *move.BestMoveSAN, comparison)
-	text, _, err := client.GenerateText(r.Context(), "You are a warm, careful chess coach. Give clear, human-readable feedback about the actual move without exposing notation or analysis machinery.", prompt, 80)
+	targetWords, maxWords := 25, 35
+	if move.IsCritical {
+		targetWords = 30
+		if move.MomentType == "strategic" && move.MomentEventType != "success" {
+			targetWords, maxWords = 38, 45
+		}
+	}
+	prompt := fmt.Sprintf("Private position data (never repeat or describe notation): %s\nPlayer's move: %s\nEngine's best move: %s\nVerified evaluation context: %s\n\nExplain this exact move to a 1200-2000 rated club player. Cover what the move did, why its concrete consequence matters, and one useful thing to consider next time when relevant. Name actual pieces or squares only when useful. No term definitions, repeated tags, invented continuations, markdown, FEN/UCI, centipawns, engine scores, or analysis jargon. If moves are practically equivalent, say so plainly. Aim for %d words and never exceed %d. Use one or two natural sentences; no introduction.", move.FenBefore, move.MoveSAN, *move.BestMoveSAN, comparison, targetWords, maxWords)
+	text, err := generateMoveExplanation(r.Context(), client, "You are a warm, careful chess coach. Give specific, human-readable feedback about the actual move without exposing notation or analysis machinery.", prompt, targetWords, maxWords)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"explanation": conciseMoveExplanation(text)})
+	if move.IsCritical {
+		if err := h.Store.SaveCriticalMoveExplanation(r.Context(), req.GameID, req.Ply, text, h.Cfg.LLMModel); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not save the critical-move explanation")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
 }
 
 func puzzleSANLine(fen, moves string) (string, error) {

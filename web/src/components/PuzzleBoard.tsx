@@ -14,6 +14,7 @@ import { EvalBar } from "./EvalBar";
 import { ConceptPillRow } from "./ConceptPill";
 import { VariationPanel } from "./VariationPanel";
 import { useExploration } from "../lib/exploration";
+import { plainAIText } from "../lib/format";
 
 export interface PuzzleBoardProps {
   puzzle: Puzzle;
@@ -382,7 +383,7 @@ export function PuzzleBoard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-slate-300">
               {wrongAttempt
-                ? <>Want to understand why <span className="font-mono font-semibold text-red-300">{wrongAttempt.san}</span> was wrong?</>
+                ? <>Want to understand why <span className="font-mono font-normal text-red-300" title={`Move ${wrongAttempt.san}`}>{wrongAttempt.san}</span> was wrong?</>
                 : "Want to understand why the engine's move works?"}
             </p>
             <button
@@ -407,7 +408,7 @@ export function PuzzleBoard({
           </div>
           {showExplanation && (
             <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-6 text-slate-200" aria-live="polite">
-              {explain.data?.explanation && <p className="line-clamp-3">{explain.data.explanation}</p>}
+              {explain.data?.explanation && <p className="line-clamp-3">{plainAIText(explain.data.explanation)}</p>}
               {explain.isPending && "Building an explanation from the position and engine line…"}
               {explain.isError && (
                 <span className="block text-amber-200">A position-specific explanation is unavailable right now. Try again in a moment.</span>
@@ -420,7 +421,7 @@ export function PuzzleBoard({
       {!exploreMode && wrongAttempt && !solved && !failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 p-3 text-sm text-violet-100">
           <span>
-            See what happens after <span className="font-mono font-semibold">{wrongAttempt.san}</span>?
+            See what happens after <span className="font-mono font-normal" title={`Move ${wrongAttempt.san}`}>{wrongAttempt.san}</span>?
           </span>
           <button
             type="button"

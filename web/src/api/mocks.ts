@@ -175,6 +175,20 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     mockFeedback.unshift({ id: `feedback-${Date.now()}`, email: body.email ?? currentUser?.email ?? null, message: body.message, page: body.page, status: "open", created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     return { ok: true } as T;
   }
+  if (method === "POST" && p === "/api/games/report-analysis") {
+    mockFeedback.unshift({
+      id: `feedback-${Date.now()}`,
+      email: currentUser?.email ?? null,
+      message: body.comments || "The player flagged this explanation as potentially incorrect.",
+      page: `/games/${body.game_id}`,
+      kind: "analysis_report",
+      context: { game_id: body.game_id, ply: body.ply, explanation: body.explanation, comments: body.comments ?? "", position_fen: body.position_fen, played_uci: body.played_uci },
+      status: "open",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    return { ok: true } as T;
+  }
   if (method === "POST" && p === "/api/auth/demo") {
     currentUser = { ...MOCK_USER, id: "u-demo", email: "demo@postmortem.local", is_demo: true, is_admin: false };
     return currentUser as unknown as T;

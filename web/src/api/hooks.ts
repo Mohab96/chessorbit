@@ -402,6 +402,13 @@ export function useExplainGameMove() {
   });
 }
 
+export function useReportGameAnalysis() {
+  return useMutation({
+    mutationFn: (input: { game_id: string; ply: number; explanation: string; comments?: string; position_fen?: string; played_uci?: string }) =>
+      api.post<{ ok: boolean }>("/api/games/report-analysis", input),
+  });
+}
+
 export function useExplainPosition() {
   return useMutation({
     mutationFn: (input: { fen: string; played_uci: string }) =>

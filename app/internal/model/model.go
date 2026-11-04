@@ -79,20 +79,24 @@ type Game struct {
 }
 
 type MoveEval struct {
-	Ply             int     `json:"ply"`
-	MoveNumber      int     `json:"move_number"`
-	Side            string  `json:"side"`
-	FenBefore       string  `json:"-"`
-	MoveUCI         string  `json:"-"`
-	MoveSAN         string  `json:"move_san"`
-	BestMoveUCI     *string `json:"-"`
-	BestMoveSAN     *string `json:"best_move_san,omitempty"`
-	EvalWhiteBefore int     `json:"eval_white"`
-	EvalWhiteAfter  int     `json:"eval_white_after"`
-	CpLoss          int     `json:"cp_loss"`
-	Phase           string  `json:"phase"`
-	ClockSeconds    *int    `json:"clock_seconds,omitempty"`
-	Accuracy        float64 `json:"accuracy"`
+	Ply              int     `json:"ply"`
+	MoveNumber       int     `json:"move_number"`
+	Side             string  `json:"side"`
+	FenBefore        string  `json:"-"`
+	MoveUCI          string  `json:"-"`
+	MoveSAN          string  `json:"move_san"`
+	BestMoveUCI      *string `json:"-"`
+	BestMoveSAN      *string `json:"best_move_san,omitempty"`
+	EvalWhiteBefore  int     `json:"eval_white"`
+	EvalWhiteAfter   int     `json:"eval_white_after"`
+	CpLoss           int     `json:"cp_loss"`
+	Phase            string  `json:"phase"`
+	ClockSeconds     *int    `json:"clock_seconds,omitempty"`
+	Accuracy         float64 `json:"accuracy"`
+	CoachExplanation *string `json:"-"`
+	IsCritical       bool    `json:"-"`
+	MomentType       string  `json:"-"`
+	MomentEventType  string  `json:"-"`
 }
 
 type Moment struct {

@@ -9,11 +9,18 @@ import (
 func TestConciseMoveExplanationCapsLongResponses(t *testing.T) {
 	input := strings.Repeat("A useful position-specific detail. ", 20)
 	got := conciseMoveExplanation(input)
-	if words := strings.Fields(got); len(words) > 28 {
-		t.Fatalf("got %d words; max 28: %q", len(words), got)
+	if words := strings.Fields(got); len(words) > 35 {
+		t.Fatalf("got %d words; max 35: %q", len(words), got)
 	}
-	if !strings.HasSuffix(got, ".") && !strings.HasSuffix(got, "…") {
-		t.Fatalf("truncated explanation should end cleanly: %q", got)
+	if !strings.HasSuffix(got, ".") && !strings.HasSuffix(got, "!") && !strings.HasSuffix(got, "?") {
+		t.Fatalf("explanation should end at a complete sentence: %q", got)
+	}
+}
+
+func TestConciseMoveExplanationDoesNotReturnSentenceFragments(t *testing.T) {
+	input := strings.Repeat("A position-specific lesson is useful for this example ", 10)
+	if got := conciseMoveExplanation(input, 12); got != "" {
+		t.Fatalf("expected no chopped sentence, got %q", got)
 	}
 }
 

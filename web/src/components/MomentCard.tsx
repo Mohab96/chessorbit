@@ -4,6 +4,7 @@ import { useGameMoveExplanation } from "../api/hooks";
 import type { GameReplay } from "../lib/chess";
 import type { MoveRef } from "../lib/moveRefs";
 import { ConceptPill } from "./ConceptPill";
+import { AnalysisReportButton } from "./AnalysisReportButton";
 import { MoveText } from "./MoveText";
 import { eventTypeLabel, momentTypeBadgeClass, momentTypeLabel } from "../lib/concepts";
 import { formatClock } from "../lib/format";
@@ -101,6 +102,7 @@ export function MomentCard({
             </button>
           </div>
         )}
+        {explanation.data?.explanation && <AnalysisReportButton gameId={gameId} ply={moment.ply} explanation={explanation.data.explanation} />}
       </div>
       {onShowOnBoard && (
         <button

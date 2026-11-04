@@ -63,17 +63,28 @@ func (s *Store) GetMoveEvals(ctx context.Context, gameID string) ([]model.MoveEv
 func (s *Store) MoveEvalForExplanation(ctx context.Context, gameID string, ply int) (*model.MoveEval, error) {
 	var e model.MoveEval
 	err := s.pool.QueryRow(ctx, `
-		SELECT ply, move_number, side, fen_before, move_uci, move_san,
-		       best_move_uci, best_move_san, eval_white_before, eval_white_after,
-		       cp_loss, phase
-		FROM move_evals WHERE game_id=$1 AND ply=$2`, gameID, ply).Scan(
+		SELECT me.ply, me.move_number, me.side, me.fen_before, me.move_uci, me.move_san,
+		       me.best_move_uci, me.best_move_san, me.eval_white_before, me.eval_white_after,
+		       me.cp_loss, me.phase, cm.coach_explanation, cm.game_id IS NOT NULL,
+		       COALESCE(cm.moment_type, ''), COALESCE(cm.event_type, '')
+		FROM move_evals me
+		LEFT JOIN critical_moments cm ON cm.game_id=me.game_id AND cm.ply=me.ply
+		WHERE me.game_id=$1 AND me.ply=$2`, gameID, ply).Scan(
 		&e.Ply, &e.MoveNumber, &e.Side, &e.FenBefore, &e.MoveUCI, &e.MoveSAN,
 		&e.BestMoveUCI, &e.BestMoveSAN, &e.EvalWhiteBefore, &e.EvalWhiteAfter,
-		&e.CpLoss, &e.Phase)
+		&e.CpLoss, &e.Phase, &e.CoachExplanation, &e.IsCritical, &e.MomentType, &e.MomentEventType)
 	if err != nil {
 		return nil, err
 	}
 	return &e, nil
+}
+
+func (s *Store) SaveCriticalMoveExplanation(ctx context.Context, gameID string, ply int, text, model string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE critical_moments
+		SET coach_explanation=$3, coach_explanation_model=NULLIF($4, ''), coach_explanation_generated_at=now()
+		WHERE game_id=$1 AND ply=$2`, gameID, ply, text, model)
+	return err
 }
 
 // ---- critical moments ----

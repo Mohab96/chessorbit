@@ -56,7 +56,6 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
   const sidebarItems = [
     ...NAV_ITEMS,
     { to: "/feedback", label: "Feedback" },
-    ...(me.data?.is_admin ? [{ to: "/admin", label: "Admin" }] : []),
   ];
 
   useLayoutEffect(() => {
@@ -74,7 +73,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
     <div className="min-h-full md:flex">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[212px] flex-col border-r border-slate-800/90 bg-[#080d17] px-3 py-5 md:flex">
         <Link to="/" aria-label={`${BRAND_NAME} home`} className="mb-9 flex items-center gap-2.5 px-2.5">
-          <BrandMark className="h-11 w-11" />
+          <BrandMark className="h-14 w-14" />
           <span className="text-[17px] font-bold tracking-tight text-slate-100">{BRAND_NAME}</span>
         </Link>
         <nav className="flex flex-col gap-1.5" aria-label="Main navigation">
@@ -84,6 +83,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
           <div className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-100">
             <ThemeToggle />
           </div>
+          {me.data?.is_admin && <div className="mt-1"><NavItem to="/admin" label="Admin" /></div>}
           <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl px-3 transition-colors hover:bg-slate-800/70">
             <Link to="/settings" className="flex min-w-0 flex-1 items-center gap-3 text-sm text-slate-400 hover:text-slate-100" title="Account settings">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-sm font-semibold text-emerald-200">
@@ -100,7 +100,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
 
       <div className="flex min-h-full min-w-0 flex-1 flex-col md:ml-[212px]">
         <div className="flex items-center justify-between border-b border-slate-800 bg-[#080d17] px-4 py-2.5 md:hidden">
-          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-9 w-9" />{BRAND_NAME}</Link>
+          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-11 w-11" />{BRAND_NAME}</Link>
           <div className="flex items-center gap-2"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
         </div>
 

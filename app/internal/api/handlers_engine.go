@@ -150,11 +150,11 @@ func (h *Handler) explainPosition(w http.ResponseWriter, r *http.Request) {
 	}
 	beforeWhite := analysis.ToWhite(beforeCP, strings.Fields(req.FEN)[1] == "w")
 	afterWhite := analysis.ToWhite(afterCP, strings.Fields(playedFEN)[1] == "w")
-	prompt := fmt.Sprintf("Private board data (never repeat or describe this notation): %s\nSide to move: %s\nMove played: %s\nEngine's best move: %s\nEvaluation before: %s\nEvaluation after: %s\n\nExplain this exact move to a 1200-2000 rated club player. Give the concrete chess reason the best move is stronger and what the played move allows or misses. Name pieces or squares only when useful. If the moves are practically equivalent, say so plainly. Do not define terms, mention FEN/UCI/centipawns/engine scores, use jargon, or invent a continuation. Answer in one or two short, natural sentences, at most 28 words.", req.FEN, strings.Fields(req.FEN)[1], playedSAN, bestSAN, formatWhiteScore(beforeWhite), formatWhiteScore(afterWhite))
-	text, _, err := client.GenerateText(ctx, "You are a warm, concise chess coach. Give clear, human-readable feedback about the actual board position. Never expose notation or analysis machinery.", prompt, 80)
+	prompt := fmt.Sprintf("Private board data (never repeat or describe this notation): %s\nSide to move: %s\nMove played: %s\nEngine's best move: %s\nEvaluation before: %s\nEvaluation after: %s\n\nExplain this move to a 1200-2000 rated club player. Cover what the move changes, why the better choice matters, and what to check next time when relevant. Name pieces or squares only when useful. If both moves are practically equivalent, say so plainly. No definitions, jargon, markdown, FEN/UCI, centipawns, or engine scores. Aim for 25 words; never exceed 35. Use one or two natural sentences.", req.FEN, strings.Fields(req.FEN)[1], playedSAN, bestSAN, formatWhiteScore(beforeWhite), formatWhiteScore(afterWhite))
+	text, err := generateMoveExplanation(ctx, client, "You are a warm chess coach. Give precise, useful feedback in plain text. Never expose notation or analysis machinery.", prompt, 25, 35)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "could not generate a position-specific explanation")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"explanation": conciseMoveExplanation(text)})
+	writeJSON(w, http.StatusOK, map[string]string{"explanation": text})
 }
