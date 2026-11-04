@@ -423,7 +423,6 @@ export function GameReviewPage() {
           <div className="min-w-0">
             <p className="font-medium text-slate-100">This game hasn’t been analyzed yet.</p>
             <p className="mt-1 text-sm text-slate-400">Analyze this game on its own to unlock the full review and include it in your statistics.</p>
-            {g.analysis_error && <p className="mt-1 text-xs text-slate-500">{g.analysis_error}</p>}
           </div>
           <button type="button" className="btn btn-primary shrink-0" onClick={handleRetry} disabled={retry.isPending}>
             {retry.isPending ? <Spinner className="border-slate-500 border-t-slate-100" /> : "Analyze this game"}

@@ -196,7 +196,7 @@ func (s *Service) ingestRaw(ctx context.Context, userID string, raw []RawGame, u
 			continue
 		}
 		if analysisLimit > 0 && res.analysisQueued >= analysisLimit {
-			msg := "imported from account history; analysis limited to the latest 50 games"
+			msg := "available for individual analysis"
 			if err := s.Store.SetGameStatus(ctx, id, "skipped", &msg); err != nil {
 				return res, err
 			}
