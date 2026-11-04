@@ -168,8 +168,6 @@ export function WeaknessesPage() {
           </>
         )}
 
-        {!noGames && data.weaknesses.length > 0 && <ProfileInsights weaknesses={data.weaknesses} />}
-
         <p className="text-sm leading-relaxed text-[#6e7b8c]">
           Estimated ELO cost is an approximation based on your analyzed moments. Impact bars are relative to the top weakness in this view.
         </p>
@@ -236,51 +234,6 @@ function HeroStat({ label, value, valueClass = "text-[#e6edf3]", title }: { labe
       <p className="truncate text-xs text-[#6e7b8c]">{label}</p>
       <p className={`mt-1 text-xl leading-tight font-semibold tabular-nums ${valueClass}`}>{value}</p>
     </div>
-  );
-}
-
-function ProfileInsights({ weaknesses }: { weaknesses: WeaknessProfileEntry[] }) {
-  const categoryColors = { tactical: "#f85149", positional: "#f0b429", opening: "#58a6ff" };
-  const weaknessSlices = (["tactical", "positional", "opening"] as const)
-    .map((category) => ({ label: category[0].toUpperCase() + category.slice(1), value: weaknesses.filter((item) => item.category === category).reduce((sum, item) => sum + item.momentCount, 0), color: categoryColors[category] }))
-    .filter((slice) => slice.value > 0);
-  return (
-    <section aria-label="Weakness chart" className="mt-3 flex min-w-0 justify-center">
-      <PieChartCard title="Mistakes by category" slices={weaknessSlices} empty="No mistakes to chart in this view." />
-    </section>
-  );
-}
-
-function PieChartCard({ title, slices, empty }: { title: string; slices: Array<{ label: string; value: number; color: string }>; empty: string }) {
-  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
-  let cursor = 0;
-  const stops = slices.map((slice) => {
-    const start = cursor;
-    cursor += slice.value / Math.max(total, 1) * 100;
-    return `${slice.color} ${start}% ${cursor}%`;
-  }).join(", ");
-  return (
-    <section className="flex w-full max-w-2xl min-w-0 items-center gap-5 rounded-xl border border-[#1a2333] bg-[#0b1220] p-4 sm:gap-7" aria-label={title}>
-      {total > 0 ? (
-        <div className="h-32 w-32 shrink-0 rounded-full border border-[#030712] shadow-inner sm:h-36 sm:w-36" role="img" aria-label={`${title}: ${slices.map((slice) => `${slice.label} ${slice.value}`).join(", ")}`} style={{ background: `conic-gradient(${stops})` }} />
-      ) : (
-        <div className="grid h-32 w-32 shrink-0 place-items-center rounded-full border border-dashed border-[#26364d] text-sm text-[#6e7b8c] sm:h-36 sm:w-36">No data</div>
-      )}
-      <div className="min-w-0">
-        <h2 className="text-base font-semibold text-[#e6edf3]">{title}</h2>
-        {total === 0 ? <p className="mt-2 text-sm leading-relaxed text-[#8b949e]">{empty}</p> : (
-          <ul className="mt-2 space-y-1.5">
-            {slices.map((slice) => (
-              <li key={slice.label} className="flex items-center gap-2 text-sm text-[#8b949e]">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: slice.color }} />
-                <span className="min-w-0 truncate">{slice.label}</span>
-                <span className="ml-auto shrink-0 pl-2 font-medium tabular-nums text-[#e6edf3]">{slice.value} · {Math.round(slice.value / total * 100)}%</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
   );
 }
 

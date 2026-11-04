@@ -80,9 +80,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
           {sidebarItems.map((item) => <NavItem key={item.to} to={item.to} label={item.label} />)}
         </nav>
         <div className="mt-auto border-t border-slate-800 pt-4">
-          <div className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-100">
-            <ThemeToggle />
-          </div>
+          <ThemeToggle className="min-h-11 w-full justify-start rounded-xl border border-transparent px-3 text-sm text-slate-400 hover:bg-slate-800/70 hover:text-slate-100" />
           {me.data?.is_admin && <div className="mt-1"><NavItem to="/admin" label="Admin" /></div>}
           <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl px-3 transition-colors hover:bg-slate-800/70">
             <Link to="/settings" className="flex min-w-0 flex-1 items-center gap-3 text-sm text-slate-400 hover:text-slate-100" title="Account settings">
@@ -101,7 +99,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
       <div className="flex min-h-full min-w-0 flex-1 flex-col md:ml-[212px]">
         <div className="flex items-center justify-between border-b border-slate-800 bg-[#080d17] px-4 py-2.5 md:hidden">
           <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-11 w-11" />{BRAND_NAME}</Link>
-          <div className="flex items-center gap-2"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
+          <div className="flex items-center gap-1.5"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle className="min-h-9 gap-1 px-2 text-xs" /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
         </div>
 
         {(isMockMode() || authConfig.data?.maintenance_mode || (me.data?.is_demo) || (authConfig.data?.require_email_verification && me.data && !me.data.email_verified && !me.data.is_demo)) && (

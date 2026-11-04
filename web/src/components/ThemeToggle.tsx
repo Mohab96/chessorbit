@@ -21,11 +21,12 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   );
   const nextTheme = theme === "light" ? "dark" : "light";
   const label = `Switch to ${nextTheme} mode`;
+  const modeLabel = theme === "light" ? "Light mode" : "Dark mode";
 
   return (
     <button
       type="button"
-      className={`btn btn-ghost min-h-9 w-9 p-0 text-lg ${className}`}
+      className={`btn btn-ghost inline-flex min-h-10 w-auto items-center justify-center gap-2 px-3 text-sm ${className}`}
       aria-label={label}
       aria-pressed={theme === "light"}
       title={label}
@@ -35,6 +36,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       }}
     >
       <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
+      <span>{modeLabel}</span>
     </button>
   );
 }

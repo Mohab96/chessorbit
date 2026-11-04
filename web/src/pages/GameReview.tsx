@@ -21,6 +21,7 @@ import {
 } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { documentaryMinutes, parseUci, positionEvalWhite, positionForCursor, replayGame, scoreLabel } from "../lib/chess";
+import type { GameReplay } from "../lib/chess";
 import { useBoardInput } from "../lib/boardInput";
 import { lastMoveCpLoss, useExploration } from "../lib/exploration";
 import { classifyCpLoss } from "../lib/moveQuality";
@@ -45,7 +46,6 @@ export function GameReviewPage() {
   const game = useGame(id);
   const retry = useRetryAnalysis(id ?? "");
   const regenerate = useRegenerateNarrative(id ?? "");
-  const explainMove = useExplainGameMove();
   const explainPosition = useExplainPosition();
 
   const [cursor, setCursor] = useState(0);
@@ -407,11 +407,11 @@ export function GameReviewPage() {
                 <h3 className="text-sm font-semibold text-slate-200">Move quality</h3>
                 <span className="text-xs text-slate-500">Your moves</span>
               </div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+              <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3">
                 {([ ["Blunders", "blunder", "text-red-300"], ["Mistakes", "mistake", "text-orange-300"], ["Inaccuracies", "inaccuracy", "text-amber-300"], ["Good", "good", "text-sky-300"], ["Best", "best", "text-emerald-300"] ] as const).map(([label, kind, tone]) => {
-                  const count = evals.filter((move) => move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind).length;
-                  return <div key={kind} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
-                    <span className={`text-xs ${tone}`}>{label}</span><span className="text-sm font-semibold tabular-nums text-slate-100">{count}</span>
+                  const count = evals.reduce((total, move) => total + Number(move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind), 0);
+                  return <div key={kind} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
+                    <span className={`min-w-0 truncate text-xs ${tone}`}>{label}</span><span className="shrink-0 text-sm font-semibold tabular-nums text-slate-100">{count}</span>
                   </div>;
                 })}
               </div>
@@ -595,36 +595,16 @@ export function GameReviewPage() {
             <section className="mx-auto mt-1 w-full max-w-[620px] rounded-xl border border-slate-800 bg-slate-900/70 p-3" aria-label="Selected move review actions">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 text-sm text-slate-300">
-                  Selected: <span className="font-mono font-normal text-slate-100">{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
+                  Selected: <span className="font-mono font-normal text-slate-100" title={`Preview ${selectedMainlineMove.san} on the board`}>{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
                 </p>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-secondary min-h-10 px-3 py-1.5 text-xs"
-                    onClick={() => { explainMove.reset(); explainMove.mutate({ game_id: g.id, ply: selectedMainlineMove.ply }); }}
-                  >
-                    {explainMove.isPending && explainMove.variables?.ply === selectedMainlineMove.ply ? "Explaining…" : "Explain move"}
-                  </button>
-                  <button
+                <button
                     type="button"
                     className="btn btn-primary min-h-10 px-3 py-1.5 text-xs"
                     onClick={() => analyzeMainlineMove(selectedMainlineMove.ply)}
                   >
                     Analyze this move
-                  </button>
-                </div>
+                </button>
               </div>
-              {explainMove.variables?.ply === selectedMainlineMove.ply && (
-                <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">Why this move?</p>
-                  {explainMove.isPending && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
-                  {explainMove.isError && <span className="text-amber-200">Could not explain this move. Try again.</span>}
-                  {explainMove.data && <>
-                    <p className="line-clamp-3"><MoveText text={explainMove.data.explanation} replay={replay} moments={moments} onPreview={(ref) => setPreview(ref ? ref.moment ? { kind: "moment", moment: ref.moment } : { kind: "move", ref } : null)} onSelect={jumpTo} /></p>
-                    <AnalysisReportButton gameId={g.id} ply={selectedMainlineMove.ply} explanation={explainMove.data.explanation} />
-                  </>}
-                </div>
-              )}
             </section>
           )}
 
@@ -662,6 +642,18 @@ export function GameReviewPage() {
                 </table>
               </div>
             </div>
+          )}
+
+          {!exploreLine && selectedMainlineMove && (
+            <MoveExplanationPanel
+              key={`${g.id}-${selectedMainlineMove.ply}`}
+              gameId={g.id}
+              ply={selectedMainlineMove.ply}
+              replay={replay}
+              moments={moments}
+              onPreview={(ref) => setPreview(ref ? ref.moment ? { kind: "moment", moment: ref.moment } : { kind: "move", ref } : null)}
+              onSelect={jumpTo}
+            />
           )}
 
           {canExplore && !exploreLine && (
@@ -800,5 +792,51 @@ export function GameReviewPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function MoveExplanationPanel({
+  gameId,
+  ply,
+  replay,
+  moments,
+  onPreview,
+  onSelect,
+}: {
+  gameId: string;
+  ply: number;
+  replay: GameReplay;
+  moments: Moment[];
+  onPreview: (ref: MoveRef | null) => void;
+  onSelect: (ref: MoveRef) => void;
+}) {
+  const explainMove = useExplainGameMove();
+  const requested = explainMove.variables?.ply === ply;
+
+  return (
+    <section className="mx-auto w-full max-w-[620px] rounded-xl border border-slate-800 bg-slate-900/70 p-3" aria-label="Selected move explanation">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-slate-300">Want to understand this move?</p>
+        <button
+          type="button"
+          className="btn btn-secondary min-h-10 px-3 py-1.5 text-xs"
+          onClick={() => { explainMove.reset(); explainMove.mutate({ game_id: gameId, ply }); }}
+          disabled={explainMove.isPending}
+        >
+          {explainMove.isPending ? "Explaining…" : "Explain move"}
+        </button>
+      </div>
+      {requested && (
+        <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">Why this move?</p>
+          {explainMove.isPending && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
+          {explainMove.isError && <span className="text-amber-200">Could not explain this move. Try again.</span>}
+          {explainMove.data && <>
+            <p className="line-clamp-3"><MoveText text={explainMove.data.explanation} replay={replay} moments={moments} onPreview={onPreview} onSelect={onSelect} /></p>
+            <AnalysisReportButton gameId={gameId} ply={ply} explanation={explainMove.data.explanation} />
+          </>}
+        </div>
+      )}
+    </section>
   );
 }
