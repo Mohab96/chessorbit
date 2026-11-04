@@ -15,6 +15,8 @@ const navIcons: Record<string, string> = {
   "/weaknesses": "M12 3 21 12 12 21 3 12 12 3Zm0 5v8m-4-4h8",
   "/train": "M7 4 3 8l4 4M17 4l4 4-4 4M7 20l5-5 5 5M12 15V4",
   "/settings": "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm0-6v2m0 15v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64",
+  "/feedback": "M4 5h16v11H8l-4 4V5Zm4 4h8m-8 4h5",
+  "/admin": "M12 3 20 6v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-3Zm-3 9 2 2 4-4",
 };
 
 function Icon({ path, className = "" }: { path: string; className?: string }) {
@@ -51,6 +53,11 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { push } = useToast();
+  const sidebarItems = [
+    ...NAV_ITEMS,
+    { to: "/feedback", label: "Feedback" },
+    ...(me.data?.is_admin ? [{ to: "/admin", label: "Admin" }] : []),
+  ];
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -67,26 +74,24 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
     <div className="min-h-full md:flex">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[212px] flex-col border-r border-slate-800/90 bg-[#080d17] px-3 py-5 md:flex">
         <Link to="/" aria-label={`${BRAND_NAME} home`} className="mb-9 flex items-center gap-2.5 px-2.5">
-          <BrandMark className="h-9 w-9" />
+          <BrandMark className="h-11 w-11" />
           <span className="text-[17px] font-bold tracking-tight text-slate-100">{BRAND_NAME}</span>
         </Link>
         <nav className="flex flex-col gap-1.5" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => <NavItem key={item.to} to={item.to} label={item.label} />)}
+          {sidebarItems.map((item) => <NavItem key={item.to} to={item.to} label={item.label} />)}
         </nav>
         <div className="mt-auto border-t border-slate-800 pt-4">
-          <Link to="/feedback" className="mb-2 flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-slate-400 hover:bg-slate-800/70 hover:text-slate-100">
-            <Icon path="M4 5h16v11H8l-4 4V5Zm4 4h8m-8 4h5" className="h-[18px] w-[18px]" />Feedback
-          </Link>
-          <div className="flex items-center gap-2 px-3 py-2 text-slate-400">
+          <div className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-100">
             <ThemeToggle />
-            {me.data?.is_admin && <Link className="text-xs hover:text-slate-100" to="/admin">Admin</Link>}
           </div>
-          <div className="mt-1 flex items-center gap-2 rounded-xl bg-slate-900/80 p-2">
+          <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl px-3 transition-colors hover:bg-slate-800/70">
+            <Link to="/settings" className="flex min-w-0 flex-1 items-center gap-3 text-sm text-slate-400 hover:text-slate-100" title="Account settings">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-sm font-semibold text-emerald-200">
               {me.data?.email?.charAt(0).toUpperCase() ?? "P"}
             </span>
-            <span className="min-w-0 flex-1 truncate text-xs text-slate-300" title={me.data?.email}>{me.data?.email ?? BRAND_TAGLINE}</span>
-            <button type="button" className="rounded-md px-1.5 py-1 text-xs text-slate-500 hover:bg-slate-800 hover:text-slate-100" onClick={handleLogout} disabled={logout.isPending} aria-label="Log out" title="Log out">
+            <span className="min-w-0 truncate">{me.data?.email ?? BRAND_TAGLINE}</span>
+            </Link>
+            <button type="button" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-700 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400" onClick={handleLogout} disabled={logout.isPending} aria-label="Log out" title="Log out">
               {logout.isPending ? "…" : "↗"}
             </button>
           </div>
@@ -95,7 +100,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
 
       <div className="flex min-h-full min-w-0 flex-1 flex-col md:ml-[212px]">
         <div className="flex items-center justify-between border-b border-slate-800 bg-[#080d17] px-4 py-2.5 md:hidden">
-          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-7 w-7" />{BRAND_NAME}</Link>
+          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-9 w-9" />{BRAND_NAME}</Link>
           <div className="flex items-center gap-2"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
         </div>
 

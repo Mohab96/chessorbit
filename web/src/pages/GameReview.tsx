@@ -198,6 +198,9 @@ export function GameReviewPage() {
   // Moment about to be played at this cursor (position BEFORE the move):
   const activeMoment = moments.find((m) => m.ply === cursor);
   const playedMoment = moments.find((m) => m.ply === cursor - 1);
+  const selectedMainlineMove = replay.moves.length
+    ? replay.moves[Math.max(0, Math.min(replay.moves.length - 1, cursor === 0 ? 0 : cursor - 1))]
+    : null;
 
   const highlightSquares: Record<string, string> = {};
   const arrows: { from: string; to: string; color?: string }[] = [];
@@ -373,7 +376,7 @@ export function GameReviewPage() {
       />
 
       {status === "done" && (
-        <Card className="border-emerald-500/20 bg-slate-900/80 p-3 sm:p-4">
+        <Card className="mx-auto w-full max-w-3xl border-emerald-500/20 bg-slate-900/80 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-400/20 bg-emerald-400/10 text-emerald-300" aria-hidden="true"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7" /></svg></span>
@@ -381,22 +384,39 @@ export function GameReviewPage() {
             </div>
             <span className={`pill ${resultBadgeClass(g.result)}`}>{resultLabel(g.result)}</span>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-6">
-            {[
-              ["Accuracy", g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`, "M12 3v3m0 12v3M3 12h3m12 0h3m-4.2-4.2-1.4 1.4m-4.8 4.8-1.4 1.4m0-7.6 1.4 1.4m4.8 4.8 1.4 1.4"],
-              ["Opening", g.acc_opening == null ? "—" : `${g.acc_opening.toFixed(1)}%`, "M4 20 12 4l8 16M7 14h10"],
-              ["Middlegame", g.acc_middlegame == null ? "—" : `${g.acc_middlegame.toFixed(1)}%`, "M4 7h16M4 12h16M4 17h16"],
-              ["Endgame", g.acc_endgame == null ? "—" : `${g.acc_endgame.toFixed(1)}%`, "M4 20h16M6 16l6-11 6 11"],
-              ["Mistakes", String(moments.filter((m) => m.event_type === "mistake").length), "M12 8v5m0 3h.01M10 3h4l7 17H3z"],
-              ["Missed chances", String(moments.filter((m) => m.event_type === "missed_opportunity").length), "M5 12h14m-6-6 6 6-6 6"],
-            ].map(([label, value, icon]) => (
-              <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-700/60 bg-slate-950/55 px-2.5 py-2">
-                <svg className="h-4 w-4 shrink-0 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
-                <div className="min-w-0"><p className="truncate text-[11px] text-slate-500">{label}</p><p className="text-sm font-semibold tabular-nums text-slate-100">{value}</p></div>
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <section className="min-h-[208px] rounded-xl border border-slate-700/60 bg-slate-950/55 p-3" aria-label="Accuracy by game phase">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-200">Accuracy by phase</h3>
+                <span className="text-xs text-slate-500">Overall {g.user_accuracy == null ? "—" : `${g.user_accuracy.toFixed(1)}%`}</span>
               </div>
-            ))}
+              <div className="space-y-3">
+                {([ ["Opening", g.acc_opening], ["Middlegame", g.acc_middlegame], ["Endgame", g.acc_endgame] ] as const).map(([label, value]) => {
+                  const score = value == null ? null : Math.max(0, Math.min(100, value));
+                  const color = score == null ? "bg-slate-700" : score >= 75 ? "bg-emerald-400" : score >= 55 ? "bg-amber-400" : "bg-red-400";
+                  return <div key={label}>
+                    <div className="mb-1 flex items-center justify-between text-xs"><span className="text-slate-400">{label}</span><span className="font-semibold tabular-nums text-slate-200">{value == null ? "—" : `${value.toFixed(1)}%`}</span></div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-800"><div className={`h-full rounded-full ${color}`} style={{ width: `${score ?? 0}%` }} /></div>
+                  </div>;
+                })}
+              </div>
+            </section>
+            <section className="min-h-[208px] rounded-xl border border-slate-700/60 bg-slate-950/55 p-3" aria-label="Move quality counts">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-200">Move quality</h3>
+                <span className="text-xs text-slate-500">Your moves</span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+                {([ ["Blunders", "blunder", "text-red-300"], ["Mistakes", "mistake", "text-orange-300"], ["Inaccuracies", "inaccuracy", "text-amber-300"], ["Good", "good", "text-sky-300"], ["Best", "best", "text-emerald-300"] ] as const).map(([label, kind, tone]) => {
+                  const count = evals.filter((move) => move.side === userColor && classifyCpLoss(move.cp_loss)?.kind === kind).length;
+                  return <div key={kind} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
+                    <span className={`text-xs ${tone}`}>{label}</span><span className="text-sm font-semibold tabular-nums text-slate-100">{count}</span>
+                  </div>;
+                })}
+              </div>
+              <p className="mt-3 text-xs text-slate-500">{displayMoments.length} notable positions · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
+            </section>
           </div>
-          <p className="mt-2 text-xs text-slate-500">{displayMoments.length} notable moves · {g.num_moves ?? Math.floor(evals.length / 2)} moves played</p>
         </Card>
       )}
 
@@ -568,78 +588,72 @@ export function GameReviewPage() {
             />
           </div>
 
+          {!exploreLine && selectedMainlineMove && (
+            <section className="mx-auto mt-1 w-full max-w-[620px] rounded-xl border border-slate-800 bg-slate-900/70 p-3" aria-label="Selected move review actions">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 text-sm text-slate-300">
+                  Selected: <span className="font-mono font-semibold text-slate-100">{Math.floor(selectedMainlineMove.ply / 2) + 1}{selectedMainlineMove.ply % 2 === 0 ? "." : "…"} {selectedMainlineMove.san}</span>
+                </p>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-secondary min-h-10 px-3 py-1.5 text-xs"
+                    onClick={() => { explainMove.reset(); explainMove.mutate({ game_id: g.id, ply: selectedMainlineMove.ply }); }}
+                  >
+                    {explainMove.isPending && explainMove.variables?.ply === selectedMainlineMove.ply ? "Explaining…" : "Explain move"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary min-h-10 px-3 py-1.5 text-xs"
+                    onClick={() => analyzeMainlineMove(selectedMainlineMove.ply)}
+                  >
+                    Analyze this move
+                  </button>
+                </div>
+              </div>
+              {explainMove.variables?.ply === selectedMainlineMove.ply && (
+                <div className="mt-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">Why this move?</p>
+                  {explainMove.isPending && <span className="text-slate-400">Building a concise explanation from the position and evaluation…</span>}
+                  {explainMove.isError && <span className="text-amber-200">Could not explain this move. Try again.</span>}
+                  {explainMove.data && <p className="line-clamp-3">{explainMove.data.explanation}</p>}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Move list */}
           {replay.moves.length > 0 && (
             <div className="mx-auto mt-1 w-full max-w-[620px]">
-              <div className="thin-scroll max-h-52 overflow-y-auto rounded-lg border border-slate-800 bg-slate-900/50 p-2">
-                <ol className="grid grid-cols-2 gap-0.5 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
-                  {replay.moves.map((mv) => {
-                    const isWhiteMove = mv.ply % 2 === 0;
-                    const moment = moments.find((m) => m.ply === mv.ply);
-                    const active =
-                      cursor === mv.ply + 1 || (cursor === mv.ply && activeMoment?.ply === mv.ply);
-                    return (
-                      <li key={mv.ply} className="flex min-w-0 items-center gap-1 text-sm">
-                        {isWhiteMove && (
-                          <span className="w-6 shrink-0 text-right text-xs text-slate-500 tabular-nums">
-                            {Math.floor(mv.ply / 2) + 1}.
-                          </span>
-                        )}
-                        {!isWhiteMove && <span className="w-6 shrink-0" />}
-                        <button
-                          type="button"
-                          onClick={() => goTo(mv.ply + 1)}
-                          className={`flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 text-left font-mono text-sm font-medium ${
-                            active
-                              ? "bg-slate-700/80 text-emerald-200"
-                              : "text-slate-300 hover:bg-slate-800"
-                          }`}
-                          title={moment ? moment.title : undefined}
-                        >
-                          {moment && (
-                            <span
-                              aria-hidden
-                              className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${MOMENT_COLORS[moment.moment_type]}`}
-                            />
-                          )}
-                          <span className="truncate">{mv.san}</span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Explain ${Math.floor(mv.ply / 2) + 1}${isWhiteMove ? "." : "..."} ${mv.san}`}
-                          title="Explain why this move was played and what the engine preferred"
-                          className="min-h-8 min-w-8 rounded text-xs font-semibold text-sky-300 hover:bg-slate-800 hover:text-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-                          onClick={() => {
-                            explainMove.reset();
-                            explainMove.mutate({ game_id: g.id, ply: mv.ply });
-                          }}
-                        >
-                          ?
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Analyze move ${Math.floor(mv.ply / 2) + 1} ${mv.san}`}
-                          title="Show the evaluation and best continuation after this move"
-                          className="min-h-8 rounded px-2 text-[11px] font-semibold text-emerald-300 hover:bg-slate-800 hover:text-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-                          onClick={() => analyzeMainlineMove(mv.ply)}
-                        >
-                          Analyze
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
+              <div className="thin-scroll max-h-60 overflow-y-auto rounded-lg border border-slate-800 bg-slate-900/50">
+                <table className="w-full table-fixed text-sm">
+                  <thead className="sticky top-0 border-b border-slate-800 bg-slate-900 text-xs text-slate-500">
+                    <tr><th className="w-12 px-3 py-2 text-right font-medium">#</th><th className="px-3 py-2 text-left font-medium">White</th><th className="px-3 py-2 text-left font-medium">Black</th></tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: Math.ceil(replay.moves.length / 2) }, (_, row) => {
+                      const whiteMove = replay.moves[row * 2];
+                      const blackMove = replay.moves[row * 2 + 1];
+                      return <tr key={row} className="border-b border-slate-800/60 last:border-0">
+                        <th scope="row" className="px-3 py-1.5 text-right text-xs font-normal tabular-nums text-slate-500">{row + 1}.</th>
+                        {[whiteMove, blackMove].map((mv) => {
+                          if (!mv) return <td key="black-empty" className="px-2 py-1.5" />;
+                          const moment = moments.find((m) => m.ply === mv.ply);
+                          const active = cursor === mv.ply + 1 || (cursor === mv.ply && activeMoment?.ply === mv.ply);
+                          return <td key={mv.ply} className="px-2 py-1.5">
+                            <button type="button" onClick={() => goTo(mv.ply + 1)} title={moment ? moment.title : undefined}
+                              aria-current={active ? "step" : undefined}
+                              className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded px-2 text-left font-mono text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${active ? "bg-slate-700/80 text-emerald-200" : "text-slate-300 hover:bg-slate-800"}`}>
+                              {moment && <span aria-label="Key moment" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${MOMENT_COLORS[moment.moment_type]}`} />}
+                              <span>{mv.san}</span>
+                            </button>
+                          </td>;
+                        })}
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
               </div>
-              {explainMove.variables && (
-                <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-300">
-                    Why this move?
-                  </p>
-                  {explainMove.isPending && "Building an explanation from the position and engine evaluation…"}
-                  {explainMove.isError && <span className="text-amber-200">Could not build a position-specific explanation. Try again.</span>}
-                  {explainMove.data && explainMove.variables.ply < replay.moves.length && explainMove.data.explanation}
-                </div>
-              )}
             </div>
           )}
 

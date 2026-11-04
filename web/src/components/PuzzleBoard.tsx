@@ -406,8 +406,8 @@ export function PuzzleBoard({
             </button>
           </div>
           {showExplanation && (
-            <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-200" aria-live="polite">
-              {explain.data?.explanation}
+            <div className="mt-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 text-sm leading-6 text-slate-200" aria-live="polite">
+              {explain.data?.explanation && <p className="line-clamp-3">{explain.data.explanation}</p>}
               {explain.isPending && "Building an explanation from the position and engine line…"}
               {explain.isError && (
                 <span className="block text-amber-200">A position-specific explanation is unavailable right now. Try again in a moment.</span>

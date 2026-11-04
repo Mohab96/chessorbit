@@ -123,7 +123,7 @@ export function GameTable({
               </button>
             </th>
             <th className="px-3 py-2">Opponent</th>
-            <th className="px-3 py-2">Color</th>
+            <th className="px-3 py-2 text-center align-middle">Color</th>
             <th className="px-3 py-2">Result</th>
             <th className="px-3 py-2">Opening</th>
             <th className="px-3 py-2">
@@ -154,7 +154,7 @@ export function GameTable({
                   </span>
                 )}
               </td>
-              <td className="px-3 py-2 text-center"><ColorSquare color={game.player_color} /></td>
+              <td className="px-3 py-2 text-center align-middle"><span className="inline-flex h-6 w-full items-center justify-center"><ColorSquare color={game.player_color} /></span></td>
               <td className="px-3 py-2">
                 <span className={`pill ${resultBadgeClass(game.result)}`}>
                   {resultLabel(game.result)}

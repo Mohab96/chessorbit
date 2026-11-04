@@ -1,6 +1,7 @@
 package api
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -8,11 +9,22 @@ import (
 func TestConciseMoveExplanationCapsLongResponses(t *testing.T) {
 	input := strings.Repeat("A useful position-specific detail. ", 20)
 	got := conciseMoveExplanation(input)
-	if words := strings.Fields(got); len(words) > 45 {
-		t.Fatalf("got %d words; max 45: %q", len(words), got)
+	if words := strings.Fields(got); len(words) > 28 {
+		t.Fatalf("got %d words; max 28: %q", len(words), got)
 	}
 	if !strings.HasSuffix(got, ".") && !strings.HasSuffix(got, "…") {
 		t.Fatalf("truncated explanation should end cleanly: %q", got)
+	}
+}
+
+func TestConciseMoveExplanationRemovesPositionNotation(t *testing.T) {
+	input := "The FEN is rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1. The UCI move e2e4 was played. The knight has no defenders."
+	got := conciseMoveExplanation(input)
+	if regexp.MustCompile(`(?i)\b(?:fen|uci)\b`).MatchString(got) || strings.Contains(got, "rnbqkbnr") || strings.Contains(got, "e2e4") {
+		t.Fatalf("technical position notation leaked into explanation: %q", got)
+	}
+	if !strings.Contains(got, "knight") {
+		t.Fatalf("human-readable explanation was lost: %q", got)
 	}
 }
 

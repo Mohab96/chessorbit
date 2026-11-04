@@ -1,9 +1,8 @@
-/** The supplied Postmortem mark, with a source asset for each app theme. */
+/** The supplied black Postmortem mark on the brand's emerald tile. */
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
     <span className={`brand-mark ${className}`} aria-hidden="true">
-      <img className="brand-mark-dark" src="/assets/postmortem-logo-white.png" alt="" />
-      <img className="brand-mark-light" src="/assets/postmortem-logo-black.png" alt="" />
+      <img src="/assets/postmortem-logo-black.png" alt="" />
     </span>
   );
 }

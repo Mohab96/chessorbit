@@ -61,7 +61,7 @@ export function VariationPanel({
       {last && onExplainMove && <button type="button" className="min-h-8 rounded-md border border-slate-700 bg-slate-800 px-2 font-semibold text-slate-200 hover:bg-slate-700" disabled={explanationPending} onClick={() => onExplainMove(beforeLast, last.uci)}>{explanationPending ? "Explaining…" : "Explain this move"}</button>}
       {evalFailed && <span className="text-xs text-amber-300">Engine unavailable for this position.</span>}
       {explanationError && <span className="w-full text-xs text-amber-200">A move explanation is unavailable right now.</span>}
-      {explanation && <p className="w-full rounded-md border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs leading-relaxed text-slate-200" aria-live="polite">{explanation}</p>}
+      {explanation && <p className="line-clamp-3 w-full rounded-md border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm leading-6 text-slate-200" aria-live="polite">{explanation}</p>}
       <button
         type="button"
         className="btn btn-secondary ml-auto min-h-8 px-2.5 py-1 text-xs"

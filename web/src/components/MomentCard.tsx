@@ -89,6 +89,7 @@ export function MomentCard({
             moments={moments}
             onPreview={onPreviewMove}
             onSelect={onSelectMove}
+            className="line-clamp-3"
           />
         )}
         {explanation.isPending && <span className="text-slate-400">Generating a position-specific coach explanation…</span>}
