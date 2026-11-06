@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/store"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/store"
 )
 
 type conceptDetailDTO struct {

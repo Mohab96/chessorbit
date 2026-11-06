@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,6 +27,36 @@ func NewLichessClient() *LichessClient {
 		HTTP:    &http.Client{Timeout: 90 * time.Second},
 		Max:     50,
 	}
+}
+
+// FetchAvatar returns a public profile picture URL when the Lichess user has one.
+func (c *LichessClient) FetchAvatar(ctx context.Context, username string) (string, error) {
+	var user struct {
+		Profile *struct {
+			Picture string `json:"picture"`
+		} `json:"profile"`
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/user/"+url.PathEscape(username), nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("lichess profile request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", fmt.Errorf("lichess profile returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&user); err != nil {
+		return "", fmt.Errorf("decode lichess profile: %w", err)
+	}
+	if user.Profile == nil {
+		return "", nil
+	}
+	return strings.TrimSpace(user.Profile.Picture), nil
 }
 
 var lichessIDRe = regexp.MustCompile(`\[Site\s+"https?://lichess\.org/([A-Za-z0-9]{8,12})"\]`)

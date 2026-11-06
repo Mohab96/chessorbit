@@ -11,11 +11,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/auth"
-	"postmortem/internal/ingest"
-	"postmortem/internal/model"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/ingest"
+	"chessorbit/internal/model"
+	"chessorbit/internal/store"
 )
 
 type importReq struct {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 var ErrExpansionRequestPending = errors.New("a request for this platform is already pending")

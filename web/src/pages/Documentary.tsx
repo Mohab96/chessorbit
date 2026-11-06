@@ -421,8 +421,8 @@ export function DocumentaryPage() {
         </div>
         <p className="mt-4 text-base leading-[1.75] text-slate-300">
           Press play and the game tells its own story. The board replays every move while the
-          cards ahead hold each turning point — hover a highlighted move to see it, click to jump
-          there.
+          cards ahead hold each turning point — hover or tap a highlighted move to preview it, then
+          select it to jump there.
         </p>
       </>
     );
@@ -519,7 +519,7 @@ export function DocumentaryPage() {
           </p>
         </div>
         <span className="ml-auto hidden text-xs text-slate-500 sm:block">Documentary mode</span>
-        <ThemeToggle />
+          <ThemeToggle compact className="min-h-10 w-10 px-0 sm:w-auto sm:px-3" />
       </header>
 
       {/* Body */}
@@ -732,7 +732,7 @@ export function DocumentaryPage() {
       </div>
 
       {/* Controls bar (thumb-reachable) */}
-      <footer className="border-t border-slate-800 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <footer className="sticky bottom-0 z-30 border-t border-slate-800 bg-slate-950/95 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:static lg:bg-transparent lg:backdrop-blur-0">
         <div className="mx-auto flex w-full max-w-[640px] flex-col gap-2">
           <input
             type="range"

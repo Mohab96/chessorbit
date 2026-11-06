@@ -28,7 +28,7 @@ const queryClient = new QueryClient({
 initDataSource().then((mode) => {
   if (mode === "mock") {
     console.info(
-      "[postmortem] Backend not reachable — running in mock mode with built-in demo data.",
+      "[chessorbit] Backend not reachable — running in mock mode with built-in demo data.",
     );
   }
   createRoot(document.getElementById("root")!).render(

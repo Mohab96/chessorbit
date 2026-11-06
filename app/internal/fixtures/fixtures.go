@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/model"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/model"
+	"chessorbit/internal/store"
 )
 
 // Game is the on-disk fixture format: everything needed to rebuild one game

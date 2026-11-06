@@ -48,8 +48,15 @@ function PublicFooter() {
 
 export function LandingPage() {
   const me = useMe();
+  const [brandFocus, setBrandFocus] = useState<"chess" | "orbit">("chess");
+  const [brandProgress, setBrandProgress] = useState(50);
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-slate-950 text-slate-100" onPointerMove={(event) => {
+      if (event.pointerType === "touch") return;
+      event.currentTarget.style.setProperty("--pointer-x", `${event.clientX}px`);
+      event.currentTarget.style.setProperty("--pointer-y", `${event.clientY}px`);
+    }}>
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 opacity-80 mix-blend-screen" style={{ backgroundImage: "radial-gradient(480px circle at var(--pointer-x, 50vw) var(--pointer-y, 35vh), rgba(45, 212, 191, 0.14), transparent 72%)" }} />
       <PublicHeader />
       <main>
         <section className="relative overflow-hidden px-5 pb-20 pt-16 sm:px-8 sm:pb-28 sm:pt-24">
@@ -57,11 +64,22 @@ export function LandingPage() {
           <div className="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1.02fr_.98fr]">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1.5 text-xs font-semibold text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />YOUR GAMES, WITH THE STORY INCLUDED</div>
-              <h1 className="mt-6 max-w-2xl text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-6xl">Don’t just see the blunder. <span className="text-emerald-300">Understand the game.</span></h1>
-              <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">Postmortem turns your chess games into a clear account of what shifted, why it mattered, and what to practice next.</p>
+              <h1 className="mt-5 whitespace-nowrap bg-clip-text text-[clamp(2.5rem,12.5vw,3.75rem)] font-black leading-[.92] tracking-[-.065em] text-transparent transition-[background-position] duration-150 ease-out sm:text-7xl lg:text-8xl xl:text-9xl" style={{ backgroundImage: "linear-gradient(90deg, #f8fafc 38%, #00c896 50%, #f8fafc 62%)", backgroundSize: "200% 100%", backgroundPosition: `${100 - brandProgress}% 0` }} onPointerMove={(event) => {
+                if (event.pointerType === "touch") return;
+                const bounds = event.currentTarget.getBoundingClientRect();
+                const progress = Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100));
+                setBrandProgress(progress);
+                setBrandFocus(progress < 50 ? "chess" : "orbit");
+              }} onPointerLeave={() => { setBrandFocus("chess"); setBrandProgress(50); }}>
+                ChessOrbit
+              </h1>
+              <p className="mt-3 min-h-5 text-xs font-semibold uppercase tracking-[.16em] text-emerald-200/80" aria-live="polite">
+                {brandFocus === "chess" ? "Chess: understand the turning point." : "Orbit: connect patterns across your games."}
+              </p>
+              <p className="mt-5 max-w-xl text-2xl font-bold leading-tight tracking-tight text-slate-100 sm:text-3xl">Don’t just see the blunder. <span className="text-slate-400">Understand the game.</span></p>
+              <p className="mt-4 max-w-xl text-lg leading-relaxed text-slate-300">Your chess games, turned into a clear account of what shifted, why it mattered, and what to practice next.</p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 {me.isLoading ? <span className="btn btn-primary cursor-wait px-5 opacity-70">Checking your account…</span> : <Link className="btn btn-primary px-5" to={me.data ? "/dashboard" : "/register"}>{me.data ? "Go to my account" : "Create your account"} <span aria-hidden>→</span></Link>}
-                {!me.data && !me.isLoading && <Link className="btn btn-secondary px-5" to="/login">Explore the demo</Link>}
               </div>
               <p className="mt-4 text-xs text-slate-500">Free during beta · Import from Lichess or Chess.com · No card required</p>
             </div>
@@ -90,7 +108,7 @@ export function LandingPage() {
                     <div className="mt-3 flex flex-wrap gap-2"><span className="pill border-red-400/20 bg-red-400/10 text-red-200">Hanging piece</span><span className="pill border-slate-700 bg-slate-800 text-slate-300">+ exact position to train</span></div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 border-t border-slate-800 px-5 py-3 text-xs text-slate-500"><span className="text-emerald-300">♞</span> Analysis grounded in engine evaluations and your own moves.</div>
+                <div className="flex items-center gap-2 border-t border-slate-800 px-5 py-3 text-xs text-slate-500"><BrandMark className="h-5 w-5 rounded-md" /> Analysis grounded in engine evaluations and your own moves.</div>
               </div>
             </div>
           </div>
@@ -130,11 +148,11 @@ const LEGAL: Record<string, { title: string; updated: string; sections: Array<[s
     title: "Privacy policy",
     updated: "November 1, 2026",
     sections: [
-      ["Information you provide", "Postmortem stores your email address, password hash, connected chess usernames, imported or uploaded PGNs, game analysis, and training activity. Do not upload information you do not have permission to share."],
+      ["Information you provide", "ChessOrbit stores your email address, password hash, connected chess usernames and their public profile image URL, imported or uploaded PGNs, game analysis, and training activity. Do not upload information you do not have permission to share."],
       ["How the service uses it", "The service uses account and game data to provide game imports, engine analysis, narratives when enabled, training, account security, and support. Operational events are first-party and do not include third-party advertising identifiers."],
       ["Security and product metrics", "For account security and abuse prevention, the service records the IP address and browser user-agent associated with signup and authentication events. It also stores page paths and basic product events for service analytics. The analytics endpoint does not store request IP addresses, and the app does not use third-party advertising trackers."],
       ["Chess platforms, AI, and email providers", "When you request a sync, the service contacts the selected chess platform using its public data interface. If an operator configures an AI narrative provider, structured game-analysis data may be sent to that provider to generate explanations. Engine analysis does not require an AI provider. Verification, reset, and operator notification emails are delivered through the email provider configured by the operator."],
-      ["Cookies and security", "Postmortem uses a session cookie to keep you signed in. The cookie is HttpOnly and is not used for advertising. Passwords are stored as one-way password hashes; session and reset tokens are protected by the server."],
+      ["Cookies and security", "ChessOrbit uses a session cookie to keep you signed in. The cookie is HttpOnly and is not used for advertising. Passwords are stored as one-way password hashes; session and reset tokens are protected by the server."],
       ["Retention and deletion", "Account data is retained while the account exists. Deleting your account removes the profile, games, analysis, narratives, training records, feedback entries, email-delivery records, analytics events, and linked security events. Administrative audit records may remain with direct email identifiers removed. Database backups, when enabled by the operator, expire according to the configured backup-retention period; deleted records may remain in backups until then."],
       ["Your choices and contact", "You can update connected usernames, stop using the service, or delete your account in Settings. For privacy questions or a data request, use the in-app feedback form."],
       ["Changes", "This policy may change as the service develops. The updated date above identifies the current version; material changes will be communicated through the app where practical."],
@@ -144,11 +162,11 @@ const LEGAL: Record<string, { title: string; updated: string; sections: Array<[s
     title: "Terms of service",
     updated: "November 1, 2026",
     sections: [
-      ["Using Postmortem", "Postmortem provides chess-game imports, engine analysis, explanations, and training tools. The service is experimental and may change, pause, or become unavailable."],
+      ["Using ChessOrbit", "ChessOrbit provides chess-game imports, engine analysis, explanations, and training tools. The service is experimental and may change, pause, or become unavailable."],
       ["Your account and content", "Keep your sign-in details secure and provide an email address you control. You retain responsibility for the games and other content you submit, including having the right to submit it."],
       ["Fair use", "Do not abuse the service, attempt unauthorized access, interfere with other users, or use automated requests to overload the systems. Accounts may be restricted when needed to protect the service or its users."],
       ["Analysis limitations", "Chess engine evaluations and generated explanations can be incomplete or wrong. Use them as study aids, not as guaranteed outcomes or professional advice. Review the board and position yourself."],
-      ["Third-party services", "Lichess, Chess.com, and any configured AI or email provider operate under their own terms and privacy policies. Postmortem does not control their availability or processing."],
+      ["Third-party services", "Lichess, Chess.com, and any configured AI or email provider operate under their own terms and privacy policies. ChessOrbit does not control their availability or processing."],
       ["Availability and liability", "The service is provided as available, without a promise of uninterrupted operation or error-free analysis. To the extent permitted by applicable law, the operator is not liable for indirect losses arising from use of the service."],
       ["Changes and contact", "These terms may be updated as the product changes. Questions about the service can be sent through the in-app feedback form."],
     ],
@@ -206,7 +224,7 @@ export function FeedbackPage() {
     return (
       <Layout>
         <div className="mx-auto max-w-xl py-3 sm:py-8">
-          <Link className="text-sm text-emerald-300" to="/dashboard">← Back to Postmortem</Link>
+          <Link className="text-sm text-emerald-300" to="/dashboard">← Back to ChessOrbit</Link>
           <h1 className="mt-7 text-3xl font-bold text-white">Send feedback</h1>
           <p className="mt-2 text-slate-400">Report a problem, share an idea, or tell us what would make your reviews more useful.</p>
           <p className="mt-3 text-sm text-slate-500">Signed in as {me.data.email}</p>

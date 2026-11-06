@@ -19,7 +19,7 @@ export function AnalysisReportButton({
   const report = useReportGameAnalysis();
 
   if (report.isSuccess) {
-    return <p role="status" className="text-xs text-emerald-300">Report sent to the Postmortem admins. Thank you.</p>;
+    return <p role="status" className="text-xs text-emerald-300">Report sent to the ChessOrbit admins. Thank you.</p>;
   }
 
   return <div className="mt-2">

@@ -13,12 +13,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/notnil/chess"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/auth"
-	"postmortem/internal/model"
-	"postmortem/internal/narrative"
-	"postmortem/internal/store"
-	"postmortem/internal/training"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/model"
+	"chessorbit/internal/narrative"
+	"chessorbit/internal/store"
+	"chessorbit/internal/training"
 )
 
 // trainQueue returns a puzzle session. concept=mixed builds a blended set

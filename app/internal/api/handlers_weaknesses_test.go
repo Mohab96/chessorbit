@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"postmortem/internal/store"
+	"chessorbit/internal/store"
 )
 
 func TestWeaknessSwingDoesNotExposeMateSentinel(t *testing.T) {

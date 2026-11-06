@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BRAND_NAME, BRAND_TAGLINE } from "../brand";
+import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 
 const PITCH = [
@@ -35,9 +36,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         />
         <div className="relative max-w-md">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 text-2xl font-bold text-slate-950">
-              ♞
-            </div>
+            <BrandMark className="h-11 w-11" />
             <div>
               <p className="text-lg font-bold tracking-tight text-slate-50">{BRAND_NAME}</p>
               <p className="text-sm text-slate-400">{BRAND_TAGLINE}</p>
@@ -71,9 +70,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <main className="flex w-full flex-col items-center justify-center px-4 py-10 lg:w-1/2">
         <div className="w-full max-w-sm">
           <div className="mb-6 text-center lg:hidden">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500 text-2xl font-bold text-slate-950">
-              ♞
-            </div>
+            <BrandMark className="mx-auto h-12 w-12" />
             <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-50">{BRAND_NAME}</h1>
             <p className="mt-1 text-base text-slate-400">{BRAND_TAGLINE}</p>
           </div>

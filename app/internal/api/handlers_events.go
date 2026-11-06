@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/email"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/email"
 )
 
 type eventReq struct {

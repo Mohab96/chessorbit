@@ -8,6 +8,9 @@ export interface User {
   email: string;
   lichess_username: string | null;
   chess_com_username: string | null;
+  profile_image_url?: string | null;
+  profile_image_source?: string | null;
+  has_custom_profile_image?: boolean;
   time_classes: string[];
   created_at?: string;
   email_verified?: boolean;
@@ -207,7 +210,7 @@ export interface AdminLoadTest {
 }
 
 /** Time class filter values (settings checkboxes + import filters). */
-export type TimeClass = "bullet" | "blitz" | "rapid" | "daily";
+export type TimeClass = "bullet" | "blitz" | "rapid";
 
 export type AnalysisStatus = "pending" | "running" | "done" | "failed" | "skipped";
 export type GameResult = "win" | "loss" | "draw";
@@ -461,19 +464,21 @@ export interface WeaknessMoments {
 
 export interface DashboardStats {
   games_analyzed: number;
-  games_delta: number;
-  games_previous?: number;
+  games_delta: number | null;
+  games_previous?: number | null;
   win_rate: number;
-  win_rate_delta: number;
+  win_rate_delta: number | null;
   avg_accuracy: number | null;
   accuracy_delta: number | null;
   /** null until the user has rated games in the window */
   elo_change: number | null;
 }
 
+export type DashboardWindow = "30d" | "90d" | "all";
+
 /** `GET /api/dashboard` */
 export interface Dashboard {
-  window?: { key: "30d" | "90d"; days: number };
+  window?: { key: DashboardWindow; days: number };
   window_days: number;
   stats: DashboardStats;
   weaknesses: Weakness[];

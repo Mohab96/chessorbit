@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#00c896" stop-opacity=".22"/><stop offset="1" stop-color="#00c896" stop-opacity="0"/></radialGradient>
+    <mask id="banner-knockout" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><g transform="rotate(-22 60 64)"><path d="M14 64 A46 16 0 0 0 106 64" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round"/></g></mask>
+  </defs>
+  <rect width="1200" height="630" fill="#030712"/><rect width="1200" height="630" fill="url(#glow)"/>
+  <g fill="none" stroke="#00c896"><ellipse cx="600" cy="315" rx="480" ry="190" transform="rotate(-12 600 315)" stroke-opacity=".12" stroke-width="2"/><ellipse cx="600" cy="315" rx="564" ry="252" transform="rotate(-12 600 315)" stroke-opacity=".06" stroke-width="2"/></g>
+  <g transform="translate(214 251) scale(1.08)">
+    <rect width="120" height="120" rx="28" fill="#00c896"/>
+    <g transform="translate(60 60) scale(1) translate(-60 -61.5)"><g fill="#04110d" mask="url(#banner-knockout)"><circle cx="60" cy="40" r="11"/><rect x="49" y="52" width="22" height="6" rx="3"/><path d="M53 58h14c0 12 4 22 10 28H43c6-6 10-16 10-28Z"/><rect x="40" y="86" width="40" height="8" rx="4"/></g><g transform="rotate(-22 60 64)" fill="none" stroke="#04110d" stroke-width="5" stroke-linecap="round"><path d="M14 64 A46 16 0 0 1 106 64"/><path d="M14 64 A46 16 0 0 0 106 64"/><circle cx="97.7" cy="73.2" r="6" fill="#04110d" stroke="none"/></g></g>
+  </g>
+  <text x="374" y="336" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="70" font-weight="500" letter-spacing="-2" fill="#e6edf3">Chess</text>
+  <text x="568" y="336" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="70" font-weight="700" letter-spacing="-2" fill="#00c896">Orbit</text>
+  <text x="378" y="391" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="24" fill="#8b949e">Find your next move.</text>
+</svg>

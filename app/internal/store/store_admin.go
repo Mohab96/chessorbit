@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // settingsPatch uses pointers so a PATCH only touches keys that were sent.

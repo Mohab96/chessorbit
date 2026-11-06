@@ -1,8 +1,8 @@
-/** The supplied black Postmortem mark on the brand's emerald tile. */
+/** ChessOrbit's orbital knight mark. */
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
     <span className={`brand-mark ${className}`} aria-hidden="true">
-      <img src="/assets/postmortem-logo-black.png" alt="" />
+      <img src="/chessorbit-mark.svg" alt="" />
     </span>
   );
 }

@@ -12,12 +12,12 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jackc/pgx/v5"
-	"postmortem/internal/auth"
-	"postmortem/internal/config"
-	"postmortem/internal/email"
-	"postmortem/internal/engine"
-	"postmortem/internal/model"
-	"postmortem/internal/narrative"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/config"
+	"chessorbit/internal/email"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/model"
+	"chessorbit/internal/narrative"
 )
 
 // ---- overview / health ----

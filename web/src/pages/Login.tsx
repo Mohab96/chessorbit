@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuthConfig, useDemoLogin, useLogin } from "../api/hooks";
+import { useLogin } from "../api/hooks";
 import { isMockMode } from "../api/dataSource";
 import { errorMessage } from "../api/errors";
 import { AuthShell } from "../components/AuthShell";
@@ -8,8 +8,6 @@ import { Spinner } from "../components/ui";
 
 export function LoginPage() {
   const login = useLogin();
-  const demoLogin = useDemoLogin();
-  const authConfig = useAuthConfig();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
@@ -77,17 +75,6 @@ export function LoginPage() {
           {login.isPending ? <Spinner className="border-slate-900 border-t-slate-900/40" /> : "Log in"}
         </button>
 
-        {authConfig.data?.demo_enabled && (
-          <button
-            type="button"
-            className="btn btn-secondary mt-3 w-full"
-            disabled={demoLogin.isPending}
-            onClick={() => demoLogin.mutate(undefined, { onSuccess: () => navigate("/dashboard", { replace: true }) })}
-          >
-            {demoLogin.isPending ? "Opening demo…" : "Explore the read-only demo"}
-          </button>
-        )}
-        {demoLogin.isError && <p role="alert" className="mt-2 text-sm text-red-300">{errorMessage(demoLogin.error)}</p>}
         <Link className="mt-3 block text-center text-xs text-slate-400 hover:text-emerald-300" to="/forgot-password">Forgot your password?</Link>
 
         <p className="mt-4 text-center text-xs text-slate-500">No account yet?</p>

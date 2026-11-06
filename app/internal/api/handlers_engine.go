@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/notnil/chess"
-	"postmortem/internal/analysis"
-	"postmortem/internal/auth"
-	"postmortem/internal/narrative"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/narrative"
 )
 
 // Full FEN: piece placement, side to move, castling (KQkq in order), en

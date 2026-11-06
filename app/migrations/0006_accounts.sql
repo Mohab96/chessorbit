@@ -18,7 +18,7 @@ ALTER TABLE users
 -- Existing accounts predate verification. Grandfather them so a deploy never
 -- locks current users out; the demo account is marked as demo.
 UPDATE users SET email_verified_at = COALESCE(email_verified_at, created_at);
-UPDATE users SET is_demo = true WHERE email = 'demo@postmortem.local';
+UPDATE users SET is_demo = true WHERE email = 'demo@chessorbit.local';
 
 CREATE TABLE IF NOT EXISTS email_tokens (
   id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),

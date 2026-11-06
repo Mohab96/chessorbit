@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/email"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/email"
 )
 
 var reportUCIRE = regexp.MustCompile(`^[a-h][1-8][a-h][1-8][qrbn]?$`)

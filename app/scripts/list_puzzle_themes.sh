@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DB_URL="${DATABASE_URL:-postgres:///postmortem?host=/var/run/postgresql}"
+DB_URL="${DATABASE_URL:-postgres:///chessorbit?host=/var/run/postgresql}"
 psql "$DB_URL" -Atc "
   SELECT theme, count(*) AS puzzles
   FROM puzzles, unnest(themes) AS theme

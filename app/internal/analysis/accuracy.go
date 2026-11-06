@@ -3,7 +3,7 @@ package analysis
 import (
 	"math"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // Move accuracy and game/phase accuracy follow the methods Lichess published

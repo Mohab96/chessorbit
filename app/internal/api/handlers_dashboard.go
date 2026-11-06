@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/auth"
-	"postmortem/internal/narrative"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/narrative"
+	"chessorbit/internal/store"
 )
 
 var patternCopyCache = struct {
@@ -43,12 +43,17 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
 	ctx := r.Context()
 	statsDays := 30
+	windowKey := "30d"
 	switch r.URL.Query().Get("window") {
 	case "", "30d":
 	case "90d":
 		statsDays = 90
+		windowKey = "90d"
+	case "all":
+		statsDays = 0
+		windowKey = "all"
 	default:
-		writeErr(w, http.StatusBadRequest, `window must be "30d" or "90d"`)
+		writeErr(w, http.StatusBadRequest, `window must be "30d", "90d", or "all"`)
 		return
 	}
 
@@ -84,14 +89,23 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	var gamesPrevious, gamesDelta, winRateDelta, accuracyDelta any
+	if windowKey == "all" {
+		gamesPrevious, gamesDelta, winRateDelta, accuracyDelta = nil, nil, nil, nil
+	} else {
+		gamesPrevious = stats.GamesPrev
+		gamesDelta = stats.Games - stats.GamesPrev
+		winRateDelta = round1((stats.WinRate - stats.WinRatePrev) * 100)
+		accuracyDelta = deltaPtr(stats.AvgAccuracy, stats.AvgAccuracyPrev)
+	}
 	statsJSON := map[string]any{
 		"games_analyzed": stats.Games,
-		"games_previous": stats.GamesPrev,
-		"games_delta":    stats.Games - stats.GamesPrev,
+		"games_previous": gamesPrevious,
+		"games_delta":    gamesDelta,
 		"win_rate":       round1(stats.WinRate * 100),
-		"win_rate_delta": round1((stats.WinRate - stats.WinRatePrev) * 100),
+		"win_rate_delta": winRateDelta,
 		"avg_accuracy":   roundPtr(stats.AvgAccuracy),
-		"accuracy_delta": deltaPtr(stats.AvgAccuracy, stats.AvgAccuracyPrev),
+		"accuracy_delta": accuracyDelta,
 		"elo_change":     stats.EloChange,
 	}
 	phaseAcc := map[string]any{
@@ -107,7 +121,7 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	patterns, patternStatus := h.patternDeck(ctx, u.ID, stats, statsDays)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"window":         map[string]any{"key": fmt.Sprintf("%dd", statsDays), "days": statsDays},
+		"window":         map[string]any{"key": windowKey, "days": statsDays},
 		"window_days":    statsDays,
 		"stats":          statsJSON,
 		"weaknesses":     weaknesses,

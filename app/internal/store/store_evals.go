@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // ---- move evaluations ----
@@ -184,7 +184,7 @@ func (s *Store) WeaknessAggregate(ctx context.Context, userID string, windowDays
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		WHERE g.user_id = $1 AND cm.event_type <> 'success'
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))
 		GROUP BY cm.tag
 		HAVING COUNT(*) >= 3
 		ORDER BY weighted_loss DESC
@@ -215,7 +215,7 @@ func (s *Store) TopEndgameLossTag(ctx context.Context, userID string, windowDays
 		JOIN games g ON g.id = cm.game_id
 		WHERE g.user_id = $1 AND g.result = 'loss' AND cm.phase = 'endgame'
 		  AND cm.event_type <> 'success'
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))
 		GROUP BY cm.tag
 		HAVING COUNT(DISTINCT cm.game_id) >= 3
 		ORDER BY COUNT(DISTINCT cm.game_id) DESC

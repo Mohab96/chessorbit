@@ -8,14 +8,14 @@ import (
 	"os/signal"
 	"syscall"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/config"
-	"postmortem/internal/email"
-	"postmortem/internal/engine"
-	"postmortem/internal/ingest"
-	"postmortem/internal/jobs"
-	"postmortem/internal/narrative"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/config"
+	"chessorbit/internal/email"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/ingest"
+	"chessorbit/internal/jobs"
+	"chessorbit/internal/narrative"
+	"chessorbit/internal/store"
 )
 
 func main() {

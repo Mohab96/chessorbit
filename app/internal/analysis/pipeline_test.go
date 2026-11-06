@@ -7,8 +7,8 @@ import (
 	"os/exec"
 	"testing"
 
-	"postmortem/internal/engine"
-	"postmortem/internal/model"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/model"
 )
 
 func testEngine(t *testing.T) *engine.Engine {

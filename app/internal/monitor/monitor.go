@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"postmortem/internal/config"
-	"postmortem/internal/email"
-	"postmortem/internal/model"
-	"postmortem/internal/store"
+	"chessorbit/internal/config"
+	"chessorbit/internal/email"
+	"chessorbit/internal/model"
+	"chessorbit/internal/store"
 )
 
 // Stats aggregates HTTP requests in memory. Snapshot is called once a minute
@@ -250,7 +250,7 @@ func (c *Collector) raise(ctx context.Context, kind, severity, message string, d
 	}
 	sent := false
 	for _, to := range c.Cfg.AdminEmails {
-		msg := email.Alert(to, "Postmortem alert: "+kind, message, c.Cfg.BrandName)
+		msg := email.Alert(to, "ChessOrbit alert: "+kind, message, c.Cfg.BrandName)
 		providerID, sendErr := c.Mailer.Send(ctx, msg)
 		status, errMsg := "sent", ""
 		if sendErr != nil {

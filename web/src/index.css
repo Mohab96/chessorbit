@@ -3,7 +3,7 @@
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 
 @theme {
-  /* Shared Postmortem palette used by player and admin surfaces. */
+  /* Shared ChessOrbit palette used by player and admin surfaces. */
   --color-slate-50: #f0f6fc;
   --color-slate-100: #e6edf3;
   --color-slate-200: #c9d1d9;
@@ -40,7 +40,7 @@
   /*
    * Self-hosted variable fonts. Space Grotesk carries the interface and prose —
    * a geometric grotesque with real character (and a tight, technical feel that
-   * suits a chess engine postmortem); JetBrains Mono renders chess notation so
+   * suits a chess engine chessorbit); JetBrains Mono renders chess notation so
    * SAN columns line up everywhere.
    */
   --font-sans:
@@ -155,6 +155,7 @@ body {
   /* Tap targets >= 44px (mobile-first requirement) */
   .btn {
     @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-50;
+    touch-action: manipulation;
   }
   .btn-primary {
     @apply bg-emerald-500 text-slate-950 hover:bg-emerald-400;
@@ -234,8 +235,8 @@ body {
   background: #00c896;
 }
 .brand-mark img {
-  width: 220%;
-  height: 220%;
+  width: 100%;
+  height: 100%;
   flex: none;
   object-fit: contain;
 }

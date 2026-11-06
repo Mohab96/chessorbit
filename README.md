@@ -1,4 +1,4 @@
-# Postmortem
+# ChessOrbit
 
 Chess analysis that answers the only question that matters: **why did I win or lose this game?**
 Import your games from Lichess/Chess.com (or paste a PGN), let Stockfish evaluate every move, and
@@ -31,7 +31,7 @@ Prerequisites: Go 1.26+, Node 20+, PostgreSQL 16+, Stockfish 16+ (`scripts/insta
 installs a build into `~/.local/bin`), `zstd` for the puzzle dump.
 
 ```bash
-createdb postmortem                    # or: psql -c 'CREATE DATABASE postmortem'
+createdb chessorbit                    # or: psql -c 'CREATE DATABASE chessorbit'
 cp .env.example .env                   # then adjust DATABASE_URL / JWT_SECRET
 make migrate                           # apply SQL migrations
 make seed                              # demo user + pre-analyzed fixture games (no engine needed)
@@ -42,7 +42,7 @@ make run-worker                        # terminal 2 — needs Stockfish on PATH
 cd web && npm ci && npm run dev        # terminal 3 — web on :5173 (proxies /api to :8787)
 ```
 
-Demo account after `make seed`: `demo@postmortem.local` / `postmortem123` — three analyzed games
+Demo account after `make seed`: `demo@chessorbit.local` / `chessorbit123` — three analyzed games
 (one win with high accuracy, one loss with a tagged blunder, one clean win) served straight from
 `app/testdata/fixtures/*.json`. The frontend also has a built-in mock mode (`VITE_USE_MOCKS=1`).
 
@@ -71,7 +71,7 @@ To open the dev app through Tailscale Serve, allow your device's exact MagicDNS 
 | `make build` | Go binaries into `app/bin/` + web production bundle |
 | `make run-api` / `make run-worker` | run the two processes locally |
 | `make import-puzzles` | download + import the Lichess puzzle database |
-| `make deploy` | pull, build, restart `app-api`/`app-worker` (VPS procedure, spec §13) |
+| `make deploy` | pull, build, apply database migrations, restart `app-api`/`app-worker` (VPS procedure, spec §13) |
 
 ## Configuration
 
@@ -79,9 +79,9 @@ Everything is environment-driven (see `app/internal/config/config.go` and `.env.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `POSTMORTEM_ENV` | `dev` | `prod` refuses the default `JWT_SECRET` |
+| `CHESSORBIT_ENV` | `dev` | `prod` refuses the default `JWT_SECRET` |
 | `PORT` | `8787` | API port (8787 chosen because 8080 is often taken) |
-| `DATABASE_URL` | local socket `postmortem` | `postgres:///postmortem?host=/var/run/postgresql` |
+| `DATABASE_URL` | local socket `chessorbit` | `postgres:///chessorbit?host=/var/run/postgresql` |
 | `JWT_SECRET` | dev value | must be set in prod |
 | `STOCKFISH_PATH` / `POOL_SIZE` / `DEPTH` | `stockfish` / 2 / 18 | worker only |
 | `ANALYSIS_MAX_PLIES` | 0 (all) | shorten dev analyses |
@@ -194,7 +194,7 @@ dump rows in `internal/training/train_test.go`.
 
 1. Copy `deploy/nginx.conf.example` into nginx, adjust the domain, run certbot.
 2. Install `deploy/app-api.service.example` and `deploy/app-worker.service.example` as systemd
-   units (`app-api`, `app-worker`), with `/etc/postmortem/env` holding the production variables.
+   units (`app-api`, `app-worker`), with `/etc/chessorbit/env` holding the production variables.
 3. Deploy with `make deploy`; roll back with `git checkout <prev> && make deploy`.
 4. Nightly database backups: `deploy/backup.sh` via cron.
 

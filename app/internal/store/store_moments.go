@@ -73,7 +73,7 @@ func scanMomentItem(row interface{ Scan(...any) error }) (*MomentItem, error) {
 // means "every tagged moment".
 func momentFilter(args *[]any, userID, tag string, windowDays int) string {
 	*args = append(*args, userID, windowDays)
-	where := `g.user_id = $1 AND cm.event_type <> 'success' AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`
+	where := `g.user_id = $1 AND cm.event_type <> 'success' AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`
 	if tag != "" {
 		*args = append(*args, tag)
 		where += fmt.Sprintf(" AND cm.tag = $%d", len(*args))
@@ -132,7 +132,7 @@ func (s *Store) WeaknessMomentsByPrimaryTags(ctx context.Context, userID string,
 	if offset < 0 {
 		offset = 0
 	}
-	where := `g.user_id = $1 AND cm.event_type <> 'success' AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2) AND cm.tag = ANY($3::text[])`
+	where := `g.user_id = $1 AND cm.event_type <> 'success' AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)) AND cm.tag = ANY($3::text[])`
 	args := []any{userID, windowDays, tags}
 	var total int
 	if err := s.pool.QueryRow(ctx,
@@ -241,7 +241,7 @@ func (s *Store) ConversionStats(ctx context.Context, userID string, windowDays i
 			FROM games g
 			JOIN move_evals me ON me.game_id = g.id AND me.ply >= 19
 			WHERE g.user_id = $1 AND g.analysis_status = 'done'
-			  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)
+			  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))
 			GROUP BY g.id, g.result, g.opponent_username
 		)`
 
@@ -302,7 +302,7 @@ func (s *Store) AccuracySplitByPly(ctx context.Context, userID string, windowDay
 		FROM move_evals me
 		JOIN games g ON g.id = me.game_id
 		WHERE g.user_id = $1 AND me.side = g.player_color
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`,
 		userID, windowDays, splitPly).Scan(&before, &after, &nBefore, &nAfter)
 	return
 }

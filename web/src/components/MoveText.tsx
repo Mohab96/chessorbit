@@ -51,8 +51,8 @@ export function MoveText({
                 ? `Critical moment — preview move ${t.ref.moveNumber} on the board`
                 : `Show ${t.ref.san} (move ${t.ref.moveNumber}) on the board`
             }
-            onMouseEnter={() => onPreview?.(t.ref)}
-            onMouseLeave={() => onPreview?.(null)}
+            onPointerEnter={(event) => { if (event.pointerType !== "touch") onPreview?.(t.ref); }}
+            onPointerLeave={(event) => { if (event.pointerType !== "touch") onPreview?.(null); }}
             onFocus={() => onPreview?.(t.ref)}
             onBlur={() => onPreview?.(null)}
             onClick={() => onSelect?.(t.ref)}

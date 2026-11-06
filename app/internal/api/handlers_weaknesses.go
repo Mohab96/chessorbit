@@ -11,9 +11,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/auth"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/store"
 )
 
 type weaknessConcept struct {

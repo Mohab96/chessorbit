@@ -5,24 +5,24 @@ import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
 import { EmptyState, LoadingBlock } from "./components/ui";
 import { trackEvent } from "./api/hooks";
-import { LoginPage } from "./pages/Login";
-import { RegisterPage } from "./pages/Register";
-import { DashboardPage } from "./pages/Dashboard";
-import { GamesPage } from "./pages/Games";
-import { GameReviewPage } from "./pages/GameReview";
-import { DocumentaryPage } from "./pages/Documentary";
-import { WeaknessesPage } from "./pages/Weaknesses";
-import { WeaknessMomentsPage } from "./pages/WeaknessMoments";
-import { TrainPage } from "./pages/Train";
-import { TrainSummaryPage } from "./pages/TrainSummary";
-import { SettingsPage } from "./pages/Settings";
 
 const LandingPage = lazy(() => import("./pages/Public").then((m) => ({ default: m.LandingPage })));
 const LegalPage = lazy(() => import("./pages/Public").then((m) => ({ default: m.LegalPage })));
 const FeedbackPage = lazy(() => import("./pages/Public").then((m) => ({ default: m.FeedbackPage })));
+const LoginPage = lazy(() => import("./pages/Login").then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import("./pages/Register").then((m) => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => import("./pages/AuthActions").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/AuthActions").then((m) => ({ default: m.ResetPasswordPage })));
 const VerifyEmailPage = lazy(() => import("./pages/AuthActions").then((m) => ({ default: m.VerifyEmailPage })));
+const DashboardPage = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.DashboardPage })));
+const GamesPage = lazy(() => import("./pages/Games").then((m) => ({ default: m.GamesPage })));
+const GameReviewPage = lazy(() => import("./pages/GameReview").then((m) => ({ default: m.GameReviewPage })));
+const DocumentaryPage = lazy(() => import("./pages/Documentary").then((m) => ({ default: m.DocumentaryPage })));
+const WeaknessesPage = lazy(() => import("./pages/Weaknesses").then((m) => ({ default: m.WeaknessesPage })));
+const WeaknessMomentsPage = lazy(() => import("./pages/WeaknessMoments").then((m) => ({ default: m.WeaknessMomentsPage })));
+const TrainPage = lazy(() => import("./pages/Train").then((m) => ({ default: m.TrainPage })));
+const TrainSummaryPage = lazy(() => import("./pages/TrainSummary").then((m) => ({ default: m.TrainSummaryPage })));
+const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
 const AdminPage = lazy(() => import("./pages/Admin").then((m) => ({ default: m.AdminPage })));
 
 function AnalyticsTracker() {

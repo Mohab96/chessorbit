@@ -1,18 +1,82 @@
 package api
 
 import (
+	"io"
+	"log"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
-	"postmortem/internal/auth"
+	"chessorbit/internal/auth"
 )
 
 var usernameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{2,30}$`)
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, auth.UserFrom(r.Context()))
+}
+
+const maxProfileImageBytes = 5 << 20
+
+func (h *Handler) getProfileImage(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	data, mime, err := h.Store.GetCustomProfileImage(r.Context(), u.ID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (h *Handler) uploadProfileImage(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	if !h.requireVerified(w, r) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxProfileImageBytes+(1<<20))
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid upload or image exceeds 5 MB")
+		return
+	}
+	file, _, err := r.FormFile("image")
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "choose an image to upload")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxProfileImageBytes+1))
+	if err != nil || len(data) == 0 || len(data) > maxProfileImageBytes {
+		writeErr(w, http.StatusBadRequest, "image must be smaller than 5 MB")
+		return
+	}
+	mime := http.DetectContentType(data)
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	default:
+		writeErr(w, http.StatusBadRequest, "use a PNG, JPEG, GIF, or WebP image")
+		return
+	}
+	if err := h.Store.SetCustomProfileImage(r.Context(), u.ID, data, mime); err != nil {
+		log.Printf("profile image upload for user %s: %v", u.ID, err)
+		writeErr(w, http.StatusInternalServerError, "could not save profile image")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"uploaded": true})
+}
+
+func (h *Handler) deleteProfileImage(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	if err := h.Store.DeleteCustomProfileImage(r.Context(), u.ID); err != nil {
+		log.Printf("profile image removal for user %s: %v", u.ID, err)
+		writeErr(w, http.StatusInternalServerError, "could not remove profile image")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type updateMeReq struct {
@@ -83,7 +147,7 @@ func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
 
 	tcs := u.TimeClasses
 	if req.TimeClasses != nil {
-		valid := map[string]bool{"bullet": true, "blitz": true, "rapid": true, "daily": true}
+		valid := map[string]bool{"bullet": true, "blitz": true, "rapid": true}
 		out := []string{}
 		for _, tc := range *req.TimeClasses {
 			if valid[tc] {

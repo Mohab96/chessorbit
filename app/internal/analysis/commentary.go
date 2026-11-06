@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // tagStories states, in plain situation words, what the theme of a moment

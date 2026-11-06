@@ -8,12 +8,12 @@ import (
 	"os"
 	"time"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/auth"
-	"postmortem/internal/config"
-	"postmortem/internal/fixtures"
-	"postmortem/internal/ingest"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/config"
+	"chessorbit/internal/fixtures"
+	"chessorbit/internal/ingest"
+	"chessorbit/internal/store"
 )
 
 func main() {
@@ -69,7 +69,7 @@ func main() {
 		if *chesscom != "" {
 			c = chesscom
 		}
-		if err := st.UpdateUserProfile(ctx, u.ID, l, c, []string{"blitz", "rapid", "daily"}); err != nil {
+		if err := st.UpdateUserProfile(ctx, u.ID, l, c, []string{"blitz", "rapid"}); err != nil {
 			log.Fatalf("profile: %v", err)
 		}
 		fmt.Printf("created user %s (%s)\n", u.ID, *email)
@@ -127,7 +127,7 @@ func main() {
 
 	case "export-fixtures":
 		fs := flag.NewFlagSet("export-fixtures", flag.ExitOnError)
-		email := fs.String("email", "demo@postmortem.local", "whose analyzed games to export")
+		email := fs.String("email", "demo@chessorbit.local", "whose analyzed games to export")
 		dir := fs.String("dir", "testdata/fixtures", "output directory")
 		_ = fs.Parse(args)
 		u, err := st.GetUserByEmail(ctx, *email)
@@ -254,8 +254,8 @@ commands:
 // inserting one sample game pending analysis (which needs the worker).
 func seed(ctx context.Context, st *store.Store, fixturesDir string) {
 	const (
-		email    = "demo@postmortem.local"
-		password = "postmortem123"
+		email    = "demo@chessorbit.local"
+		password = "chessorbit123"
 	)
 	u, err := st.GetUserByEmail(ctx, email)
 	if err != nil {
@@ -270,7 +270,7 @@ func seed(ctx context.Context, st *store.Store, fixturesDir string) {
 		if err != nil {
 			log.Fatalf("create user: %v", err)
 		}
-		if err := st.UpdateUserProfile(ctx, u.ID, nil, nil, []string{"blitz", "rapid", "daily"}); err != nil {
+		if err := st.UpdateUserProfile(ctx, u.ID, nil, nil, []string{"blitz", "rapid"}); err != nil {
 			log.Fatalf("profile: %v", err)
 		}
 		fmt.Printf("created demo user: %s / %s\n", email, password)

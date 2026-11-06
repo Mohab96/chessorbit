@@ -149,7 +149,7 @@ export function GamesPage() {
       <section aria-label="Game history">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <CardTitle>History</CardTitle>
-          <div className="flex items-center gap-1" role="group" aria-label="Filter by result">
+          <div className="flex max-w-full flex-wrap items-center gap-1" role="group" aria-label="Filter by result">
             {RESULT_FILTERS.map((f) => (
               <button
                 key={f.value}
@@ -158,7 +158,7 @@ export function GamesPage() {
                   setResult(f.value);
                   setPage(1);
                 }}
-                className={`min-h-9 rounded-lg px-3 text-sm font-medium ${
+                className={`min-h-11 rounded-lg px-3 text-sm font-medium ${
                   result === f.value
                     ? "bg-slate-800 text-emerald-300"
                     : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"

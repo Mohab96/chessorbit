@@ -13,7 +13,7 @@ import (
 
 	"github.com/notnil/chess"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // ErrUnsupportedVariant marks games we intentionally skip (Chess960, etc.).

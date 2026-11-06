@@ -15,8 +15,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"postmortem/internal/model"
-	"postmortem/internal/store"
+	"chessorbit/internal/model"
+	"chessorbit/internal/store"
 )
 
 const (

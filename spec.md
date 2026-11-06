@@ -1,6 +1,6 @@
 # Chess Game Analysis SaaS — Complete Build Specification
 
-> **Working title:** "Postmortem" *(placeholder — see §2.5.10; keep all brand strings in one config file so renaming is trivial)*
+> **Working title:** "ChessOrbit" *(placeholder — see §2.5.10; keep all brand strings in one config file so renaming is trivial)*
 > **Doc version:** 1.0 · October 2026 · Status: ready for implementation
 > **Audience:** the implementing AI agent + the solo developer.
 > **Single source of truth:** if code and this document disagree, either fix the code or update this document — never let them drift silently.
@@ -53,7 +53,7 @@ A web app that ingests your online chess games, analyzes them with Stockfish, an
 
 ### 1.2 The two layers of value
 
-1. **Per-game story.** Not a list of 12 blunders, but a coherent postmortem: 3-paragraph narrative + up to 5 "critical moments" with concept tags + an interactive "documentary mode" that replays the game and pauses at the turning points. This answers: *"Why did I lose this game?"*
+1. **Per-game story.** Not a list of 12 blunders, but a coherent chessorbit: 3-paragraph narrative + up to 5 "critical moments" with concept tags + an interactive "documentary mode" that replays the game and pauses at the turning points. This answers: *"Why did I lose this game?"*
 2. **Cross-game pattern.** A weakness profile built from concept tags across all your games, with an estimated ELO cost per weakness, phase-by-phase accuracy, and a "pattern spotlight" deck of deeper cross-game insights. This answers: *"Why do I keep losing?"*
 3. **The loop that closes it:** Play → ingest → analysis → understanding → targeted training → play better. The training module turns each weakness into a puzzle session drawn from the Lichess puzzle database, filtered to your rating.
 
@@ -201,7 +201,7 @@ README.md, Makefile
 | chess.com | `GET https://api.chess.com/pub/...` | none (public data) | needs `User-Agent` header or it may 403 |
 | Manual | file upload / pasted text | user session | .pgn ≤ 1 MB |
 
-**Filters applied to all sources:** standard chess only (skip Chess960, crazyhouse, etc.); skip games vs. engine accounts when detectable; keep `time_class` ∈ user's allowed set (default: blitz, rapid, daily — **bullet excluded by default** because it pollutes the weakness profile; user can enable in Settings).
+**Filters applied to all sources:** standard chess only (skip Chess960, crazyhouse, etc.); skip games vs. engine accounts when detectable; keep `time_class` ∈ user's allowed set (default: blitz, rapid — **bullet excluded by default** because it can add noise to the weakness profile; users can enable it in Settings). Daily games may be imported but are not a selectable analysis class.
 
 **Import limits:** first connect = most recent 50 games. Subsequent syncs = games since last sync (cap 50 per sync). If user has more history, they can press "import more" later (same endpoint, `older=1` flag = paginate backwards) — SHOULD, not MUST.
 
@@ -217,7 +217,7 @@ README.md, Makefile
 
 ### 3.3 chess.com integration
 
-- Requires `User-Agent: postmortem-saas/1.0 (contact@example.com)` header on every request (swap in the real contact later). Without it, chess.com may return 403.
+- Requires `User-Agent: chessorbit-saas/1.0 (contact@example.com)` header on every request (swap in the real contact later). Without it, chess.com may return 403.
 - Steps:
   1. `GET https://api.chess.com/pub/player/{username}/games/archives` → JSON list of monthly archive URLs (last one = current month).
   2. `GET <archive_url>` for the current month; if fewer than 50 games found, walk backwards through archives until 50 or archives exhausted.
@@ -508,7 +508,7 @@ Every generated sentence is checked against the game before it is stored:
 - Register: email + password (≥8 chars, bcrypt cost 12). Login sets an httpOnly, `SameSite=Lax`, `Secure` (prod) cookie `session` containing a JWT (HS256, `JWT_SECRET`, 7-day expiry). Logout clears it.
 - No email verification, no password reset in v1 (admin CLI can reset). Put a note on the register page: "Use a real email — this MVP has no password reset yet."
 - Onboarding (first login), 2 steps: (1) "Connect your chess account": Lichess and/or chess.com username fields; (2) "We'll analyze your last 50 games in the background — usually within an hour." → triggers import.
-- Settings page: usernames + re-sync buttons; time-class filter checkboxes (bullet/blitz/rapid/daily); danger zone: delete account (cascades all data, confirm dialog with typed confirmation).
+- Settings page: usernames + re-sync buttons; time-class filter checkboxes (bullet/blitz/rapid); profile image upload when no chess-account avatar is available; danger zone: delete account (cascades all data, confirm dialog with typed confirmation).
 
 ### 5.2 Dashboard (`/dashboard`) — history & patterns
 
@@ -647,7 +647,12 @@ CREATE TABLE users (
   password_hash       TEXT NOT NULL,
   lichess_username    TEXT,
   chess_com_username  TEXT,
-  time_classes        TEXT[] NOT NULL DEFAULT '{blitz,rapid,daily}',
+  profile_image_url   TEXT,
+  profile_image_source TEXT CHECK (profile_image_source IN ('lichess', 'chess_com')),
+  custom_profile_image BYTEA,
+  custom_profile_image_mime TEXT,
+  has_custom_profile_image BOOLEAN NOT NULL DEFAULT false,
+  time_classes        TEXT[] NOT NULL DEFAULT '{blitz,rapid}',
   last_lichess_sync   TIMESTAMPTZ,
   last_chesscom_sync  TIMESTAMPTZ,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -811,8 +816,11 @@ CREATE TABLE schema_migrations (
 | POST | `/api/auth/register` | `{email,password}` → sets cookie, `201` |
 | POST | `/api/auth/login` | `{email,password}` → sets cookie, `200` |
 | POST | `/api/auth/logout` | clears cookie |
-| GET | `/api/user/me` | profile + usernames + time_classes |
+| GET | `/api/user/me` | profile + usernames + time_classes + profile image |
 | PATCH | `/api/user/me` | update usernames / time_classes; changing a username enqueues a sync |
+| GET | `/api/user/me/profile-image` | authenticated custom profile image |
+| PUT | `/api/user/me/profile-image` | upload PNG/JPEG/GIF/WebP profile image (5 MB max) |
+| DELETE | `/api/user/me/profile-image` | remove custom image and fall back to the first synced account avatar |
 | DELETE | `/api/user/me` | delete account + all data (confirm string required) |
 | POST | `/api/games/import` | `{source:"lichess"\|"chess_com", username?, older?}` → `202 {queued:true}` |
 | POST | `/api/games/upload` | PGN file or `{pgn}` → `201 {imported: N, game_ids:[...]}` |
@@ -820,7 +828,7 @@ CREATE TABLE schema_migrations (
 | GET | `/api/games/:id` | full review payload (see below) |
 | POST | `/api/games/:id/retry` | re-enqueue analysis (if failed) |
 | POST | `/api/games/:id/regenerate-narrative` | rate-limited 1/day |
-| GET | `/api/dashboard` | stats + weakness profile + phase accuracy + pattern deck |
+| GET | `/api/dashboard?window=30d` | stats + weakness profile + phase accuracy + pattern deck; window accepts `30d`, `90d`, or `all` |
 | GET | `/api/weaknesses` | full weakness profile: every tag with cost + one example moment |
 | GET | `/api/weaknesses/:tag/moments` | paginated (`limit`, `offset`) moments behind one weakness |
 | GET | `/api/train/queue?concept=pins&count=10&source=db\|moments` | puzzle session (`moments` = the user's own positions) |
@@ -871,6 +879,8 @@ CREATE TABLE schema_migrations (
 `eval_white` uses the same encoding as `move_evals` (centipawns, White POV, mate as `±(10000 - 10N)`). Evaluations run on a small, shallow pool (`STOCKFISH_EVAL_POOL_SIZE` × `STOCKFISH_EVAL_DEPTH`, defaults 1 × 14) so explorer clicks never queue behind deep analysis; `503 {"error":"engine unavailable"}` when Stockfish is not installed.
 
 **`GET /api/dashboard` response contract:**
+
+`window` accepts `30d`, `90d`, or `all`. For `all`, comparison delta fields are `null` because there is no previous all-time period.
 
 ```json
 {
@@ -1013,7 +1023,7 @@ curl -H "Accept: application/x-chess-pgn" \
 ### 9.2 chess.com published-data API
 
 ```bash
-UA="postmortem-saas/1.0 (contact@example.com)"
+UA="chessorbit-saas/1.0 (contact@example.com)"
 curl -A "$UA" "https://api.chess.com/pub/player/magnuscarlsson/games/archives"
 curl -A "$UA" "https://api.chess.com/pub/player/magnuscarlsson/games/2026/10"
 ```
@@ -1137,9 +1147,9 @@ Every hour, find users where `last_*_sync` older than 24 h and that have a usern
 
 **Setup checklist:**
 1. `apt install postgresql-16 stockfish nginx certbot python3-certbot-nginx zstd ufw`
-2. Create DB `postmortem` + user; `make migrate`.
-3. Build Go binaries (`CGO_ENABLED=0`) → `/opt/postmortem/{api,worker,admin}`; systemd units (below).
-4. Build the web app (`npm ci && npm run build`) → serve from `/var/www/postmortem`.
+2. Create DB `chessorbit` + user; `make migrate`.
+3. Build Go binaries (`CGO_ENABLED=0`) → `/opt/chessorbit/{api,worker,admin}`; systemd units (below).
+4. Build the web app (`npm ci && npm run build`) → serve from `/var/www/chessorbit`.
 5. nginx: serve static + `location /api/ { proxy_pass http://127.0.0.1:8080; }` with `client_max_body_size 2m` (PGN uploads).
 6. `certbot --nginx -d <domain>`; `ufw allow 22,80,443`.
 7. `scripts/import_puzzles.sh` (full import).
@@ -1149,12 +1159,12 @@ Every hour, find users where `last_*_sync` older than 24 h and that have a usern
 
 ```ini
 [Unit]
-Description=Postmortem API
+Description=ChessOrbit API
 After=network.target postgresql.service
 [Service]
-User=postmortem
-EnvironmentFile=/etc/postmortem/env
-ExecStart=/opt/postmortem/api
+User=chessorbit
+EnvironmentFile=/etc/chessorbit/env
+ExecStart=/opt/chessorbit/api
 Restart=always
 RestartSec=3
 MemoryMax=512M
@@ -1162,7 +1172,7 @@ MemoryMax=512M
 WantedBy=multi-user.target
 ```
 
-**Deploy procedure (make deploy):** `git pull && go build ./... && npm ci && npm run build && systemctl restart app-api app-worker`. Keep it a 60-second operation. Rollback = `git checkout <prev>` + redeploy.
+**Deploy procedure (make deploy):** `git pull && go build ./... && npm ci && npm run build && apply database migrations from /etc/chessorbit/env && systemctl restart app-api app-worker`. Keep it a 60-second operation. Rollback = `git checkout <prev>` + redeploy.
 
 **Monitoring:** `/healthz` + optional UptimeRobot free tier. Log rotation via journald defaults.
 

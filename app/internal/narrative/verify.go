@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // Facts is the ground truth a generated text is allowed to touch: every move

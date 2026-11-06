@@ -3,17 +3,19 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   useDeleteAccount,
+  useDeleteProfileImage,
   useImportGames,
   useLogout,
   useMe,
   useUpdateMe,
+  useUploadProfileImage,
 } from "../api/hooks";
 import { errorMessage } from "../api/errors";
 import { Card, CardTitle, ErrorNotice, LoadingBlock } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { BRAND_FOOTER_NOTE, BRAND_NAME } from "../brand";
 
-const TIME_CLASSES = ["bullet", "blitz", "rapid", "daily"] as const;
+const TIME_CLASSES = ["bullet", "blitz", "rapid"] as const;
 
 export function SettingsPage() {
   const me = useMe();
@@ -23,6 +25,8 @@ export function SettingsPage() {
   const importGames = useImportGames();
   const logout = useLogout();
   const deleteAccount = useDeleteAccount();
+  const uploadProfileImage = useUploadProfileImage();
+  const deleteProfileImage = useDeleteProfileImage();
 
   const [lichess, setLichess] = useState("");
   const [chessCom, setChessCom] = useState("");
@@ -120,10 +124,56 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <header>
-        <h1 className="text-xl font-semibold text-slate-50 sm:text-2xl">Settings</h1>
-        <p className="mt-1 text-sm text-slate-400">Signed in as {user.email}</p>
+      <header className="flex items-center gap-3">
+        <span className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-700 bg-slate-900 text-lg font-semibold text-emerald-300">
+          {user.email.charAt(0).toUpperCase()}
+          {user.profile_image_url && <img src={user.profile_image_url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+        </span>
+        <div>
+          <h1 className="text-xl font-semibold text-slate-50 sm:text-2xl">Settings</h1>
+          <p className="mt-1 text-sm text-slate-400">Signed in as {user.email}</p>
+        </div>
       </header>
+
+      {(!user.profile_image_url || user.has_custom_profile_image) && <Card>
+        <CardTitle>Profile image</CardTitle>
+        <p className="mt-1 text-sm text-slate-400">Add a profile photo when your connected chess accounts do not have one. PNG, JPEG, GIF, or WebP, up to 5 MB.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <label className="btn btn-secondary cursor-pointer">
+            {uploadProfileImage.isPending ? "Uploading…" : user.has_custom_profile_image ? "Change image" : "Upload image"}
+            <input
+              className="sr-only"
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              disabled={uploadProfileImage.isPending}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) {
+                  push("Image must be smaller than 5 MB.", "error");
+                  return;
+                }
+                const form = new FormData();
+                form.append("image", file);
+                uploadProfileImage.mutate(form, {
+                  onSuccess: () => push("Profile image updated.", "success"),
+                  onError: (err) => push(`Could not upload image: ${errorMessage(err)}`, "error"),
+                });
+              }}
+            />
+          </label>
+          {user.has_custom_profile_image && <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={deleteProfileImage.isPending}
+            onClick={() => deleteProfileImage.mutate(undefined, {
+              onSuccess: () => push("Custom image removed.", "success"),
+              onError: (err) => push(`Could not remove image: ${errorMessage(err)}`, "error"),
+            })}
+          >{deleteProfileImage.isPending ? "Removing…" : "Remove image"}</button>}
+        </div>
+      </Card>}
 
       <Card>
         <CardTitle>Chess accounts</CardTitle>

@@ -12,8 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/model"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/model"
 )
 
 // ImportPuzzlesCSV streams a Lichess puzzle CSV file into the puzzles table.

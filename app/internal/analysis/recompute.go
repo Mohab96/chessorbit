@@ -6,7 +6,7 @@ import (
 
 	"github.com/notnil/chess"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // Derived is refreshed analysis state for a stored, already-analyzed game,

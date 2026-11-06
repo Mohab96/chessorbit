@@ -7,12 +7,12 @@ import (
 	"sort"
 	"time"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/fixtures"
-	"postmortem/internal/model"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/fixtures"
+	"chessorbit/internal/model"
 )
 
-const loadTestEmail = "loadtest@postmortem.local"
+const loadTestEmail = "loadtest@chessorbit.local"
 
 func (h *Handler) adminListLoadTests(w http.ResponseWriter, r *http.Request) {
 	items, err := h.Store.ListLoadTests(r.Context(), 30)

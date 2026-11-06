@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // A small, deliberately conservative list. A disposable domain alone is a
@@ -104,7 +104,7 @@ func (h *Handler) checkSignupAbuse(ctx context.Context, u *model.User, ip string
 		})
 	body := fmt.Sprintf("Account: %s\nUser ID: %s\nReason: %s\nIP: %s\nAccounts from IP in window: %d\nDisposable domain: %v\n\nReview and reverse it in the admin panel.",
 		u.Email, u.ID, reason, ip, count, disposable)
-	h.notifyAdmins(ctx, "Postmortem auto-banned an account", body)
+	h.notifyAdmins(ctx, "ChessOrbit auto-banned an account", body)
 	return true
 }
 

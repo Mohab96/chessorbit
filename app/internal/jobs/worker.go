@@ -12,13 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/email"
-	"postmortem/internal/engine"
-	"postmortem/internal/ingest"
-	"postmortem/internal/model"
-	"postmortem/internal/narrative"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/email"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/ingest"
+	"chessorbit/internal/model"
+	"chessorbit/internal/narrative"
+	"chessorbit/internal/store"
 )
 
 type Worker struct {

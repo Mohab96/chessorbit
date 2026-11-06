@@ -6,7 +6,7 @@ import (
 
 	"github.com/notnil/chess"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 func TestMateToCP(t *testing.T) {

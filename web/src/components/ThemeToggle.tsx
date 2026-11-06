@@ -6,17 +6,17 @@ function setTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   try {
-    localStorage.setItem("postmortem-theme", theme);
+    localStorage.setItem("chessorbit-theme", theme);
   } catch {
   }
   document.querySelector('meta[name="theme-color"]')?.setAttribute(
     "content",
     theme === "light" ? "#f8fafc" : "#020617",
   );
-  window.dispatchEvent(new CustomEvent("postmortem-theme-change", { detail: theme }));
+  window.dispatchEvent(new CustomEvent("chessorbit-theme-change", { detail: theme }));
 }
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
+export function ThemeToggle({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   const [theme, setCurrentTheme] = useState<Theme>(
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
@@ -25,8 +25,8 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       const next = (event as CustomEvent<Theme>).detail;
       if (next === "light" || next === "dark") setCurrentTheme(next);
     };
-    window.addEventListener("postmortem-theme-change", syncTheme);
-    return () => window.removeEventListener("postmortem-theme-change", syncTheme);
+    window.addEventListener("chessorbit-theme-change", syncTheme);
+    return () => window.removeEventListener("chessorbit-theme-change", syncTheme);
   }, []);
   const nextTheme = theme === "light" ? "dark" : "light";
   const label = `Switch to ${nextTheme} mode`;
@@ -45,7 +45,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       }}
     >
       <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
-      <span>{modeLabel}</span>
+      <span className={compact ? "sr-only" : undefined}>{modeLabel}</span>
     </button>
   );
 }

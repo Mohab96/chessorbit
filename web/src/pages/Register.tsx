@@ -81,7 +81,7 @@ export function RegisterPage() {
 
         <div className="mt-4 rounded-lg border border-slate-700/70 bg-slate-950/50 p-3">
           <p className="text-sm font-medium text-slate-200">Import your game history <span className="font-normal text-slate-500">(optional)</span></p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-400">Connect a public username now. Postmortem will import your full history and analyze your 50 most recent eligible games.</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">Connect a public username now. ChessOrbit will import your full history and analyze your 50 most recent eligible games.</p>
           <label className="label mt-3" htmlFor="lichess-username">Lichess username</label>
           <input id="lichess-username" className="input" value={lichess} onChange={(e) => setLichess(e.target.value)} autoComplete="off" placeholder="Your Lichess username" />
           <label className="label mt-3" htmlFor="chesscom-username">Chess.com username</label>

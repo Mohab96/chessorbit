@@ -1,20 +1,20 @@
-# Postmortem analysis worker (spec §13). Install:
+# ChessOrbit analysis worker (spec §13). Install:
 #   sudo cp deploy/app-worker.service.example /etc/systemd/system/app-worker.service
 #   sudo systemctl daemon-reload && sudo systemctl enable --now app-worker
-# /etc/postmortem/env must include STOCKFISH_PATH (and ANTHROPIC_API_KEY if
+# /etc/chessorbit/env must include STOCKFISH_PATH (and ANTHROPIC_API_KEY if
 # narratives are enabled).
 [Unit]
-Description=Postmortem analysis worker
+Description=ChessOrbit analysis worker
 After=network.target postgresql.service
 Wants=postgresql.service
 
 [Service]
 Type=simple
-User=postmortem
-Group=postmortem
-WorkingDirectory=/opt/postmortem
-EnvironmentFile=/etc/postmortem/env
-ExecStart=/opt/postmortem/worker
+User=chessorbit
+Group=chessorbit
+WorkingDirectory=/opt/chessorbit
+EnvironmentFile=/etc/chessorbit/env
+ExecStart=/opt/chessorbit/worker
 Restart=on-failure
 RestartSec=3
 Nice=10
@@ -23,7 +23,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/postmortem
+ReadWritePaths=/opt/chessorbit
 
 [Install]
 WantedBy=multi-user.target

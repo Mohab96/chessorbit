@@ -9,13 +9,13 @@ import (
 	"syscall"
 	"time"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/api"
-	"postmortem/internal/config"
-	"postmortem/internal/email"
-	"postmortem/internal/engine"
-	"postmortem/internal/monitor"
-	"postmortem/internal/store"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/api"
+	"chessorbit/internal/config"
+	"chessorbit/internal/email"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/monitor"
+	"chessorbit/internal/store"
 )
 
 func main() {

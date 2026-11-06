@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 func (s *Store) RecordEvent(ctx context.Context, userID *string, name, path string, props any) error {

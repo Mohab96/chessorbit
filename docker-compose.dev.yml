@@ -1,12 +1,12 @@
 # Local development stack: Postgres + migrations + API + worker + web.
 # Usage: docker compose -f docker-compose.dev.yml up --build
 # (or `make dev`). Bare-metal development is also supported — see README.
-name: postmortem-dev
+name: chessorbit-dev
 
 x-backend-env: &backend-env
-  POSTMORTEM_ENV: dev
+  CHESSORBIT_ENV: dev
   PORT: "8787"
-  DATABASE_URL: postgres://postmortem:postmortem@db:5432/postmortem?sslmode=disable
+  DATABASE_URL: postgres://chessorbit:chessorbit@db:5432/chessorbit?sslmode=disable
   JWT_SECRET: dev-secret-change-me
   BASE_URL: ${BASE_URL:-http://localhost:5173}
   ALLOW_ALL_ORIGINS: "true"
@@ -30,15 +30,15 @@ x-backend-env: &backend-env
   ADMIN_EMAILS: ${ADMIN_EMAILS:-}
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
   EMAIL_API_KEY: ${EMAIL_API_KEY:-}
-  EMAIL_FROM: ${EMAIL_FROM:-no-reply@postmortem.local}
-  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Postmortem}
+  EMAIL_FROM: ${EMAIL_FROM:-no-reply@chessorbit.local}
+  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-ChessOrbit}
   SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USERNAME: ${SMTP_USERNAME:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
-  SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Postmortem}
-  DEMO_EMAIL: ${DEMO_EMAIL:-demo@postmortem.local}
+  SMTP_FROM_NAME: ${SMTP_FROM_NAME:-ChessOrbit}
+  DEMO_EMAIL: ${DEMO_EMAIL:-demo@chessorbit.local}
   FIXTURES_DIR: /app/testdata/fixtures
   TRUST_PROXY: ${TRUST_PROXY:-false}
   REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
@@ -48,15 +48,15 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: postmortem
-      POSTGRES_USER: postmortem
-      POSTGRES_PASSWORD: postmortem
+      POSTGRES_DB: chessorbit
+      POSTGRES_USER: chessorbit
+      POSTGRES_PASSWORD: chessorbit
     ports:
       - "5433:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postmortem -d postmortem"]
+      test: ["CMD-SHELL", "pg_isready -U chessorbit -d chessorbit"]
       interval: 2s
       timeout: 3s
       retries: 30

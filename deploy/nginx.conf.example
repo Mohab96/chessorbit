@@ -1,15 +1,15 @@
-# Postmortem — nginx site example (spec §13).
-# Install: copy to /etc/nginx/sites-available/postmortem, link into
+# ChessOrbit — nginx site example (spec §13).
+# Install: copy to /etc/nginx/sites-available/chessorbit, link into
 # sites-enabled, adjust server_name, then `sudo certbot --nginx -d your.domain`
 # to get TLS + the 80→443 redirect.
 
 server {
     listen 80;
     listen [::]:80;
-    server_name postmortem.example.com;
+    server_name chessorbit.example.com;
 
     # Web app (static build)
-    root /opt/postmortem/web/dist;
+    root /opt/chessorbit/web/dist;
     index index.html;
 
     # API reverse proxy

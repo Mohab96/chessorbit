@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"strings"
 	"time"
 
-	"postmortem/internal/model"
-	"postmortem/internal/store"
+	"chessorbit/internal/model"
+	"chessorbit/internal/store"
 )
 
 // Service orchestrates fetch → parse → insert → enqueue for one user.
@@ -42,6 +44,7 @@ func (s *Service) ingestLichess(ctx context.Context, userID string, older bool, 
 		return nil, errors.New("no lichess username configured")
 	}
 	username := *u.LichessUsername
+	s.syncProfileImage(ctx, u, "lichess", username)
 
 	var sinceMs, untilMs int64
 	if older {
@@ -86,6 +89,7 @@ func (s *Service) IngestChessCom(ctx context.Context, userID string) (*Result, e
 		return nil, errors.New("no chess.com username configured")
 	}
 	username := *u.ChessComUsername
+	s.syncProfileImage(ctx, u, "chess_com", username)
 
 	var sinceMs int64
 	if u.LastChessComSync != nil {
@@ -114,6 +118,30 @@ func (s *Service) IngestChessCom(ctx context.Context, userID string) (*Result, e
 	}
 	_ = s.Store.TouchSync(ctx, userID, "chess_com")
 	return res, nil
+}
+
+func (s *Service) syncProfileImage(ctx context.Context, u *model.User, source, username string) {
+	if u.ProfileImageURL != nil && *u.ProfileImageURL != "" {
+		return
+	}
+	var imageURL string
+	var err error
+	switch source {
+	case "lichess":
+		imageURL, err = s.Lichess.FetchAvatar(ctx, username)
+	case "chess_com":
+		imageURL, err = s.ChessCom.FetchAvatar(ctx, username)
+	}
+	if err != nil {
+		log.Printf("profile image: fetch %s avatar for %s: %v", source, username, err)
+		return
+	}
+	if imageURL == "" {
+		return
+	}
+	if err := s.Store.SetProfileImageIfAbsent(ctx, u.ID, source, strings.TrimSpace(imageURL)); err != nil {
+		log.Printf("profile image: save %s avatar for user %s: %v", source, u.ID, err)
+	}
 }
 
 func (s *Service) IngestChessComOlder(ctx context.Context, userID string, limit int) (*Result, error) {

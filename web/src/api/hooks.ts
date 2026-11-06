@@ -1,8 +1,9 @@
 /** TanStack Query hooks — the only way components talk to the API. */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, apiFetch } from "./client";
 import type {
   Dashboard,
+  DashboardWindow,
   AuthConfig,
   EngineEval,
   Game,
@@ -27,7 +28,7 @@ export const qk = {
   me: ["me"] as const,
   games: (params: GamesParams) => ["games", params] as const,
   game: (id: string) => ["game", id] as const,
-  dashboard: (window: "30d" | "90d") => ["dashboard", window] as const,
+  dashboard: (window: DashboardWindow) => ["dashboard", window] as const,
   trainQueue: (concept: string, count: number, source: TrainSource, concepts?: string | null, moment?: string | null) =>
     ["trainQueue", concept, count, source, concepts ?? "", moment ?? ""] as const,
   trainProgress: ["trainProgress"] as const,
@@ -168,6 +169,22 @@ export function useUpdateMe() {
   });
 }
 
+export function useUploadProfileImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (form: FormData) => apiFetch<{ uploaded: boolean }>("/api/user/me/profile-image", { method: "PUT", body: form }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
+  });
+}
+
+export function useDeleteProfileImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.del<void>("/api/user/me/profile-image"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
+  });
+}
+
 export function useDeleteAccount() {
   const qc = useQueryClient();
   return useMutation({
@@ -274,7 +291,7 @@ export function useRegenerateNarrative(gameId: string) {
 // Dashboard
 // ---------------------------------------------------------------------------
 
-export function useDashboard(window: "30d" | "90d" = "30d") {
+export function useDashboard(window: DashboardWindow = "30d") {
   return useQuery({
     queryKey: qk.dashboard(window),
     queryFn: () => api.get<Dashboard>(`/api/dashboard?window=${window}`),

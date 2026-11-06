@@ -30,7 +30,7 @@ func (s *Store) AccuracyTrend(ctx context.Context, userID string, days int) ([]A
 		       AVG(user_accuracy::float8)
 		FROM games
 		WHERE user_id=$1 AND analysis_status='done' AND user_accuracy IS NOT NULL
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))
 		GROUP BY 1 ORDER BY 1`, userID, days)
 	if err != nil {
 		return nil, err
@@ -49,6 +49,9 @@ func (s *Store) AccuracyTrend(ctx context.Context, userID string, days int) ([]A
 
 func (s *Store) windowStats(ctx context.Context, userID string, days int, offsetWindows int) (games int, winRate float64, avgAcc *float64, err error) {
 	// offsetWindows=0 → current window; =1 → previous window of the same size.
+	if days <= 0 && offsetWindows > 0 {
+		return 0, 0, nil, nil
+	}
 	err = s.pool.QueryRow(ctx, `
 		SELECT
 			COUNT(*) FILTER (WHERE analysis_status='done')::int,
@@ -57,7 +60,7 @@ func (s *Store) windowStats(ctx context.Context, userID string, days int, offset
 			AVG(user_accuracy::float8) FILTER (WHERE analysis_status='done' AND user_accuracy IS NOT NULL)
 		FROM games
 		WHERE user_id = $1
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))
 		  AND COALESCE(played_at, created_at) <= now() - make_interval(days => $3)`,
 		userID, (offsetWindows+1)*days, offsetWindows*days).Scan(&games, &winRate, &avgAcc)
 	return
@@ -87,7 +90,7 @@ func (s *Store) DashboardStats(ctx context.Context, userID string, days int) (*W
 		          FILTER (WHERE user_rating IS NOT NULL))[1]
 		FROM games
 		WHERE user_id=$1 AND user_rating IS NOT NULL
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))`,
 		userID, days).Scan(&elo); err != nil {
 		return nil, err
 	}
@@ -98,7 +101,7 @@ func (s *Store) DashboardStats(ctx context.Context, userID string, days int) (*W
 		SELECT AVG(acc_opening::float8), AVG(acc_middlegame::float8), AVG(acc_endgame::float8)
 		FROM games
 		WHERE user_id=$1 AND analysis_status='done'
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))`,
 		userID, days).Scan(&out.AccOpening, &out.AccMiddlegame, &out.AccEndgame)
 	if err != nil {
 		return nil, err
@@ -127,7 +130,7 @@ func (s *Store) ColorWinRates(ctx context.Context, userID string, days int) (whi
 			COUNT(*) FILTER (WHERE player_color='black' AND result='win')::int
 		FROM games
 		WHERE user_id=$1 AND analysis_status='done' AND result IS NOT NULL
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))`,
 		userID, days).Scan(&white.Games, &white.Wins, &black.Games, &black.Wins)
 	return
 }
@@ -143,7 +146,7 @@ func (s *Store) OpeningWinRates(ctx context.Context, userID string, days int) ([
 		SELECT opening_name, COUNT(*)::int, COUNT(*) FILTER (WHERE result='win')::int
 		FROM games
 		WHERE user_id=$1 AND analysis_status='done' AND result IS NOT NULL AND opening_name IS NOT NULL
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))
 		GROUP BY opening_name
 		HAVING COUNT(*) >= 5
 		ORDER BY COUNT(*) DESC
@@ -177,7 +180,7 @@ func (s *Store) FlagSplit(ctx context.Context, userID string, days int, column s
 			COUNT(*) FILTER (WHERE NOT `+column+` AND result='win')::int
 		FROM games
 		WHERE user_id=$1 AND analysis_status='done' AND `+column+` IS NOT NULL
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))`,
 		userID, days).Scan(&yes.Games, &yes.Wins, &no.Games, &no.Wins)
 	return
 }
@@ -200,7 +203,7 @@ func (s *Store) TimePressureAccuracies(ctx context.Context, userID string, days,
 		FROM move_evals me
 		JOIN games g ON g.id = me.game_id
 		WHERE g.user_id=$1 AND me.side = g.player_color
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`,
 		userID, days, thresholdSeconds).Scan(&t.MovesWithClock, &t.MovesUnder, &t.AccUnder, &t.AccOverall)
 	return &t, err
 }
@@ -212,7 +215,7 @@ func (s *Store) GamesAnalyzed(ctx context.Context, userID string, days int) (int
 	err := s.pool.QueryRow(ctx, `
 		SELECT COUNT(*)::int FROM games
 		WHERE user_id=$1 AND analysis_status='done'
-		  AND COALESCE(played_at, created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(played_at, created_at) > now() - make_interval(days => $2))`,
 		userID, days).Scan(&n)
 	return n, err
 }
@@ -237,7 +240,7 @@ func (s *Store) MomentBands(ctx context.Context, userID string, windowDays int) 
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		WHERE g.user_id = $1 AND cm.event_type <> 'success'
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`,
 		userID, windowDays).
 		Scan(&b.Total, &b.M1to10, &b.M11to20, &b.M21to30, &b.M31to40, &b.M41plus)
 	return &b, err
@@ -264,7 +267,7 @@ func (s *Store) CaptureStats(ctx context.Context, userID string, windowDays int)
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		WHERE g.user_id = $1 AND cm.event_type <> 'success'
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`,
 		userID, windowDays).
 		Scan(&c.Total, &c.Captures, &c.BigCaptures, &c.AvgCapture, &c.AvgQuiet)
 	return &c, err
@@ -306,7 +309,7 @@ func (s *Store) BigMomentPieceTypes(ctx context.Context, userID string, windowDa
 		FROM critical_moments cm
 		JOIN games g ON g.id = cm.game_id
 		WHERE g.user_id = $1 AND cm.event_type <> 'success' AND cm.cp_loss >= $3
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`,
 		userID, windowDays, minCpLoss).
 		Scan(&p.Total, &p.Knight, &p.Bishop, &p.Rook, &p.Queen, &p.King)
 	return &p, err
@@ -336,7 +339,7 @@ func (s *Store) EvalAtPlyByResult(ctx context.Context, userID string, windowDays
 		FROM move_evals me
 		JOIN games g ON g.id = me.game_id
 		WHERE g.user_id = $1 AND me.side = g.player_color AND me.ply = $3
-		  AND COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2)`,
+		  AND ($2 <= 0 OR COALESCE(g.played_at, g.created_at) > now() - make_interval(days => $2))`,
 		userID, windowDays, ply).
 		Scan(&c.LossAvg, &c.LossGames, &c.WinAvg, &c.WinGames)
 	return &c, err

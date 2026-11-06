@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 // ---- engine-free recompute support ----

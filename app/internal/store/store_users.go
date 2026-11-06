@@ -8,10 +8,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 const userCols = `id, email, password_hash, lichess_username, chess_com_username,
+	CASE WHEN has_custom_profile_image THEN '/api/user/me/profile-image' ELSE profile_image_url END,
+	profile_image_source, has_custom_profile_image,
 	time_classes, last_lichess_sync, last_chesscom_sync, created_at,
 	email_verified_at, banned_at, ban_reason, is_admin, is_demo, is_system,
 	session_version, signup_ip, signup_user_agent, last_login_ip, last_seen_at`
@@ -19,6 +21,7 @@ const userCols = `id, email, password_hash, lichess_username, chess_com_username
 func scanUser(row pgx.Row) (*model.User, error) {
 	var u model.User
 	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.LichessUsername, &u.ChessComUsername,
+		&u.ProfileImageURL, &u.ProfileImageSource, &u.HasCustomProfileImage,
 		&u.TimeClasses, &u.LastLichessSync, &u.LastChessComSync, &u.CreatedAt,
 		&u.EmailVerifiedAt, &u.BannedAt, &u.BanReason, &u.IsAdmin, &u.IsDemo, &u.IsSystem,
 		&u.SessionVersion, &u.SignupIP, &u.SignupUserAgent, &u.LastLoginIP, &u.LastSeenAt)
@@ -28,6 +31,38 @@ func scanUser(row pgx.Row) (*model.User, error) {
 	u.EmailVerified = u.EmailVerifiedAt != nil
 	u.Banned = u.BannedAt != nil
 	return &u, nil
+}
+
+// SetProfileImageIfAbsent preserves the avatar from the first synced provider
+// that supplies one. The conditional update makes simultaneous initial syncs safe.
+func (s *Store) SetProfileImageIfAbsent(ctx context.Context, userID, source, imageURL string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET profile_image_url=$3, profile_image_source=$2
+		WHERE id=$1 AND profile_image_url IS NULL
+		  AND (($2='lichess' AND lichess_username IS NOT NULL)
+		       OR ($2='chess_com' AND chess_com_username IS NOT NULL))`, userID, source, imageURL)
+	return err
+}
+
+func (s *Store) SetCustomProfileImage(ctx context.Context, userID string, data []byte, mime string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET custom_profile_image=$2, custom_profile_image_mime=$3,
+			has_custom_profile_image=true WHERE id=$1`, userID, data, mime)
+	return err
+}
+
+func (s *Store) GetCustomProfileImage(ctx context.Context, userID string) ([]byte, string, error) {
+	var data []byte
+	var mime string
+	err := s.pool.QueryRow(ctx, `SELECT custom_profile_image, custom_profile_image_mime
+		FROM users WHERE id=$1 AND has_custom_profile_image=true`, userID).Scan(&data, &mime)
+	return data, mime, err
+}
+
+func (s *Store) DeleteCustomProfileImage(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET custom_profile_image=NULL,
+		custom_profile_image_mime=NULL, has_custom_profile_image=false WHERE id=$1`, userID)
+	return err
 }
 
 func nilIfEmpty(v string) *string {

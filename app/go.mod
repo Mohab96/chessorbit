@@ -1,4 +1,4 @@
-module postmortem
+module chessorbit
 
 go 1.26.0
 

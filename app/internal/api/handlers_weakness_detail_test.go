@@ -8,9 +8,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/model"
-	"postmortem/internal/store"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/model"
+	"chessorbit/internal/store"
 )
 
 func TestParseConceptDetailFilters(t *testing.T) {

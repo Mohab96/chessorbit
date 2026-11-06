@@ -433,7 +433,7 @@ export function GameReviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         {/* Board column — sticky while reading the report */}
         <div className="lg:sticky lg:top-16 lg:self-start">
-          <div className="sticky top-12 z-20 -mx-4 bg-slate-950/95 px-4 pt-2 pb-2 lg:static lg:mx-0 lg:bg-transparent lg:p-0">
+          <div className="-mx-4 bg-slate-950/95 px-4 pt-2 pb-2 lg:static lg:mx-0 lg:bg-transparent lg:p-0">
             <div className="mx-auto w-full max-w-[644px]">
               <div className="flex items-stretch gap-2">
                 {evals.length > 0 && (
@@ -740,7 +740,7 @@ export function GameReviewPage() {
                   ))}
                 </div>
                 <p className="mt-3 text-xs text-slate-500 italic">
-                  Hover a highlighted move to preview it on the board — click to jump there.
+                  Hover or tap a highlighted move to preview it on the board; select it to jump there.
                 </p>
                 {detail.narrative?.generated_at && (
                   <p className="mt-1 text-xs text-slate-600">

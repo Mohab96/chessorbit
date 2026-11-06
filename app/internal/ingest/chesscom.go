@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -65,6 +66,18 @@ func (c *ChessComClient) get(ctx context.Context, url string, out any) error {
 		return fmt.Errorf("chess.com returned %d: %s", resp.StatusCode, string(body))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// FetchAvatar returns the public player avatar URL from the Chess.com profile API.
+func (c *ChessComClient) FetchAvatar(ctx context.Context, username string) (string, error) {
+	var profile struct {
+		Avatar string `json:"avatar"`
+	}
+	endpoint := c.BaseURL + "/pub/player/" + url.PathEscape(username)
+	if err := c.get(ctx, endpoint, &profile); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(profile.Avatar), nil
 }
 
 var archiveRe = regexp.MustCompile(`/(\d{4})/(\d{2})$`)

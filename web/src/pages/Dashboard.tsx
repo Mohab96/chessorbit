@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useDashboard, useGames, useMe, useTrainProgress, type GamesParams } from "../api/hooks";
 import { errorMessage } from "../api/errors";
-import type { Weakness } from "../api/types";
+import type { DashboardWindow, Weakness } from "../api/types";
 import { GameTable } from "../components/GameTable";
 import { PatternDeck } from "../components/PatternDeck";
 import { WeaknessList } from "../components/WeaknessList";
@@ -11,7 +11,6 @@ import { Card, CardTitle, ErrorNotice, LoadingBlock } from "../components/ui";
 import { accuracyTextClass } from "../lib/concepts";
 import { formatDelta } from "../lib/format";
 
-type DashboardWindow = "30d" | "90d";
 type GameFilter = "all" | "win" | "loss" | "draw";
 
 const iconPaths: Record<string, string> = {
@@ -85,7 +84,7 @@ function phaseInsight(phases: { opening: number | null; middlegame: number | nul
     : `Your ${low[0]} accuracy is ${(high[1] - low[1]).toFixed(0)} points below your ${high[0]}.`;
 }
 
-function TrendChart({ points, days }: { points: Array<{ date: string; accuracy: number }>; days: number }) {
+function TrendChart({ points, periodLabel }: { points: Array<{ date: string; accuracy: number }>; periodLabel: string }) {
   const formatted = useMemo(() => points.map((point) => ({
     ...point,
     shortDate: new Date(`${point.date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
@@ -93,7 +92,7 @@ function TrendChart({ points, days }: { points: Array<{ date: string; accuracy: 
   return (
     <Card className="min-w-0 p-4">
       <div className="flex items-start justify-between gap-2">
-        <div><CardTitle>Performance Trend</CardTitle><p className="mt-1 text-xs text-slate-500">Daily average accuracy · last {days} days</p></div>
+        <div><CardTitle>Performance Trend</CardTitle><p className="mt-1 text-xs text-slate-500">Daily average accuracy · {periodLabel}</p></div>
         <span className="rounded-xl border border-emerald-400/15 bg-emerald-400/10 px-3 py-1.5 text-center">
           <strong className="block text-sm text-emerald-300 tabular-nums">{points.length ? `${points[points.length - 1].accuracy.toFixed(1)}%` : "—"}</strong>
           <span className="text-[10px] text-slate-500">latest</span>
@@ -102,7 +101,7 @@ function TrendChart({ points, days }: { points: Array<{ date: string; accuracy: 
       {formatted.length < 2 ? (
         <div className="mt-4 flex h-[150px] items-center justify-center rounded-lg border border-dashed border-slate-800 px-5 text-center text-sm text-slate-500">A trend appears after analyzed games on at least two different days.</div>
       ) : (
-        <div className="mt-2 h-[160px] w-full" role="img" aria-label={`Daily accuracy trend over the last ${days} days`}>
+        <div className="mt-2 h-[160px] w-full" role="img" aria-label={`Daily accuracy trend · ${periodLabel}`}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={formatted} margin={{ top: 8, right: 4, bottom: 0, left: -15 }}>
               <defs><linearGradient id="dashboardAccuracyFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10d99a" stopOpacity={0.25} /><stop offset="100%" stopColor="#10d99a" stopOpacity={0.01} /></linearGradient></defs>
@@ -121,13 +120,14 @@ function TrendChart({ points, days }: { points: Array<{ date: string; accuracy: 
 
 function SelectRange({ value, onChange }: { value: DashboardWindow; onChange: (next: DashboardWindow) => void }) {
   return (
-    <label className="relative flex min-h-10 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 text-sm text-slate-200 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-emerald-400">
-      <Icon name="calendar" className="h-4 w-4 text-slate-400" />
+    <label className="group relative flex min-h-11 min-w-[178px] items-center gap-2.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3.5 text-sm text-slate-200 shadow-sm transition duration-200 hover:border-emerald-500/50 hover:shadow-[0_0_22px_rgba(0,200,150,0.10)] focus-within:border-emerald-500/70 focus-within:ring-2 focus-within:ring-emerald-500/20">
+      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 transition-colors group-hover:bg-emerald-500/15"><Icon name="calendar" className="h-4 w-4" /></span>
       <span className="sr-only">Dashboard date range</span>
-      <select value={value} onChange={(event) => onChange(event.target.value as DashboardWindow)} className="cursor-pointer appearance-none bg-transparent pr-4 outline-none">
+      <select value={value} onChange={(event) => onChange(event.target.value as DashboardWindow)} className="min-h-10 min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-5 font-medium text-slate-100 outline-none">
         <option value="30d">Last 30 days</option><option value="90d">Last 90 days</option>
+        <option value="all">All time</option>
       </select>
-      <span aria-hidden className="pointer-events-none absolute right-2 text-[10px] text-slate-400">⌄</span>
+      <span aria-hidden className="pointer-events-none absolute right-3 text-[10px] text-slate-400 transition-transform duration-200 group-hover:translate-y-0.5">⌄</span>
     </label>
   );
 }
@@ -143,8 +143,9 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawWindow = searchParams.get("window");
-  const windowKey: DashboardWindow = rawWindow === "90d" ? "90d" : "30d";
-  const days = windowKey === "90d" ? 90 : 30;
+  const windowKey: DashboardWindow = rawWindow === "90d" || rawWindow === "all" ? rawWindow : "30d";
+  const days = windowKey === "all" ? 0 : windowKey === "90d" ? 90 : 30;
+  const periodLabel = windowKey === "all" ? "all time" : `last ${days} days`;
   const rawResult = searchParams.get("result") ?? "all";
   const resultFilter: GameFilter = rawResult === "win" || rawResult === "loss" || rawResult === "draw" ? rawResult : "all";
   const dashboard = useDashboard(windowKey);
@@ -152,7 +153,7 @@ export function DashboardPage() {
   const progress = useTrainProgress();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<NonNullable<GamesParams["sort"]>>("date_desc");
-  const games = useGames({ page, per_page: 5, sort, result: resultFilter === "all" ? undefined : resultFilter, window_days: days });
+  const games = useGames({ page, per_page: 5, sort, result: resultFilter === "all" ? undefined : resultFilter, window_days: windowKey === "all" ? undefined : days });
 
   const trainConcept = (tag: string) => navigate(`/train?concept=${encodeURIComponent(tag)}`);
   const setWindow = (next: DashboardWindow) => {
@@ -174,7 +175,7 @@ export function DashboardPage() {
   if (!data) return null;
   const noGames = data.stats.games_analyzed === 0;
   const previousGames = data.stats.games_previous ?? 0;
-  const gameChangePct = previousGames > 0 ? (data.stats.games_delta / previousGames) * 100 : null;
+  const gameChangePct = previousGames > 0 && data.stats.games_delta != null ? (data.stats.games_delta / previousGames) * 100 : null;
 
   return (
     <div className={`flex min-w-0 flex-col gap-4 transition-opacity ${dashboard.isFetching ? "opacity-[.78]" : "opacity-100"}`}>
@@ -188,8 +189,9 @@ export function DashboardPage() {
           <Link className="btn min-h-10 border border-emerald-400/20 bg-emerald-400 px-3.5 text-sm font-semibold text-[#06120e] hover:bg-emerald-300" to="/games">
             <Icon name="games" className="h-4 w-4" />Import games
           </Link>
-          <Link to="/settings" title={me.data?.email ?? "Profile settings"} aria-label="Open account settings" className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-sky-300 hover:border-slate-500">
+          <Link to="/settings" title={me.data?.email ?? "Profile settings"} aria-label="Open account settings" className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-slate-700 bg-slate-900 text-sky-300 transition hover:border-emerald-400/60">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-800"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true"><path d="M12 12a4.1 4.1 0 1 0 0-8.2A4.1 4.1 0 0 0 12 12Zm0 2c-4.25 0-7.7 2.35-7.7 5.25V21h15.4v-1.75C19.7 16.35 16.25 14 12 14Z" /></svg></span>
+            {me.data?.profile_image_url && <img src={me.data.profile_image_url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
           </Link>
         </div>
       </header>
@@ -201,14 +203,14 @@ export function DashboardPage() {
       </Card>}
 
       <section aria-label="Performance summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Games Analyzed" value={String(data.stats.games_analyzed)} delta={gameChangePct} deltaSuffix="%" hint={`${formatDelta(data.stats.games_delta)} games vs previous period`} icon="games" />
-        <MetricCard label="Win Rate" value={`${data.stats.win_rate.toFixed(1)}%`} delta={data.stats.win_rate_delta} deltaSuffix=" pp" hint="vs previous period" icon="trophy" tint="blue" />
-        <MetricCard label="Average Accuracy" value={data.stats.avg_accuracy != null ? `${data.stats.avg_accuracy.toFixed(1)}%` : "—"} delta={data.stats.accuracy_delta} deltaSuffix=" pp" hint="vs previous period" icon="target" tint="amber" />
+        <MetricCard label="Games Analyzed" value={String(data.stats.games_analyzed)} delta={gameChangePct} deltaSuffix="%" hint={windowKey === "all" ? "all analyzed games" : `${formatDelta(data.stats.games_delta ?? 0)} games vs previous period`} icon="games" />
+        <MetricCard label="Win Rate" value={`${data.stats.win_rate.toFixed(1)}%`} delta={data.stats.win_rate_delta} deltaSuffix=" pp" hint={windowKey === "all" ? "across all games" : "vs previous period"} icon="trophy" tint="blue" />
+        <MetricCard label="Average Accuracy" value={data.stats.avg_accuracy != null ? `${data.stats.avg_accuracy.toFixed(1)}%` : "—"} delta={data.stats.accuracy_delta} deltaSuffix=" pp" hint={windowKey === "all" ? "across all games" : "vs previous period"} icon="target" tint="amber" />
         <MetricCard label="ELO Change" value={data.stats.elo_change != null ? `${data.stats.elo_change > 0 ? "+" : ""}${data.stats.elo_change}` : "—"} hint={data.stats.elo_change == null ? "Not enough rating history" : "First to last rated game"} icon="elo" tint="red" />
       </section>
 
       <section aria-label="Performance analytics" className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[1.35fr_1fr_1fr]">
-        <TrendChart points={data.trend ?? []} days={days} />
+        <TrendChart points={data.trend ?? []} periodLabel={periodLabel} />
         <Card className="min-w-0 p-4">
           <CardTitle>Accuracy by Game Phase</CardTitle>
           <div className="mt-4 flex flex-col gap-4">
@@ -228,11 +230,11 @@ export function DashboardPage() {
 
       <section aria-label="Pattern spotlight">
         <Card className="pattern-spotlight-card border-emerald-400/20 bg-[linear-gradient(110deg,rgba(4,24,24,.98),rgba(10,16,29,.98)_48%,rgba(11,18,32,.98))] p-4 sm:p-5">
-          {data.patterns.length > 0 ? <PatternDeck patterns={data.patterns} onTrainConcept={trainConcept} scope={me.data?.id ?? "unknown-user"} windowLabel={`last ${days} days`} /> : (
+          {data.patterns.length > 0 ? <PatternDeck patterns={data.patterns} onTrainConcept={trainConcept} scope={me.data?.id ?? "unknown-user"} windowLabel={periodLabel} /> : (
             <div className="flex min-h-[125px] flex-col items-center justify-center text-center">
               <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300"><Icon name="spark" /></span>
               <h2 className="text-base font-semibold text-slate-100">Pattern Spotlight</h2>
-              <p className="mt-1 max-w-lg text-sm text-slate-400">{data.pattern_status === "unavailable" ? "Personalized pattern coaching is unavailable right now. Your measured game statistics and weaknesses remain available." : `No recurring pattern stands out in the last ${days} days. More analyzed games may provide enough evidence to surface one.`}</p>
+              <p className="mt-1 max-w-lg text-sm text-slate-400">{data.pattern_status === "unavailable" ? "Personalized pattern coaching is unavailable right now. Your measured game statistics and weaknesses remain available." : `No recurring pattern stands out for ${periodLabel}. More analyzed games may provide enough evidence to surface one.`}</p>
             </div>
           )}
         </Card>

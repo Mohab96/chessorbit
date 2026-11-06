@@ -7,7 +7,7 @@ CREATE TABLE users (
   password_hash       TEXT NOT NULL,
   lichess_username    TEXT,
   chess_com_username  TEXT,
-  time_classes        TEXT[] NOT NULL DEFAULT '{blitz,rapid,daily}',
+  time_classes        TEXT[] NOT NULL DEFAULT '{blitz,rapid}',
   last_lichess_sync   TIMESTAMPTZ,
   last_chesscom_sync  TIMESTAMPTZ,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now()

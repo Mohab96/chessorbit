@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 func (s *Store) CreateSystemUser(ctx context.Context, email, passwordHash string) (*model.User, error) {

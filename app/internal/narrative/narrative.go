@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/model"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/model"
 )
 
 const PromptVersion = 2

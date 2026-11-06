@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"postmortem/internal/config"
+	"chessorbit/internal/config"
 )
 
 type Message struct {

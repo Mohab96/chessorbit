@@ -1,25 +1,25 @@
-# Postmortem API server (spec §13). Install:
+# ChessOrbit API server (spec §13). Install:
 #   sudo cp deploy/app-api.service.example /etc/systemd/system/app-api.service
 #   sudo systemctl daemon-reload && sudo systemctl enable --now app-api
 [Unit]
-Description=Postmortem API server
+Description=ChessOrbit API server
 After=network.target postgresql.service
 Wants=postgresql.service
 
 [Service]
 Type=simple
-User=postmortem
-Group=postmortem
-WorkingDirectory=/opt/postmortem
-EnvironmentFile=/etc/postmortem/env
-ExecStart=/opt/postmortem/server
+User=chessorbit
+Group=chessorbit
+WorkingDirectory=/opt/chessorbit
+EnvironmentFile=/etc/chessorbit/env
+ExecStart=/opt/chessorbit/server
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/postmortem
+ReadWritePaths=/opt/chessorbit
 
 [Install]
 WantedBy=multi-user.target

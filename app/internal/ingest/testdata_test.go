@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"postmortem/internal/analysis"
+	"chessorbit/internal/analysis"
 )
 
 // Fixtures in app/testdata/pgn (spec §12). The Lichess one is a full game in

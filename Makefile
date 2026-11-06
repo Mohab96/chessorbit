@@ -1,4 +1,4 @@
-# Postmortem — developer entrypoints. Deployment details live in spec.md §13.
+# ChessOrbit — developer entrypoints. Deployment details live in spec.md §13.
 SHELL := /bin/bash
 APP   := app
 WEB   := web
@@ -6,7 +6,7 @@ WEB   := web
 .PHONY: help dev down migrate seed test test-backend test-integration test-frontend build run-api run-worker fmt vet import-puzzles deploy
 
 help:
-	@echo "Postmortem targets:"
+	@echo "ChessOrbit targets:"
 	@echo "  make dev             docker compose: Postgres + API + worker + web (hot reload)"
 	@echo "  make down            stop the dev stack"
 	@echo "  make migrate         apply SQL migrations to DATABASE_URL"
@@ -67,11 +67,13 @@ import-puzzles:
 	$(APP)/scripts/import_puzzles.sh
 
 # Deploy procedure (spec §13): pull, build, restart units.
-# Assumes /opt/postmortem holds the binaries + web build and systemd units
+# Assumes /opt/chessorbit holds the binaries + web build and systemd units
 # app-api/app-worker (see deploy/*.service.example).
 deploy:
 	git pull --ff-only
 	cd $(WEB) && npm ci && npm run build
-	cd $(APP) && go build -o /opt/postmortem/server ./cmd/server \
-		&& go build -o /opt/postmortem/worker ./cmd/worker
+	cd $(APP) && go build -o /opt/chessorbit/server ./cmd/server \
+		&& go build -o /opt/chessorbit/worker ./cmd/worker \
+		&& go build -o /opt/chessorbit/admin ./cmd/admin
+	set -a; . /etc/chessorbit/env; set +a; /opt/chessorbit/admin migrate -dir "$(CURDIR)/$(APP)/migrations"
 	sudo systemctl restart app-api app-worker

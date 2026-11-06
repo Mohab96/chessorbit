@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/model"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/model"
 )
 
 func strp(s string) *string { return &s }

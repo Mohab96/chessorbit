@@ -11,8 +11,8 @@ import (
 
 	"github.com/notnil/chess"
 
-	"postmortem/internal/engine"
-	"postmortem/internal/model"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/model"
 )
 
 type Options struct {

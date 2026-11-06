@@ -5,15 +5,18 @@ package model
 import "time"
 
 type User struct {
-	ID               string     `json:"id"`
-	Email            string     `json:"email"`
-	PasswordHash     string     `json:"-"`
-	LichessUsername  *string    `json:"lichess_username"`
-	ChessComUsername *string    `json:"chess_com_username"`
-	TimeClasses      []string   `json:"time_classes"`
-	LastLichessSync  *time.Time `json:"last_lichess_sync"`
-	LastChessComSync *time.Time `json:"last_chesscom_sync"`
-	CreatedAt        time.Time  `json:"created_at"`
+	ID                    string     `json:"id"`
+	Email                 string     `json:"email"`
+	PasswordHash          string     `json:"-"`
+	LichessUsername       *string    `json:"lichess_username"`
+	ChessComUsername      *string    `json:"chess_com_username"`
+	ProfileImageURL       *string    `json:"profile_image_url"`
+	ProfileImageSource    *string    `json:"profile_image_source"`
+	HasCustomProfileImage bool       `json:"has_custom_profile_image"`
+	TimeClasses           []string   `json:"time_classes"`
+	LastLichessSync       *time.Time `json:"last_lichess_sync"`
+	LastChessComSync      *time.Time `json:"last_chesscom_sync"`
+	CreatedAt             time.Time  `json:"created_at"`
 
 	// Account lifecycle. The booleans are derived for the web API; the
 	// timestamps stay server-side except in admin responses.

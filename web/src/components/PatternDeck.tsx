@@ -21,7 +21,7 @@ const navButton =
   "bg-slate-800/80 text-base leading-none text-slate-200 transition-colors hover:bg-slate-700 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
 
-const noticeStorageKey = (scope: string) => `postmortem.dashboard.pattern-notices.v1:${scope}`;
+const noticeStorageKey = (scope: string) => `chessorbit.dashboard.pattern-notices.v1:${scope}`;
 
 interface StoredPatternNotices {
   firstSeenAt: Record<string, string>;

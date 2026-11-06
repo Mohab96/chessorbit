@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/email"
-	"postmortem/internal/model"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/email"
+	"chessorbit/internal/model"
 )
 
 var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)

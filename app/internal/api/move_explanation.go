@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"postmortem/internal/analysis"
-	"postmortem/internal/narrative"
+	"chessorbit/internal/analysis"
+	"chessorbit/internal/narrative"
 )
 
 var (

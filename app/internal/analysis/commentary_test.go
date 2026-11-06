@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 func pstr(s string) *string { return &s }

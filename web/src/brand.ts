@@ -1,7 +1,7 @@
 /** Centralized user-facing brand strings (spec §2.5.10 — renaming = 1 file here + 1 in Go). */
 
-export const BRAND_NAME = "Postmortem";
-export const BRAND_TAGLINE = "The story behind every game.";
+export const BRAND_NAME = "ChessOrbit";
+export const BRAND_TAGLINE = "Find your next move.";
 export const BRAND_FOOTER_NOTE =
   "Training puzzles come from a CC0 community puzzle set. Game data © their respective platforms.";
 

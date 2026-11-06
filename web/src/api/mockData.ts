@@ -27,7 +27,10 @@ export const MOCK_USER: User = {
   email: "you@example.com",
   lichess_username: "demo_player",
   chess_com_username: null,
-  time_classes: ["blitz", "rapid", "daily"],
+  profile_image_url: null,
+  profile_image_source: null,
+  has_custom_profile_image: false,
+  time_classes: ["blitz", "rapid"],
   created_at: "2026-08-01T12:00:00Z",
 };
 

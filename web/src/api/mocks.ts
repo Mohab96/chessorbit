@@ -49,13 +49,13 @@ let mockExpansionRequests: Array<Record<string, unknown>> = [];
 const mockUsers = [
   { id: "u1", email: "you@example.com", created_at: "2026-08-01T12:00:00Z", email_verified: true, banned: false, is_admin: true, is_demo: false, games: 6 },
   { id: "u2", email: "new-player@example.com", created_at: "2026-10-20T12:00:00Z", email_verified: false, banned: false, is_admin: false, is_demo: false, games: 0 },
-  { id: "u3", email: "demo@postmortem.local", created_at: "2026-08-01T12:00:00Z", email_verified: true, banned: false, is_admin: false, is_demo: true, games: 3 },
+  { id: "u3", email: "demo@chessorbit.local", created_at: "2026-08-01T12:00:00Z", email_verified: true, banned: false, is_admin: false, is_demo: true, games: 3 },
 ];
 const mockSettings = { signup_enabled: true, require_email_verification: false, demo_enabled: true, auto_ban_enabled: true, auto_ban_same_ip_accounts: 5, auto_ban_window_hours: 24, import_daily_limit: 0, llm_enabled: true, maintenance_mode: false };
 
 if (import.meta.env.DEV) {
   // Expose a reset hook for manual testing in the console.
-  (window as unknown as Record<string, unknown>).__postmortemMockReset = () => {
+  (window as unknown as Record<string, unknown>).__chessorbitMockReset = () => {
     currentUser = { ...MOCK_USER, email_verified: true };
     games = mockGames.map((g) => ({ ...g }));
     progress = mockProgress.map((p) => ({ ...p }));
@@ -190,7 +190,7 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     return { ok: true } as T;
   }
   if (method === "POST" && p === "/api/auth/demo") {
-    currentUser = { ...MOCK_USER, id: "u-demo", email: "demo@postmortem.local", is_demo: true, is_admin: false };
+    currentUser = { ...MOCK_USER, id: "u-demo", email: "demo@chessorbit.local", is_demo: true, is_admin: false };
     return currentUser as unknown as T;
   }
   if (method === "POST" && p === "/api/auth/verify-email") {
@@ -206,7 +206,7 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
     if (!email || !String(body.password ?? "")) {
       throw new ApiError(400, "email and password are required");
     }
-    currentUser = email.toLowerCase() === "admin@postmortem.local"
+    currentUser = email.toLowerCase() === "admin@chessorbit.local"
       ? { ...MOCK_USER, email, is_admin: true, email_verified: true }
       : { ...MOCK_USER, email, is_admin: false, is_demo: false };
     return { user: currentUser } as T;
@@ -295,6 +295,18 @@ export async function mockRequest<T>(path: string, init?: RequestInit): Promise<
   // ---- user -------------------------------------------------------------
   if (p === "/api/user/me" && method === "GET") {
     return requireUser() as unknown as T;
+  }
+  if (p === "/api/user/me/profile-image" && method === "PUT") {
+    const user = requireUser();
+    user.has_custom_profile_image = true;
+    user.profile_image_url = "/api/user/me/profile-image";
+    return { uploaded: true } as T;
+  }
+  if (p === "/api/user/me/profile-image" && method === "DELETE") {
+    const user = requireUser();
+    user.has_custom_profile_image = false;
+    user.profile_image_url = null;
+    return undefined as T;
   }
   if (p === "/api/user/me" && method === "PATCH") {
     const user = requireUser();

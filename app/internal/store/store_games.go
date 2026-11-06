@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 const gameCols = `id, user_id, source, external_id, pgn, result, player_color, opponent_username,

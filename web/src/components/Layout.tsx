@@ -97,9 +97,14 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
       </aside>
 
       <div className="flex min-h-full min-w-0 flex-1 flex-col md:ml-[212px]">
-        <div className="flex items-center justify-between border-b border-slate-800 bg-[#080d17] px-4 py-2.5 md:hidden">
-          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex items-center gap-2 font-bold text-slate-100"><BrandMark className="h-11 w-11" />{BRAND_NAME}</Link>
-          <div className="flex items-center gap-1.5"><Link to="/feedback" className="rounded-md px-1.5 py-1 text-xs text-slate-400 hover:text-slate-100">Feedback</Link><ThemeToggle className="min-h-9 gap-1 px-2 text-xs" /><button type="button" className="btn btn-ghost min-h-9 px-2 text-xs" onClick={handleLogout} disabled={logout.isPending}>Log out</button></div>
+        <div className="flex min-h-14 items-center justify-between gap-2 border-b border-slate-800 bg-[#080d17] px-3 py-2 md:hidden">
+          <Link to="/" aria-label={`${BRAND_NAME} home`} className="flex min-w-0 shrink items-center gap-1.5 whitespace-nowrap font-bold text-slate-100"><BrandMark className="h-8 w-8 shrink-0" /><span className="text-[15px]">{BRAND_NAME}</span></Link>
+          <div className="flex shrink-0 items-center gap-1">
+            <Link to="/settings" aria-label="Profile settings" className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-slate-700 bg-slate-800 text-xs font-semibold text-emerald-200">{me.data?.email?.charAt(0).toUpperCase() ?? "C"}{me.data?.profile_image_url && <img src={me.data.profile_image_url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</Link>
+            <Link to="/feedback" aria-label="Send feedback" title="Feedback" className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"><Icon path={navIcons["/feedback"]} className="h-5 w-5" /></Link>
+            <ThemeToggle compact className="min-h-9 h-9 w-9 gap-0 px-0" />
+            <button type="button" className="btn btn-ghost min-h-9 h-9 w-9 px-0" onClick={handleLogout} disabled={logout.isPending} aria-label="Log out" title="Log out">{logout.isPending ? "…" : <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M10 17l5-5-5-5M15 12H3M13 3h5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-5" /></svg>}</button>
+          </div>
         </div>
 
         {(isMockMode() || authConfig.data?.maintenance_mode || (me.data?.is_demo) || (authConfig.data?.require_email_verification && me.data && !me.data.email_verified && !me.data.is_demo)) && (
@@ -111,7 +116,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
           </div>
         )}
 
-        <main key={location.pathname} className="container-app mx-auto w-full max-w-[1720px] flex-1 py-4 pb-24 sm:py-6 sm:pb-10">
+        <main key={location.pathname} className="container-app mx-auto w-full max-w-[1720px] flex-1 py-4 pb-[calc(5rem_+_env(safe-area-inset-bottom))] sm:py-6 md:pb-10">
           {children ?? <Outlet />}
         </main>
         <footer className="hidden border-t border-slate-800 px-4 py-4 text-center text-xs text-slate-600 md:block">
@@ -121,6 +126,7 @@ export function Layout({ children }: { children?: ReactNode } = {}) {
 
       <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {NAV_ITEMS.map((item) => <NavItem key={item.to} to={item.to} label={item.label} compact />)}
+        {me.data?.is_admin && <NavItem to="/admin" label="Admin" compact />}
       </nav>
     </div>
   );

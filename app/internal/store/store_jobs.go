@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"postmortem/internal/model"
+	"chessorbit/internal/model"
 )
 
 const jobCols = `id, type, payload, status, attempts, max_attempts, error, run_after, created_at, started_at, finished_at`

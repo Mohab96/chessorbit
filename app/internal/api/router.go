@@ -14,13 +14,13 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"golang.org/x/time/rate"
 
-	"postmortem/internal/auth"
-	"postmortem/internal/config"
-	"postmortem/internal/email"
-	"postmortem/internal/engine"
-	"postmortem/internal/model"
-	"postmortem/internal/monitor"
-	"postmortem/internal/store"
+	"chessorbit/internal/auth"
+	"chessorbit/internal/config"
+	"chessorbit/internal/email"
+	"chessorbit/internal/engine"
+	"chessorbit/internal/model"
+	"chessorbit/internal/monitor"
+	"chessorbit/internal/store"
 )
 
 type Handler struct {
@@ -85,6 +85,9 @@ func NewRouter(cfg *config.Config, st *store.Store, evalPool *engine.Pool, maile
 			r.Get("/user/me", h.me)
 			r.Patch("/user/me", h.updateMe)
 			r.Delete("/user/me", h.deleteMe)
+			r.Get("/user/me/profile-image", h.getProfileImage)
+			r.Put("/user/me/profile-image", h.uploadProfileImage)
+			r.Delete("/user/me/profile-image", h.deleteProfileImage)
 
 			r.Post("/games/import", h.importGames)
 			r.Post("/games/expansion-requests", h.requestGameExpansion)
@@ -178,7 +181,7 @@ func (h *Handler) maintenanceMode(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user := auth.UserFrom(r.Context())
 		if h.settings(r.Context()).MaintenanceMode && (user == nil || !user.IsAdmin) {
-			writeErr(w, http.StatusServiceUnavailable, "maintenance: Postmortem is down for maintenance; please check back shortly")
+			writeErr(w, http.StatusServiceUnavailable, "maintenance: ChessOrbit is down for maintenance; please check back shortly")
 			return
 		}
 		next.ServeHTTP(w, r)

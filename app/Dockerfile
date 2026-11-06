@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Postmortem backend image: static Go binaries + Stockfish for the worker.
+# ChessOrbit backend image: static Go binaries + Stockfish for the worker.
 FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
