@@ -76,6 +76,22 @@ func (h *Handler) defaultSettings() model.AppSettings {
 	return d
 }
 
+func (h *Handler) promoteConfiguredAdmin(ctx context.Context, u *model.User) error {
+	if u == nil || u.IsAdmin {
+		return nil
+	}
+	for _, email := range h.Cfg.AdminEmails {
+		if strings.EqualFold(strings.TrimSpace(email), u.Email) {
+			if err := h.Store.SetAdmin(ctx, u.ID, true); err != nil {
+				return err
+			}
+			u.IsAdmin = true
+			return nil
+		}
+	}
+	return nil
+}
+
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	if !authLimiter.Allow(clientIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many requests, slow down")
@@ -164,6 +180,11 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 			_ = h.Store.EnqueueJob(r.Context(), "ingest_chesscom", map[string]string{"user_id": u.ID}, time.Now())
 		}
 	}
+	if err := h.promoteConfiguredAdmin(r.Context(), u); err != nil {
+		log.Printf("admin bootstrap for new account %s: %v", u.ID, err)
+		writeErr(w, http.StatusInternalServerError, "could not finish account setup")
+		return
+	}
 
 	h.sendVerificationEmail(r.Context(), u)
 	h.issueSession(w, u)
@@ -196,6 +217,11 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	if u.Banned {
 		_ = h.Store.RecordAuthEvent(r.Context(), &u.ID, "login_banned", ip, ua)
 		writeErr(w, http.StatusForbidden, "this account is suspended")
+		return
+	}
+	if err := h.promoteConfiguredAdmin(r.Context(), u); err != nil {
+		log.Printf("admin bootstrap at login for account %s: %v", u.ID, err)
+		writeErr(w, http.StatusInternalServerError, "could not complete login")
 		return
 	}
 	_ = h.Store.RecordAuthEvent(r.Context(), &u.ID, "login", ip, ua)

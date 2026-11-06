@@ -106,7 +106,8 @@ read-only demo from `/login`, request password resets, and verify email from lin
 configured email provider. In development, `EMAIL_PROVIDER=log` writes verification and reset links
 to the API log.
 
-Set `ADMIN_EMAILS=you@example.com` before starting the API to promote that account to admin. The
+Set `ADMIN_EMAILS=you@example.com` to promote that account to admin. Existing accounts are promoted
+at API startup; accounts created later are promoted during signup or their next login. The
 admin workspace at `/admin` includes account management, first-party product analytics, service
 health and alerts, load-test reports, feedback and abuse queues, runtime switches, and an audit log.
 The `/metrics` endpoint exposes Prometheus text metrics; an optional `METRICS_TOKEN` protects it.
