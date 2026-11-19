@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/Mohab96/chessorbit">
-    <img src="web/public/chessorbit-banner.svg" alt="ChessOrbit — find your next move" width="800" />
+    <img src="assets/chessorbit-banner.svg" alt="ChessOrbit — don't just see the blunder, understand the game" width="800" />
   </a>
 </p>
 

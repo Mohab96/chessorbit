@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" fill="none">
+  <defs>
+    <linearGradient id="banner-bg" x1="0" y1="0" x2="1200" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#030712"/>
+      <stop offset=".56" stop-color="#04231e"/>
+      <stop offset="1" stop-color="#075246"/>
+    </linearGradient>
+    <radialGradient id="banner-glow" cx="0" cy="0" r="1" gradientTransform="translate(600 188) rotate(90) scale(330 690)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00c896" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#00c896" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="banner-frame">
+      <rect width="1200" height="340" rx="28"/>
+    </clipPath>
+    <mask id="banner-knockout" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+      <rect width="120" height="120" fill="#fff"/>
+      <g transform="rotate(-22 60 64)">
+        <path d="M14 64 A46 16 0 0 0 106 64" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round"/>
+      </g>
+    </mask>
+  </defs>
+
+  <g clip-path="url(#banner-frame)">
+    <rect width="1200" height="340" fill="url(#banner-bg)"/>
+    <rect width="1200" height="340" fill="url(#banner-glow)"/>
+    <g stroke="#00c896" stroke-width="1.5" opacity=".1">
+      <ellipse cx="600" cy="170" rx="500" ry="138" transform="rotate(-8 600 170)"/>
+      <ellipse cx="600" cy="170" rx="610" ry="184" transform="rotate(-8 600 170)" opacity=".55"/>
+    </g>
+    <g fill="#83efd0">
+      <circle cx="126" cy="82" r="2.5" opacity=".55"/>
+      <circle cx="1054" cy="68" r="2" opacity=".45"/>
+      <circle cx="1116" cy="262" r="2.5" opacity=".5"/>
+      <circle cx="174" cy="274" r="2" opacity=".4"/>
+      <path d="M1018 202l3.2 9.8 9.8 3.2-9.8 3.2-3.2 9.8-3.2-9.8-9.8-3.2 9.8-3.2 3.2-9.8Z" opacity=".55"/>
+      <path d="M196 118l2.4 7.2 7.2 2.4-7.2 2.4-2.4 7.2-2.4-7.2-7.2-2.4 7.2-2.4 2.4-7.2Z" opacity=".4"/>
+    </g>
+  </g>
+
+  <rect x=".75" y=".75" width="1198.5" height="338.5" rx="27.25" stroke="#0b463c" stroke-opacity=".8" stroke-width="1.5"/>
+
+  <g transform="translate(447 42)">
+    <rect width="60" height="60" rx="15" fill="#00c896"/>
+    <g transform="translate(30 30) scale(.5) translate(-60 -61.5)">
+      <g fill="#04110d" mask="url(#banner-knockout)">
+        <circle cx="60" cy="40" r="11"/>
+        <rect x="49" y="52" width="22" height="6" rx="3"/>
+        <path d="M53 58h14c0 12 4 22 10 28H43c6-6 10-16 10-28Z"/>
+        <rect x="40" y="86" width="40" height="8" rx="4"/>
+      </g>
+      <g transform="rotate(-22 60 64)" fill="none" stroke="#04110d" stroke-width="5" stroke-linecap="round">
+        <path d="M14 64 A46 16 0 0 1 106 64"/>
+        <path d="M14 64 A46 16 0 0 0 106 64"/>
+        <circle cx="97.7" cy="73.2" r="6" fill="#04110d" stroke="none"/>
+      </g>
+    </g>
+  </g>
+
+  <text x="523" y="83" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="32" font-weight="700" letter-spacing="1.6" fill="#b7f7e5">CHESSORBIT</text>
+
+  <text x="600" y="246" text-anchor="middle" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="39" font-weight="700" letter-spacing="-1.1" fill="#f0f6fc">Don't just see the blunder. <tspan dx="8" fill="#32d9b0">Understand the game.</tspan></text>
+</svg>
