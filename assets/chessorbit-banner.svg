@@ -39,9 +39,9 @@
 
   <rect x=".75" y=".75" width="1198.5" height="338.5" rx="27.25" stroke="#0b463c" stroke-opacity=".8" stroke-width="1.5"/>
 
-  <g transform="translate(447 42)">
-    <rect width="60" height="60" rx="15" fill="#00c896"/>
-    <g transform="translate(30 30) scale(.5) translate(-60 -61.5)">
+  <g transform="translate(392 28)">
+    <rect width="80" height="80" rx="20" fill="#00c896"/>
+    <g transform="translate(40 40) scale(.6667) translate(-60 -61.5)">
       <g fill="#04110d" mask="url(#banner-knockout)">
         <circle cx="60" cy="40" r="11"/>
         <rect x="49" y="52" width="22" height="6" rx="3"/>
@@ -56,7 +56,7 @@
     </g>
   </g>
 
-  <text x="523" y="83" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="32" font-weight="700" letter-spacing="1.6" fill="#b7f7e5">CHESSORBIT</text>
+  <text x="494" y="85" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="46" font-weight="700" letter-spacing="2" fill="#b7f7e5">CHESSORBIT</text>
 
-  <text x="600" y="246" text-anchor="middle" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="39" font-weight="700" letter-spacing="-1.1" fill="#f0f6fc">Don't just see the blunder. <tspan dx="8" fill="#32d9b0">Understand the game.</tspan></text>
+  <text x="600" y="252" text-anchor="middle" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="48" font-weight="700" letter-spacing="-1.4" fill="#f0f6fc">Don't just see the blunder. <tspan dx="8" fill="#32d9b0">Understand the game.</tspan></text>
 </svg>
