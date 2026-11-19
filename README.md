@@ -1,10 +1,23 @@
-# ChessOrbit
+<p align="center">
+  <a href="https://github.com/Mohab96/chessorbit">
+    <img src="web/public/chessorbit-banner.svg" alt="ChessOrbit — find your next move" width="800" />
+  </a>
+</p>
 
-Chess analysis that answers the only question that matters: **why did I win or lose this game?**
-Import your games from Lichess/Chess.com (or paste a PGN), let Stockfish evaluate every move, and
-get a phase-by-phase accuracy breakdown, annotated critical moments, detected concept weaknesses
-(hanging pieces, forks, pins, pawn structure, …), and optional AI-written narratives — plus a
-Lichess-style puzzle trainer that drills your actual weaknesses.
+<h1 align="center">ChessOrbit</h1>
+
+<p align="center">
+  <strong>Chess analysis that answers the only question that matters: why did I win or lose this game?</strong><br />
+  Import your games from Lichess or Chess.com (or paste a PGN), let Stockfish evaluate every move, and get a phase-by-phase accuracy breakdown, annotated critical moments, detected concept weaknesses (hanging pieces, forks, pins, pawn structure, …), and optional AI-written narratives — plus a puzzle trainer that drills your actual weaknesses.
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#quick-start-bare-metal">Quick start</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="#deployment-single-vps-spec-13">Deployment</a> ·
+  <a href="spec.md">Spec</a>
+</p>
 
 The full product specification lives in [`spec.md`](spec.md).
 
